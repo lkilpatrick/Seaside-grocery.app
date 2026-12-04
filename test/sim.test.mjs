@@ -107,9 +107,12 @@ test('patience runs down only while the customer waits, and never below zero', (
   const s = createState({ seed: 6 });
   C.newCustomer(s);
   const max = s.order.maxPatience;
-  C.tick(s, 10);
+  C.tick(s, 0.5);
   assert.equal(s.order.patience, max, 'still walking in');
-  C.customerArrived(s);
+  assert.equal(s.order.arrived, false);
+  let steps = 0;
+  while (!s.order.arrived && steps < 200) { C.tick(s, 0.1); steps++; }
+  assert.ok(s.order.arrived, 'the customer walks to the counter by themselves');
   for (let i = 0; i < 1000; i++) C.tick(s, 1);
   assert.equal(s.order.patience, 0);
   C.collect(s, slotFor(2)); C.openCheckout(s, { payment: 'card' });

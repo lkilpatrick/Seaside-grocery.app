@@ -30,6 +30,8 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     dayDone: false,
     closed: false,
     nextTx: 1,
+    walkers: [],
+    nextWalker: 1,
     booked: [],
   };
 }

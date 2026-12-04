@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.4.0 · Manager view')).toBeVisible();
+  await expect(page.getByText('Version 0.4.1 · Manager view')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -400,4 +400,32 @@ test('pause freezes customer patience until play', async ({page}) => {
   expect(await page.evaluate(() => (window as any).seaside.state().time)).toBe(t1);
   await page.getByRole('button',{name:'▶ Play'}).click();
   await expect.poll(() => page.evaluate(() => (window as any).seaside.state().time)).toBeGreaterThan(t1);
+});
+
+// ---- Grid navigation (issue #5) ----
+test('customers walk in by themselves, wait at the counter, then walk out', async ({page},info) => {
+  const errors = await ready(page,'manager');
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().order?.arrived), {timeout:20000}).toBe(true);
+  const mesh = await page.evaluate(() => (window as any).seaside.customerMesh());
+  expect(Math.hypot(mesh.x-5.4, mesh.z+5.3)).toBeLessThan(.3);
+  await tapScreen(page,info,'shelf',2);
+  await page.getByRole('button',{name:'Pick 1 for the order'}).click();
+  await expect(page.locator('#order-list')).toContainText('Milk 1/1');
+  await tapScreen(page,info,'register');
+  await page.evaluate(() => (window as any).seaside.forcePayment('card'));
+  await page.getByRole('button',{name:'Serve customer'}).click();
+  await page.locator('#answer').fill('3.50');
+  await page.getByRole('button',{name:'Confirm'}).click();
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().walkers.map((w: any) => w.state).join(',')), {timeout:10000}).toContain('leave');
+  // Alex (walker 1) reaches the door and is gone; Sam is already walking in.
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().walkers.every((w: any) => w.id !== 1)), {timeout:20000}).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('the navigation overlay is opt-in', async ({page}) => {
+  await ready(page,'manager');
+  await expect(page.locator('#nav-debug')).toHaveCount(0);
+  await page.goto('/game.html?debug=nav');
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  await expect(page.locator('#nav-debug')).toBeVisible();
 });

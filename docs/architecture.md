@@ -24,7 +24,6 @@ flowchart LR
 - **One clock.** `clock.js` turns frame time into fixed 0.1 second steps and caps catch-up at 0.5 seconds, so a background tab or a slow phone never makes customers jump.
 - **The view only reacts.** `game.js` calls `run(command)`, then handles the returned events (`sale`, `customer`, `dayClosed`...) to play sounds, confetti and animations. It never changes money, baskets or orders itself.
 - **Shelf slots have stable ids** from `layout.js` (for example `shelf2-l0-e0`), shared by the simulation, the 3D models and tests.
-- **Customer walking is still view-only** (hard-coded paths in `game.js`). Issue #5 moves movement into the simulation with grid navigation.
 
 ## Saves
 
@@ -39,3 +38,16 @@ flowchart LR
 ## Views (v0.4.0)
 
 Two cameras look at one scene and one simulation: the first-person `UniversalCamera` and the manager `ArcRotateCamera`. Meshes on layer `0x10000000` (ceiling, lights, whale mobile, bunting) are only rendered by the first-person camera. Walls are batched per side (`wallGroups`) so the manager view hides whichever side faces the camera. Taps are resolved with `scene.pick` against invisible pick boxes (`pickProxy`) on shelves, the register, the freezer and customers.
+
+## Navigation (v0.4.1, issue #5)
+
+- **One layout, three users.** `layout.js` `obstacleRects(owned)` lists every blocking footprint (shelves, register, plants, and the freezer and fish tank once bought). The player's collision, the navigation grid and (later) build mode all read it. Scene code only draws.
+- **Grid.** `nav.js` splits the 16 m × 15 m floor into 0.5 m cells (32 × 30). A cell is blocked if a person of radius 0.3 m standing at its centre would touch a wall or fixture. The front door cells are explicitly open. Grids are cached per layout (the set of owned upgrades); buying a fixture gives a new revision.
+- **Routes.** A* with 8 directions, no corner cutting and deterministic tie-breaks (f, then h, then cell index). Results are `{ok, points, cells, length}` or `{ok:false, reason}` (`blocked-start`, `blocked-target`, `no-route`); nobody is ever teleported. Paths are string-pulled into straight segments.
+- **Walkers.** Customers are `state.walkers` that move at 1.55 m/s in the simulation's 0.1 s steps. If someone is within 0.62 m in front, they stop; the newer arrival re-routes around after 0.3 s, the older one after 2 s, so two people never walk through each other or deadlock. In first person the player counts as a person too.
+- **View.** Customer models glide after their walker and walk a few steps out of the door after leaving.
+- **Ports.** `shelfPorts()` gives one standing spot per shelf side (and the freezer front); `COUNTER_SPOT`, `REGISTER_SPOT` and `DOOR` are the other authored points.
+- **Debug overlay.** Add `?debug=nav` to the game URL for a live map: grey cells are blocked, dots are people, lines are their routes (red when leaving), gold is you. `gridToText()` gives the same picture as text for tests.
+
+### Adding a new fixture
+Add its rectangle to `obstacleRects` (conditional on the upgrade or build that creates it) and, if people use it, a port to `shelfPorts` or a named spot. The grid, routes and player collision update automatically.
