@@ -7,9 +7,11 @@ async function ready(page: Page) {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
+  await expect(page.getByText('Version 0.2 · Market update')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
   await expect.poll(() => page.evaluate(() => {
     const s = (window as any).BABYLON?.EngineStore?.LastCreatedScene;
     return !!s?.activeCamera && s.getFrameId() > 2 && s.meshes.length > 50;
@@ -32,10 +34,11 @@ async function place(page: Page, x: number, z: number) {
     c.cameraDirection.set(0,0,0); c.position.set(x,1.65,z);
   }, {x,z});
 }
-test('game initializes and renders @live', async ({page}) => {
+test('game initializes and renders @live', async ({page}, info) => {
   await ready(page);
   await expect(page.locator('#money')).toHaveText('Store cash: $100.00');
   await expect(page.locator('#basket')).toHaveText('Basket: empty');
+  await info.attach('store-preview', {body: await page.screenshot(), contentType: 'image/png'});
 });
 test('keyboard or on-screen direction moves player', async ({page}, info) => {
   const errors = await ready(page);
@@ -43,10 +46,10 @@ test('keyboard or on-screen direction moves player', async ({page}, info) => {
   if (info.project.name === 'mobile-chromium') {
     const b = await page.getByRole('button', {name:'Forward'}).boundingBox();
     if (!b) throw Error('Missing direction button');
-    await page.mouse.move(b.x+b.width/2,b.y+b.height/2);
-    await page.mouse.down();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2}]});
     try { await expect.poll(async () => (await position(page)).z-before.z).toBeGreaterThan(.25); }
-    finally { await page.mouse.up(); }
+    finally { await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); await cdp.detach(); }
   } else {
     await page.keyboard.down('w');
     try { await expect.poll(async () => (await position(page)).z-before.z).toBeGreaterThan(.25); }
@@ -54,15 +57,24 @@ test('keyboard or on-screen direction moves player', async ({page}, info) => {
   }
   expect(errors).toEqual([]);
 });
-test('drag rotates camera', async ({page}) => {
+test('drag rotates camera', async ({page},info) => {
   await ready(page);
   const before = await position(page);
   const b = await page.locator('#game').boundingBox();
   if (!b) throw Error('Missing canvas');
-  await page.mouse.move(b.width*.45,b.height*.45);
-  await page.mouse.down();
-  await page.mouse.move(b.width*.75,b.height*.45,{steps:12});
-  await page.mouse.up();
+  if(info.project.name==='mobile-chromium'){
+    const cdp=await page.context().newCDPSession(page);
+    const y=b.height*.45;
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.width*.45,y}]});
+    for(let i=1;i<=5;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:b.width*(.45+i*.06),y}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await cdp.detach();
+  }else{
+    await page.mouse.move(b.width*.45,b.height*.45);
+    await page.mouse.down();
+    await page.mouse.move(b.width*.75,b.height*.45,{steps:12});
+    await page.mouse.up();
+  }
   await expect.poll(async()=>Math.abs((await position(page)).yaw-before.yaw)).toBeGreaterThan(.01);
 });
 for (const card of [true,false]) {
@@ -71,7 +83,8 @@ for (const card of [true,false]) {
     await place(page, .5, 0);
     await expect(page.locator('#hint')).toContainText('Milk');
     await page.getByRole('button',{name:'Interact (E)'}).click();
-    await expect(page.locator('#basket')).toContainText('$3.50');
+    await expect(page.locator('#basket')).toHaveText('Basket: 1 item(s)');
+  await expect(page.locator('#order-list')).toContainText('Milk 1/1');
     await place(page, 5.4, -2);
     await expect(page.locator('#hint')).toContainText('Checkout');
     await page.evaluate(card => {
@@ -80,6 +93,7 @@ for (const card of [true,false]) {
       try { document.getElementById('action')!.click(); } finally { Math.random = original; }
     },card);
     await expect(page.locator('#question')).toContainText(card?'correct total':'change');
+    await expect(page.locator('#receipt')).toContainText('$3.50');
     await page.locator('#answer').fill('0');
     await page.getByRole('button',{name:'Confirm'}).click();
     await expect(page.locator('#feedback')).toContainText('Not quite');
@@ -89,6 +103,9 @@ for (const card of [true,false]) {
     await expect(page.locator('#money')).toHaveText('Store cash: $103.50');
     await expect(page.locator('#basket')).toHaveText('Basket: empty');
     await expect(page.locator('#panel')).toBeHidden();
+    await expect(page.locator('#sales')).toHaveText('1');
+    await expect(page.locator('#order-list')).toContainText('Apples');
+    await expect(page.locator('#order-list')).toContainText('Bread');
     expect(errors).toEqual([]);
   });
 }
@@ -99,4 +116,37 @@ test('homepage tutorial and return navigation', async ({page}) => {
   await expect(page.getByRole('heading',{name:'How to play'})).toBeVisible();
   await expect(page.getByRole('heading',{name:'Checkout practice'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
+});
+
+test('customer order rejects incorrect products and supports undo', async ({page}) => {
+  await ready(page);
+  await place(page,-3.6,0);
+  await expect(page.locator('#hint')).toContainText('Apples');
+  await page.getByRole('button',{name:'Interact (E)'}).click();
+  await expect(page.locator('#basket')).toHaveText('Basket: empty');
+  await expect(page.locator('#hint')).toContainText('does not need');
+  await place(page,.5,0);
+  await expect(page.locator('#hint')).toContainText('Milk');
+  await page.getByRole('button',{name:'Interact (E)'}).click();
+  await expect(page.locator('#order-list')).toContainText('Milk 1/1');
+  await page.getByRole('button',{name:'Undo'}).click();
+  await expect(page.locator('#basket')).toHaveText('Basket: empty');
+  await expect(page.locator('#order-list')).toContainText('Milk 0/1');
+});
+test('player cannot walk through a shelf', async ({page},info) => {
+  await ready(page);
+  await place(page,.9,0);
+  if(info.project.name==='mobile-chromium'){
+    const b=await page.getByRole('button',{name:'Left'}).boundingBox();
+    if(!b)throw Error('Missing left movement button');
+    const cdp=await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2}]});
+    try{await expect.poll(async()=>(await position(page)).x).toBeLessThan(.45);await page.waitForTimeout(400);}
+    finally{await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach();}
+  }else{
+    await page.keyboard.down('a');
+    try{await expect.poll(async()=>(await position(page)).x).toBeLessThan(.45);await page.waitForTimeout(400);}
+    finally{await page.keyboard.up('a');}
+  }
+  expect((await position(page)).x).toBeGreaterThanOrEqual(.20);
 });
