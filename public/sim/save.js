@@ -1,0 +1,76 @@
+// Saving and loading progress. Storage is passed in (localStorage in the
+// browser, a plain object in tests). A save is never silently overwritten
+// when it cannot be read: the player is asked first.
+import { STATE_VERSION } from './state.js';
+import { UPGRADES } from './catalog.js';
+
+export const KEY_V1 = 'seaside-groceries-save-v1';
+export const KEY = 'seaside-groceries-save-v2';
+export const KEY_BACKUP = 'seaside-groceries-save-v2-backup';
+
+const UPGRADE_IDS = new Set(UPGRADES.map(u => u.id));
+const isInt = (v, min = 0) => Number.isInteger(v) && v >= min;
+
+// Returns clean progress, or null if the data is not a valid save.
+export function validateProgress(p) {
+  if (!p || typeof p !== 'object') return null;
+  if (!isInt(p.day, 1) || !isInt(p.cash, 0)) return null;
+  const owned = Array.isArray(p.owned) ? [...new Set(p.owned.filter(id => UPGRADE_IDS.has(id)))] : [];
+  return {
+    day: p.day, cash: p.cash, owned,
+    served: isInt(p.served) ? p.served : 0,
+    best: isInt(p.best) ? p.best : 0,
+    rng: isInt(p.rng, 1) && p.rng <= 0xffffffff ? p.rng : undefined,
+  };
+}
+
+// v1 (Seaside Days v0.3.0): { day, cash, owned, served, best }.
+const MIGRATIONS = {
+  1: v1 => ({ version: 2, day: v1.day, cash: v1.cash, owned: v1.owned, served: v1.served, best: v1.best }),
+};
+export function migrate(data) {
+  let d = data, v = d?.version ?? 1;
+  while (v < STATE_VERSION) {
+    if (!MIGRATIONS[v]) return null;
+    d = MIGRATIONS[v](d); v = d.version;
+  }
+  return d;
+}
+
+function read(storage, key) {
+  try {
+    const raw = storage.getItem(key);
+    if (raw == null) return { missing: true };
+    const data = JSON.parse(raw);
+    const progress = validateProgress(migrate(data));
+    return progress ? { progress } : { corrupt: true };
+  } catch (_) { return { corrupt: true }; }
+}
+
+// Returns { progress, source } where source is 'v2', 'backup', 'v1', 'new' or 'corrupt'.
+export function loadProgress(storage) {
+  const main = read(storage, KEY);
+  if (main.progress) return { progress: main.progress, source: 'v2' };
+  const backup = read(storage, KEY_BACKUP);
+  if (backup.progress) return { progress: backup.progress, source: 'backup' };
+  if (main.corrupt) return { progress: null, source: 'corrupt' };
+  const old = read(storage, KEY_V1);
+  if (old.progress) return { progress: old.progress, source: 'v1' };
+  if (old.corrupt) return { progress: null, source: 'corrupt' };
+  return { progress: null, source: 'new' };
+}
+
+export function saveProgress(storage, progress) {
+  const clean = validateProgress(progress);
+  if (!clean) return { ok: false, reason: 'invalid' };
+  try {
+    const previous = storage.getItem(KEY);
+    if (previous != null && read(storage, KEY).progress) storage.setItem(KEY_BACKUP, previous);
+    storage.setItem(KEY, JSON.stringify({ version: STATE_VERSION, ...clean, savedAt: Date.now() }));
+    return { ok: true };
+  } catch (_) { return { ok: false, reason: 'storage' }; }
+}
+
+export function resetProgress(storage) {
+  for (const k of [KEY, KEY_BACKUP, KEY_V1]) { try { storage.removeItem(k); } catch (_) {} }
+}

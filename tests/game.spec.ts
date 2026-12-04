@@ -7,7 +7,7 @@ async function ready(page: Page) {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.3.0 · Seaside Days update')).toBeVisible();
+  await expect(page.getByText('Version 0.3.1 · Seaside Days update')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -33,6 +33,10 @@ async function place(page: Page, x: number, z: number) {
     const c = (window as any).BABYLON.EngineStore.LastCreatedScene.activeCamera;
     c.cameraDirection.set(0,0,0); c.position.set(x,1.65,z);
   }, {x,z});
+}
+// Opens the register with a chosen payment type through the supported test hook.
+async function pay(page: Page, type: 'card'|'cash') {
+  await page.evaluate(t => { (window as any).seaside.forcePayment(t); document.getElementById('action')!.click(); }, type);
 }
 test('game initializes and renders @live', async ({page}, info) => {
   await ready(page);
@@ -92,11 +96,7 @@ for (const card of [true,false]) {
   await expect(page.locator('#order-list')).toContainText('Milk 1/1');
     await place(page, 5.4, -2);
     await expect(page.locator('#hint')).toContainText('Checkout');
-    await page.evaluate(card => {
-      const original = Math.random;
-      Math.random = () => card ? .1 : .9;
-      try { document.getElementById('action')!.click(); } finally { Math.random = original; }
-    },card);
+    await pay(page, card ? 'card' : 'cash');
     await expect(page.locator('#question')).toContainText(card?'correct total':'change');
     await expect(page.locator('#receipt')).toContainText('$3.50');
     await page.locator('#answer').fill('0');
@@ -164,10 +164,7 @@ test('serve a second customer with multiple items and register keypad', async ({
   async function cardSale() {
     await place(page,5.4,-2);
     await expect(page.locator('#hint')).toContainText('Checkout');
-    await page.evaluate(() => {
-      const old=Math.random;Math.random=()=>.1;
-      try{document.getElementById('action')!.click();}finally{Math.random=old;}
-    });
+    await pay(page,'card');
     await expect(page.locator('#question')).toContainText('correct total');
   }
   await place(page,.5,0);
@@ -265,7 +262,7 @@ test('two wrong cash answers show a counting-up hint', async ({page}) => {
   await page.getByRole('button',{name:'Interact (E)'}).click();
   await place(page,5.4,-2);
   await expect(page.locator('#hint')).toContainText('Checkout');
-  await page.evaluate(() => { const o=Math.random; Math.random=()=>.9; try{document.getElementById('action')!.click();}finally{Math.random=o;} });
+  await pay(page,'cash');
   for (let i=0;i<2;i++){ await page.locator('#answer').fill('9'); await page.getByRole('button',{name:'Confirm'}).click(); }
   await expect(page.locator('#feedback')).toContainText('Count up from $3.50 to $5.00');
 });
@@ -293,4 +290,26 @@ test('finish a day, buy an upgrade and resume the next day after reload', async 
   await expect(page.locator('#money')).toHaveText(money!);
   await expect(page.locator('#hint')).toContainText('Welcome back');
   expect(errors).toEqual([]);
+});
+
+test('a v0.3.0 save with the freezer migrates and keeps playing', async ({page}) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('seaside-groceries-save-v1', JSON.stringify({day:3,cash:4321,owned:['freezer'],served:7,best:3})));
+  await page.goto('/game.html');
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  await expect(page.locator('#day')).toHaveText('3');
+  await expect(page.locator('#money')).toHaveText('$43.21');
+  const state = await page.evaluate(() => (window as any).seaside.state());
+  expect(state.owned).toEqual(['freezer']);
+  expect(state.served).toBe(7);
+});
+
+test('a damaged save is not overwritten without asking', async ({page}) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('seaside-groceries-save-v2', '{broken'));
+  await page.goto('/game.html');
+  await expect(page.locator('#save-notice')).toBeVisible({timeout:30000});
+  await page.getByRole('button',{name:'Play without saving'}).click();
+  await expect(page.locator('#save-notice')).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem('seaside-groceries-save-v2'))).toBe('{broken');
 });
