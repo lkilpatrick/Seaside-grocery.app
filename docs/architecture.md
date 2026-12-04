@@ -24,7 +24,6 @@ flowchart LR
 - **One clock.** `clock.js` turns frame time into fixed 0.1 second steps and caps catch-up at 0.5 seconds, so a background tab or a slow phone never makes customers jump.
 - **The view only reacts.** `game.js` calls `run(command)`, then handles the returned events (`sale`, `customer`, `dayClosed`...) to play sounds, confetti and animations. It never changes money, baskets or orders itself.
 - **Shelf slots have stable ids** from `layout.js` (for example `shelf2-l0-e0`), shared by the simulation, the 3D models and tests.
-- **Customer walking is still view-only** (hard-coded paths in `game.js`). Issue #5 moves movement into the simulation with grid navigation.
 
 ## Saves
 
@@ -35,3 +34,77 @@ flowchart LR
 - `npm run test:unit`: Node's built-in test runner on the simulation (`test/*.test.mjs`). Fast, no browser.
 - `npm test`: Playwright, desktop and mobile Chromium, through real menus and controls.
 - Browser tests use `window.seaside` (only present when the browser is automated, or with `?fixture=1`) to choose card or cash payments and to read the state. It cannot change money or orders.
+
+## Views (v0.4.0)
+
+Two cameras look at one scene and one simulation: the first-person `UniversalCamera` and the manager `ArcRotateCamera`. Meshes on layer `0x10000000` (ceiling, lights, whale mobile, bunting) are only rendered by the first-person camera. Walls are batched per side (`wallGroups`) so the manager view hides whichever side faces the camera. Taps are resolved with `scene.pick` against invisible pick boxes (`pickProxy`) on shelves, the register, the freezer and customers.
+
+## Navigation (v0.4.1, issue #5)
+
+- **One layout, three users.** `layout.js` `obstacleRects(owned)` lists every blocking footprint (shelves, register, plants, and the freezer and fish tank once bought). The player's collision, the navigation grid and (later) build mode all read it. Scene code only draws.
+- **Grid.** `nav.js` splits the 16 m × 15 m floor into 0.5 m cells (32 × 30). A cell is blocked if a person of radius 0.3 m standing at its centre would touch a wall or fixture. The front door cells are explicitly open. Grids are cached per layout (the set of owned upgrades); buying a fixture gives a new revision.
+- **Routes.** A* with 8 directions, no corner cutting and deterministic tie-breaks (f, then h, then cell index). Results are `{ok, points, cells, length}` or `{ok:false, reason}` (`blocked-start`, `blocked-target`, `no-route`); nobody is ever teleported. Paths are string-pulled into straight segments.
+- **Walkers.** Customers are `state.walkers` that move at 1.55 m/s in the simulation's 0.1 s steps. If someone is within 0.62 m in front, they stop; the newer arrival re-routes around after 0.3 s, the older one after 2 s, so two people never walk through each other or deadlock. In first person the player counts as a person too.
+- **View.** Customer models glide after their walker and walk a few steps out of the door after leaving.
+- **Ports.** `shelfPorts()` gives one standing spot per shelf side (and the freezer front); `COUNTER_SPOT`, `REGISTER_SPOT` and `DOOR` are the other authored points.
+- **Debug overlay.** Add `?debug=nav` to the game URL for a live map: grey cells are blocked, dots are people, lines are their routes (red when leaving), gold is you. `gridToText()` gives the same picture as text for tests.
+
+### Adding a new fixture
+Add its rectangle to `obstacleRects` (conditional on the upgrade or build that creates it) and, if people use it, a port to `shelfPorts` or a named spot. The grid, routes and player collision update automatically.
+
+## Shoppers (v0.5.0, issue #6)
+
+Each shopper in `state.shoppers` has a list (`items`), what is still missing (`todo`), a `basket` of slot ids, a walker, patience, and a state:
+
+```
+entering -> shopping -> queued -> paying -> leaving
+   (Day 1 tutorial shoppers start in waiting-help and switch to shopping after 20 s)
+```
+
+- **Shopping:** take the next item on the list, reserve a free slot of it (`target`), walk to the nearest shelf side, browse for 1.2 s, put it in the basket. If no slot is free or no route exists, the item is skipped with a reason (`skipped` event, shown as 🤔). Someone who ends up with an empty basket leaves without counting as a sale.
+- **Reservations:** `takenSlots()` is every basket item plus every slot someone is reaching for. No slot can be in two baskets, and the player can't take a reserved one.
+- **Helping:** `collect` hands an item to the first shopper who still needs it. They cross it off, cancel their own reservation if they were heading for the same product, and never pick it twice. `undo` takes back the last item the player handed over and sends that shopper back to shopping.
+- **The line:** shoppers who finish join `state.queue` (first come, first served) and walk to `QUEUE_SPOTS`. The first spot is the counter. Patience only runs down while waiting in line, and stops while their checkout is open. `openCheckout` always serves the first in line.
+- **Arrivals:** new shoppers arrive every `spawnGap` seconds (or within 2 s if the shop is empty), up to `shopperCap`, and only until today's sales plus the shoppers inside reach the day's goal. On Day 1 the two tutorial shoppers come one at a time.
+- **Focus:** `focusShopper()` decides who the order card shows: the one paying, else the first in line, else the first shopper who still needs something.
+- Items go back on the shelf when a shopper pays (real stock arrives in #10).
+
+## The register (v0.5.1, issue #7)
+
+- `state.register` is a station: `{ auto, serving }`. One customer is served at a time, always the first in line.
+- **Serve customer** (`openCheckout`) is the manual path: the receipt, keypad, card total or cash change, and counting-up hints. While it is open, only that customer's patience pauses; everyone else keeps shopping. **Back** (`closeCheckout`) keeps the same payment for next time.
+- **Auto serve** (`setAutoServe`) switches on Pip, a starter helper (until hiring arrives in #8). When the first in line reaches the counter and the register isn't open, Pip serves them over `AUTO_SERVE_TIME` (6 s of game time). If the manager had opened that customer's checkout and gone Back, Pip takes over the same transaction.
+- **One booking path:** `finalizeSale` books manual and helper sales alike, once per transaction id. Helper sales tip 60% of a first-try manual sale, never build or break the math streak, and are counted in `today.auto`. Stars count right-first-time answers plus helper sales made before the customer lost half their patience.
+- **Closing time:** when today's sales reach the goal, `dayDone` stops arrivals; anyone left in the shop is already walking out. `closeDay` pays the tip jar exactly once, and `startDay` clears the floor.
+
+## Staff and jobs (v0.6.0, issue #8)
+
+- **Workers** (`state.staff`) have an id, name, role (`cashier` or `clerk`), one trait, a station (`'register'` or none), a walker, a status (`arriving`, `idle`, `working`, `leaving`), the job they hold, and cheer timers. Roles and traits live in `sim/staff.js`:
+  - **Speedy** walks 30% faster.
+  - **Friendly** earns 25% bigger tips at the register.
+  - **Steady hands** serves 25% faster.
+  - **Strong** is a placeholder for stock in #10.
+- **Pip** is the free starter cashier, granted once per shop. `staffGranted` is saved, so reloading can't farm him, and old saves get him exactly once.
+- **Jobs** are tasks: `{id, type, role, priority, target, state, claimedBy}` with states `queued → claimed → in-progress → completed`, or `cancelled`.
+  - A worker can only take a job for their role, and holds one job at a time.
+  - `nextTaskFor` picks the highest priority, then the oldest job, so the same state always gives the same answer.
+  - A job can't be claimed twice.
+  - `releaseTask` puts an interrupted job back in the queue.
+  - Today the only job is `serve`: one per customer at the counter, while Auto serve is on. The cashier standing at the register claims it and serves over `6 s ÷ serve speed`.
+- **Interruptions:**
+  - Taking a cashier off the register, or picking them up mid-sale, sends the customer back to the front of the line and releases the job.
+  - **Say goodbye** waits until the current customer is served, then the worker walks out of the door.
+  - A failed route raises a `staffAlert` message instead of teleporting anyone.
+- **Helping Hand:** in manager view, press and hold a worker for 0.45 s to pick them up, then drag and drop. `dropWorker` puts a cashier dropped within 1.6 m of the register to work there. Anyone else lands on the nearest open floor cell.
+- **Cheer:** 10 s of 1.5× speed, then a 30 s cooldown.
+- **Hiring:** three candidates a day (`candidatesFor(seed, day)`, deterministic), up to 4 staff. Wages are shown but not charged until the economy update (#14).
+- **Saving money fairly:** saves record `banked` cash (what you had at the start of the day, after closing, minus upgrades bought). Saving the team mid-day can therefore never preserve that day's sales for a reload.
+
+## Possession (v0.7.0, issue #9)
+
+- `state.possessed` holds the id of the one worker the player controls, or `null`. It is a view of the same simulation, so it is never saved, and `startDay` clears it.
+- `possess(id)` safely cancels what the worker was doing (through the same `interrupt` used by #8): a customer being served goes back to the front of the line and the job returns to the queue. The worker stops walking. Possessing someone else first ends the previous possession, so only one worker is ever controlled. It is refused while a checkout is open.
+- While possessed, `stepWorker` skips the worker (no autonomous jobs). Each `tick(s, dt, {possessed: {x, z, heading}})` moves the worker's walker to the player's position, so shoppers and other staff step around them like any other body. There is no second, invisible avatar.
+- `openCheckout` refuses a possessed stock clerk; a possessed cashier serves by hand through the normal checkout (one booking path, so no duplicate sale).
+- `release({x, z, heading})` leaves the worker exactly where the player stood (nudged to the nearest open cell if inside a shelf). A register cashier then walks back to the register and resumes auto serving. Saying goodbye to the possessed worker ends possession first.
+- **View:** the overhead camera glides down to the worker over 0.6 s (a cut with reduced motion), then the first-person rig (hands, sneakers, joystick, keys) attaches to the worker. Their own body is hidden. Walking is 25% faster (`POSSESS_BOOST`) times their trait and cheer. The Walk in button becomes **Return to manager** in the same corner, Escape also returns, and the manager camera glides back to the pose it had before.

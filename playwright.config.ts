@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 const live = process.env.TEST_URL;
 export default defineConfig({
-  testDir: './tests', timeout: 60000, fullyParallel: true,
+  testDir: './tests', timeout: 90000, expect: { timeout: 10000 }, fullyParallel: true,
   retries: process.env.CI ? 1 : 0, workers: process.env.CI ? 2 : undefined,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: { baseURL: live || 'http://127.0.0.1:8000', screenshot: 'only-on-failure', trace: 'retain-on-failure', video: 'retain-on-failure',

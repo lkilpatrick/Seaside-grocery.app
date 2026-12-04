@@ -3,12 +3,13 @@
 import { PRODUCTS, START_CASH } from './catalog.js';
 import { allSlots } from './layout.js';
 import { seedFrom } from './rng.js';
+import { CASHIER_SPOT, IDLE_SPOTS, candidatesFor } from './staff.js';
 
 export const STATE_VERSION = 2;
 
 export function createState({ seed = Date.now(), progress = null } = {}) {
   const rngSeed = seedFrom(seed);
-  return {
+  const s = {
     version: STATE_VERSION,
     seed: rngSeed,
     rng: progress?.rng ?? rngSeed,
@@ -21,17 +22,52 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     best: progress?.best ?? 0,
     // Today only.
     tipJar: 0,
-    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0 },
-    basket: [],
-    order: null,
+    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0 },
+    // The register (issue #7): Auto serve uses the starter helper until you hire a cashier.
+    register: { auto: false, serving: null },
+    // Shoppers in the shop today, the line at the register, and items the player handed over.
+    shoppers: [],
+    queue: [],
+    assisted: [],
+    spawnedToday: 0,
+    nextSpawnAt: 0,
     orderCount: 0,
     lastName: null,
     checkout: null,
     dayDone: false,
     closed: false,
     nextTx: 1,
+    walkers: [],
+    nextWalker: 1,
     booked: [],
+    // Staff (issue #8). Money is only saved as it stood at the start of the day ("banked"),
+    // so reloading mid-day can never be used to earn the same sales twice.
+    staff: [],
+    tasks: [],
+    nextTask: 1,
+    nextStaffId: progress?.nextStaffId ?? 1,
+    staffGranted: !!progress?.staffGranted,
+    banked: progress?.cash ?? START_CASH,
+    candidates: [],
+    // Possession (issue #9) is a view of the same shop, so it is never saved.
+    possessed: null,
   };
+  // Pip, the free starter cashier, is given once per shop. The grant is saved, so reloading cannot farm it.
+  const roster = progress?.staff ? progress.staff.map(w => ({ ...w })) : [];
+  if (!s.staffGranted) { roster.push({ id: 's0', name: 'Pip', role: 'cashier', trait: 'starter', station: 'register', starter: true, look: 0 }); s.staffGranted = true; }
+  for (const r of roster) addStaffToFloor(s, r);
+  s.candidates = candidatesFor(rngSeed, s.day, s.staff.map(w => w.name));
+  return s;
+}
+// Puts a worker in the shop at their station (start of day), without walking in.
+export function addStaffToFloor(s, r) {
+  const idleIndex = s.staff.filter(w => w.station !== 'register').length;
+  const spot = r.station === 'register' ? CASHIER_SPOT : IDLE_SPOTS[idleIndex % IDLE_SPOTS.length];
+  const w = { id: s.nextWalker++, role: 'staff', state: 'walk', x: spot.x, z: spot.z, heading: r.station === 'register' ? Math.PI : 0, route: [], speed: 1 };
+  s.walkers.push(w);
+  const worker = { id: r.id, name: r.name, role: r.role, trait: r.trait, station: r.station ?? null, starter: !!r.starter, look: r.look ?? 0, walker: w.id, status: 'idle', task: null, cheerUntil: -1, cheerReadyAt: 0 };
+  s.staff.push(worker);
+  return worker;
 }
 
 export const dayGoal = s => Math.min(3 + s.day, 8);
@@ -46,20 +82,42 @@ export function slotsFor(s) {
   return slotCache.get(key);
 }
 export const slotById = (s, id) => slotsFor(s).get(id);
-export const basketProducts = s => s.basket.map(id => slotById(s, id).product);
 export const countOf = (list, p) => list.filter(x => x === p).length;
-export const basketTotal = s => basketProducts(s).reduce((sum, p) => sum + PRODUCTS[p].price, 0);
-
-export function orderComplete(s) {
-  if (!s.order) return false;
-  const got = basketProducts(s);
-  return got.length === s.order.items.length && PRODUCTS.every((p, i) => countOf(got, i) === countOf(s.order.items, i));
+// ---- Shoppers (issue #6) ----
+export const shopperById = (s, id) => s.shoppers.find(x => x.id === id);
+export const activeShoppers = s => s.shoppers.filter(x => x.state !== 'leaving');
+export const isHelpable = sh => ['waiting-help', 'entering', 'shopping'].includes(sh.state) && sh.todo.length > 0;
+// A few shoppers at once early on, more as the shop grows.
+export const shopperCap = s => (s.day < 3 ? 3 : s.day < 5 ? 4 : 5);
+export const spawnGap = s => Math.max(6, 16 - 1.5 * s.day);
+// Slots no one else may take: everything in a basket plus what shoppers are reaching for.
+export function takenSlots(s) {
+  const taken = new Set();
+  for (const sh of s.shoppers) { for (const id of sh.basket) taken.add(id); if (sh.target) taken.add(sh.target.slotId); }
+  return taken;
 }
+// The shopper the order card talks about: the one paying, else first in line, else the first who still needs things.
+export function focusShopper(s) {
+  if (s.checkout) return shopperById(s, s.checkout.shopper) ?? null;
+  if (s.queue.length) return shopperById(s, s.queue[0]) ?? null;
+  return s.shoppers.find(isHelpable) ?? null;
+}
+export const basketProducts = (s, sh = focusShopper(s)) => (sh ? sh.basket.map(id => slotById(s, id).product) : []);
+export const basketTotal = (s, sh = focusShopper(s)) => basketProducts(s, sh).reduce((sum, p) => sum + PRODUCTS[p].price, 0);
+// True when the focus shopper has everything on their list and is ready to pay.
+export function orderComplete(s, sh = focusShopper(s)) {
+  return !!sh && sh.todo.length === 0 && sh.basket.length > 0 && ['queued', 'paying'].includes(sh.state);
+}
+// Stars: right-first-time answers count, and so do helper sales made before the customer got impatient.
 export function stars(s) {
-  const r = s.today.sales ? s.today.firstTry / s.today.sales : 0;
+  const t = s.today, r = t.sales ? (t.firstTry + (t.autoGood || 0)) / t.sales : 0;
   return r >= 0.9 ? 3 : r >= 0.6 ? 2 : 1;
 }
 // The part of the state that is kept between sessions.
 export function progressOf(s) {
-  return { day: s.day, cash: s.cash, owned: [...s.owned], served: s.served, best: s.best, rng: s.rng };
+  return {
+    day: s.day, cash: s.banked, owned: [...s.owned], served: s.served, best: s.best, rng: s.rng,
+    staff: s.staff.filter(w => w.status !== 'leaving').map(w => ({ id: w.id, name: w.name, role: w.role, trait: w.trait, station: w.station, starter: w.starter, look: w.look })),
+    staffGranted: s.staffGranted, nextStaffId: s.nextStaffId,
+  };
 }

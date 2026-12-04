@@ -7,6 +7,21 @@ Version 0.3.0 (Seaside Days): customers walk in through sliding doors with their
 
 Future milestones: polished character animation, autonomous customers, stock clerks and cashiers, payroll, inventory purchasing, wall expansion buttons, equipment upgrades and self-checkouts. All money is fictional.
 
+## Manager view (v0.4.0)
+The game opens looking down into the shop (an angled overhead camera, with the ceiling and the nearest walls hidden). Tap a shelf to pick items for the current customer, tap the register to serve, tap a customer to see what they want. Drag to pan, pinch or scroll to zoom, twist or right-drag to orbit, and use Center and Pause. Walk in switches to the first-person view of the same shop at any time.
+
+## Shoppers (v0.5.0)
+Shoppers walk in, browse the shelves and fill their own baskets, then line up at the register, first come first served. Your first two shoppers ask for help (tap the shelf with what they need). Several people shop at once, each with a thought bubble showing what they're looking for. Serve the first in line from the register to do the checkout math.
+
+## The register (v0.5.1)
+Tap the register to **Serve customer** (do the checkout math for full tips and streaks) or switch on **Auto serve** so Pip, your starter helper, serves the line for smaller tips. A whole day can now be run from the manager view without walking.
+
+## Staff (v0.6.0)
+Tap **Staff** to see your team and today's job seekers: each has a role (cashier or stock clerk), a trait (Speedy, Friendly, Steady hands, Strong) and a wage preview. Hired helpers walk in from the front door. Tap a helper to cheer them on (a 10-second speed boost), put a cashier on or off the register, rename them, or say goodbye. Press and hold a helper to pick them up, then drop them where they're needed. Pip, your free starter cashier, serves the line when Auto serve is on.
+
+## Take control (v0.7.0)
+Tap a helper and choose **🎮 Take control** to become them: the camera glides down into their eyes and you walk the shop as that worker, 25% faster than usual (with their trait and any cheer on top). A cashier can work the register by hand; a stock clerk can pick items for shoppers. Everyone else keeps working. Tap **Return to manager** (or press Escape) and the worker carries on from exactly where you left them.
+
 ## Development
 The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) and the 3D view in `public/game.js`. See `docs/architecture.md`.
 
