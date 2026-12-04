@@ -1,0 +1,11 @@
+{
+  "name": "seaside-grocery-app",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "test:live": "playwright test --grep @live"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1"
+  }
+}
