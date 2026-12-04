@@ -7,6 +7,9 @@ Version 0.3.0 (Seaside Days): customers walk in through sliding doors with their
 
 Future milestones: polished character animation, autonomous customers, stock clerks and cashiers, payroll, inventory purchasing, wall expansion buttons, equipment upgrades and self-checkouts. All money is fictional.
 
+## Manager view (v0.4.0)
+The game opens looking down into the shop (an angled overhead camera, with the ceiling and the nearest walls hidden). Tap a shelf to pick items for the current customer, tap the register to serve, tap a customer to see what they want. Drag to pan, pinch or scroll to zoom, twist or right-drag to orbit, and use Center and Pause. Walk in switches to the first-person view of the same shop at any time.
+
 ## Development
 The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) and the 3D view in `public/game.js`. See `docs/architecture.md`.
 
