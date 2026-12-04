@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.12.0 · Payday')).toBeVisible();
+  await expect(page.getByText('Version 0.13.0 · Seashell ratings')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -1024,5 +1024,33 @@ test('set a price, hire a helper, close the day: payday, the money story, then b
   await placeHere(page, info, 6.5, -0.5);
   await expect.poll(() => cash(page)).toBe(before - 300);
   await page.getByRole('button',{name:'✓ Done'}).click();
+  expect(errors).toEqual([]);
+});
+
+// ---- Reputation and upgrades (issue #15) ----
+test('seashell rating: reviews at closing, buy the fast scanner and see its effect, a well-liked shop gets a bigger goal', async ({page},info) => {
+  test.setTimeout(150000);
+  await page.addInitScript(json => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('seaside-groceries-save-v2', json); sessionStorage.setItem('seeded','1'); } },
+    JSON.stringify({ version: 2, day: 3, cash: 20000, owned: [], served: 4, best: 2, reputation: 75 }));
+  const errors = await ready(page,'manager');
+  await expect(page.getByRole('button',{name:/Shop rating: 4 of 5 shells/})).toBeVisible();
+  const goal = Number(await page.locator('#goal').textContent());
+  expect(goal).toBe(7);
+  await page.getByRole('button',{name:/Shop rating/}).click();
+  await expect(page.locator('#select-card')).toContainText("Today's goal: 7 customers");
+  await page.getByRole('button',{name:'Close'}).click();
+  // Close the day after one happy visit.
+  await page.evaluate(() => (window as any).seaside.addVisit({ paid: true, found: true, missing: [], waited: false, priceOk: true, bargain: false, dept: 'Bakery' }));
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await expect(page.locator('.reviews')).toContainText('Found everything! The bread smelled amazing.');
+  await expect(page.locator('.rep-change')).toContainText('🐚🐚🐚🐚');
+  // Buy the fast scanner.
+  await page.locator('#shop-list .shop-item').filter({hasText:'Fast scanner'}).getByRole('button').click();
+  await expect.poll(async () => (await S(page)).owned).toContain('scanner');
+  await page.getByRole('button',{name:/Open Day/}).click();
+  // The rating rose to 80+, so tomorrow's goal is bigger, and the card shows the scanner.
+  await expect.poll(async () => Number(await page.locator('#goal').textContent())).toBeGreaterThan(goal);
+  await page.getByRole('button',{name:/Shop rating/}).click();
+  await expect(page.locator('#select-card')).toContainText('Serving is 30% faster (fast scanner)');
   expect(errors).toEqual([]);
 });

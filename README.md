@@ -48,6 +48,22 @@ Every product now belongs to a department (Produce, Bakery, Chilled, Pantry, Clo
 - **The day report:** Money in, Money out and Left over, with "Grown-up details" (cost of the things sold, gross and operating profit, wages, stock bought, building) and a check that it all adds up.
 - **Helping hand:** a shop with less than $10 and fewer than 12 things to sell gets a free box of its cheapest product at the start of a day (at most every 3 days).
 
+## Seashell ratings (v0.13.0)
+- **Rating:** your shop is rated from 1 to 5 🐚 seashells (shown under "served" at the top, and on the homepage). Tap the shells to see why.
+- **What counts:** each day, shoppers rate the shop on finding what they wanted (40), not waiting too long (30), fair prices (20) and right-first-time service (10). The rating moves a little towards that score.
+- **Busier shops:** a better rating brings shoppers more often, with a bit more to buy and a slightly bigger daily goal, always within limits.
+- **At closing:** three short reviews from real visits, and the one or two most useful tips.
+- **Upgrades:**
+  - Bunting: shoppers are 30% more patient.
+  - Fish tank: 25% bigger tips.
+  - Speedy sneakers: you walk 30% faster and helpers 15% faster.
+  - Fast scanner (new): serving is 30% faster.
+  - Bigger storeroom (new): room for 100 of each product.
+  - Ice cream freezer: unlocks ice cream.
+  - Shop bell: a cheerful ding.
+
+  Combined bonuses are capped.
+
 ## Development
 The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) and the 3D view in `public/game.js`. See `docs/architecture.md`.
 

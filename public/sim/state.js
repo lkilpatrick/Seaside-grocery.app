@@ -7,6 +7,7 @@ import { CASHIER_SPOT, IDLE_SPOTS, candidatesFor } from './staff.js';
 import { newStock, stockSnapshot, SAVE_MAX } from './stock.js';
 import { loadOrders, ordersForSave } from './supply.js';
 import { initPool, priceRange } from './economy.js';
+import { REP_START, demandFor, extraGoal, extraShoppers, modifiers } from './reputation.js';
 
 export const STATE_VERSION = 2;
 
@@ -28,7 +29,7 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     best: progress?.best ?? 0,
     // Today only.
     tipJar: 0,
-    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, units: {} },
+    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, units: {}, visits: [] },
     // The register (issue #7): Auto serve uses the starter helper until you hire a cashier.
     register: { auto: false, serving: null },
     // Shoppers in the shop today, the line at the register, and items the player handed over.
@@ -71,6 +72,9 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
   s.paidDays = Array.isArray(progress?.paidDays) ? progress.paidDays.filter(Number.isInteger).slice(-10) : [];
   s.lastRescueDay = Number.isInteger(progress?.lastRescueDay) ? progress.lastRescueDay : -99;
   s.dayStartCash = s.cash;
+  // Reputation (issue #15), 0..100, saved; and the parts of the last day's score.
+  s.reputation = Number.isInteger(progress?.reputation) ? Math.max(0, Math.min(100, progress.reputation)) : REP_START;
+  s.lastReport = progress?.lastReport && typeof progress.lastReport === 'object' ? progress.lastReport : null;
   { const counts = {}, empty = new Set(s.stock.empty);
     for (const [k, v] of Object.entries(s.stock.storeroom)) counts[k] = v;
     for (const sl of allSlots(s.layout)) if (!empty.has(sl.id)) { const k = PRODUCTS[sl.product].id; counts[k] = (counts[k] ?? 0) + 1; }
@@ -125,13 +129,14 @@ export function addStaffToFloor(s, r) {
   return worker;
 }
 
-export const dayGoal = s => Math.min(3 + s.day, 8);
+// Demand (issue #15): more shoppers each day as the shop grows and its rating rises, always capped.
+export const dayGoal = s => Math.min(3 + s.day, 8) + extraGoal(s.reputation ?? REP_START);
 // Upgrades and expansion plots both unlock things (issue #13).
 export const owns = (s, id) => s.owned.includes(id) || !!s.layout?.plots?.includes(id);
 export const unlockedProducts = s => PRODUCTS.map((p, i) => i).filter(i => !PRODUCTS[i].unlockedBy || owns(s, PRODUCTS[i].unlockedBy));
 // Decorations make the shop nicer to wait in: +3% patience each, up to +15% (issue #12).
 export const decorBonus = s => 1 + Math.min(0.15, 0.03 * decorCount(s.layout ?? s.owned));
-export const patienceFor = (s, items) => Math.round((38 + 13 * items.length) * (owns(s, 'bunting') ? 1.3 : 1) * decorBonus(s) * 100) / 100;
+export const patienceFor = (s, items) => Math.round((38 + 13 * items.length) * modifiers(s, decorCount(s.layout ?? s.owned)).patience * 100) / 100;
 
 const slotCache = new WeakMap();
 export function slotsFor(s) {
@@ -146,8 +151,8 @@ export const shopperById = (s, id) => s.shoppers.find(x => x.id === id);
 export const activeShoppers = s => s.shoppers.filter(x => x.state !== 'leaving');
 export const isHelpable = sh => ['waiting-help', 'entering', 'shopping'].includes(sh.state) && sh.todo.length > 0;
 // A few shoppers at once early on, more as the shop grows.
-export const shopperCap = s => (s.day < 3 ? 3 : s.day < 5 ? 4 : 5);
-export const spawnGap = s => Math.max(6, 16 - 1.5 * s.day);
+export const shopperCap = s => (s.day < 3 ? 3 : s.day < 5 ? 4 : 5) + extraShoppers(s.reputation ?? REP_START);
+export const spawnGap = s => Math.max(5, (16 - 1.5 * s.day) / demandFor(s.reputation ?? REP_START));
 // Slots no one else may take: everything in a basket plus what shoppers are reaching for.
 export function takenSlots(s) {
   const taken = new Set();
@@ -180,6 +185,7 @@ export function progressOf(s) {
     staff: s.staff.filter(w => w.status !== 'leaving').map(w => ({ id: w.id, name: w.name, role: w.role, trait: w.trait, station: w.station, starter: w.starter, look: w.look })),
     staffGranted: s.staffGranted, nextStaffId: s.nextStaffId,
     stock: s.bankedStock,
+    reputation: s.reputation, lastReport: s.lastReport,
     prices: { ...s.prices }, wagesDue: s.wagesDue, paidDays: [...s.paidDays], lastRescueDay: s.lastRescueDay,
     layout: layoutForSave(s.layout),
     plots: (s.layout.plots ?? []).filter(id => id !== 'base'),

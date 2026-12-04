@@ -1,7 +1,7 @@
 // Buying stock from the supplier (issue #11). Orders are paid for once, when they are placed,
 // and arrive in the storeroom a little later. Everything is whole cents and whole units.
 import { PRODUCTS } from './catalog.js';
-import { STOREROOM_CAP, productKey, toStoreroom } from './stock.js';
+import { STOREROOM_CAP, storeroomCap, productKey, toStoreroom } from './stock.js';
 import { PLOTS } from './layout.js';
 import { UPGRADES } from './catalog.js';
 import { addToPool } from './economy.js';
@@ -124,7 +124,7 @@ export function stepSupply(s, dt, events) {
     if (s.time < o.dueAt) continue;
     let units = 0;
     for (const l of o.lines) {
-      const k = productKey(l.product), room = Math.max(0, STOREROOM_CAP - (s.stock.storeroom[k] ?? 0));
+      const k = productKey(l.product), room = Math.max(0, storeroomCap(s) - (s.stock.storeroom[k] ?? 0));
       const n = Math.min(l.units - l.delivered, room);
       if (n <= 0) continue;
       toStoreroom(s, l.product, n);

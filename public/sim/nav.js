@@ -123,12 +123,20 @@ export const WALK_SPEED = 1.55;
 const PERSONAL_SPACE = 0.62;
 // Move one walker along its route for dt seconds. Returns 'arrived', 'moving' or 'waiting'.
 // People give way: if someone is right in front, wait; after a second, find another way round.
+// Seconds a walker waits behind someone before squeezing past (so a crowd can never deadlock).
+export const STUCK_LIMIT = 5;
 export function stepWalker(w, dt, grid, others) {
   if (!w.route?.length) return 'arrived';
   const t = w.route[0], dx = t.x - w.x, dz = t.z - w.z, d = Math.hypot(dx, dz);
   const ux = d ? dx / d : 0, uz = d ? dz / d : 0;
   const blocker = others.find(o => o !== w && Math.hypot(o.x - w.x, o.z - w.z) < PERSONAL_SPACE && ((o.x - w.x) * ux + (o.z - w.z) * uz) > 0.15);
-  if (blocker) {
+  // Close enough: someone is standing on the spot we are heading for, but we are within reach
+  // of it (a shelf can be reached from a step away), so we have arrived.
+  if (blocker && w.route.length === 1 && d < 1.0) { w.route = []; w.blockedBy = null; w.wait = 0; w.stuck = 0; return 'arrived'; }
+  // Never stuck forever: after STUCK_LIMIT seconds of waiting, squeeze past politely.
+  if (blocker && (w.stuck || 0) > STUCK_LIMIT) { w.stuck = 0; w.squeeze = 1.2; }
+  if (blocker && !(w.squeeze > 0)) {
+    w.stuck = (w.stuck || 0) + dt;
     // Nobody walks through anyone. Both stop; the newer arrival steps around first,
     // the older one only re-routes if still stuck (a deterministic rule, no deadlock).
     w.blockedBy = blocker.id; w.wait = (w.wait || 0) + dt;
@@ -144,6 +152,7 @@ export function stepWalker(w, dt, grid, others) {
     return 'waiting';
   }
   w.blockedBy = null; w.wait = 0;
+  if (w.squeeze > 0) w.squeeze -= dt; else w.stuck = 0;
   const step = WALK_SPEED * (w.speed || 1) * dt;
   w.heading = Math.atan2(dx, dz);
   if (d <= step) { w.x = t.x; w.z = t.z; w.route.shift(); return w.route.length ? 'moving' : 'arrived'; }
