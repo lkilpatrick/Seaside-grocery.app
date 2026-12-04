@@ -3,7 +3,8 @@
 // when it cannot be read: the player is asked first.
 import { STATE_VERSION } from './state.js';
 import { UPGRADES, PRODUCTS } from './catalog.js';
-import { STOREROOM_CAP } from './stock.js';
+import { SAVE_MAX } from './stock.js';
+import { validateOrders } from './supply.js';
 import { ROLES, TRAITS, STAFF_LIMIT } from './staff.js';
 
 export const KEY_V1 = 'seaside-groceries-save-v1';
@@ -33,10 +34,11 @@ export function validateProgress(p) {
     // Stock (v0.8): older saves have none and start with full shelves. Counts must be whole and not negative.
     stock: p.stock && typeof p.stock === 'object' ? {
       empty: Array.isArray(p.stock.empty) ? [...new Set(p.stock.empty.filter(id => typeof id === 'string'))].slice(0, 200) : [],
-      storeroom: Object.fromEntries(Object.entries(p.stock.storeroom ?? {}).filter(([k, v]) => PRODUCT_IDS.has(k) && isInt(v)).map(([k, v]) => [k, Math.min(v, STOREROOM_CAP)])),
+      storeroom: Object.fromEntries(Object.entries(p.stock.storeroom ?? {}).filter(([k, v]) => PRODUCT_IDS.has(k) && isInt(v)).map(([k, v]) => [k, Math.min(v, SAVE_MAX)])),
       sold: isInt(p.stock.sold) ? p.stock.sold : 0,
-      deliveryDay: isInt(p.stock.deliveryDay) ? p.stock.deliveryDay : 0,
     } : undefined,
+    // Supplier orders (v0.9).
+    ...validateOrders(p),
   };
 }
 

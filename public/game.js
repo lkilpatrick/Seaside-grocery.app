@@ -1,4 +1,4 @@
-import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts} from './sim/index.js';
+import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -446,6 +446,7 @@ function refresh(){
   $('basket').textContent=fb.length?'Basket: '+fb.length+' item(s)':'Basket: empty';
   $('queue-count').textContent=waiting?waiting+' in line':'';
   $('staff-btn').textContent='👥 Staff ('+S.staff.filter(w=>w.status!=='leaving').length+')';
+  {const n=openOrders(S).length;$('order-btn').textContent=n?'📦 Order · 🚚'+n:'📦 Order';$('order-btn').setAttribute('aria-label',n?'Order stock, '+n+' on the way':'Order stock');}
   $('undo').disabled=!canUndo()||!!S.checkout?.open;
   updateOrder();updateMood();syncShelves();if(selected)renderSelection();monitor('IN LINE: '+waiting,validOrder()?'READY TO PAY':S.shoppers.length?'SHOPPING…':'NEXT CUSTOMER');
 }
@@ -569,8 +570,13 @@ function onEvent(e){
     case 'boxReturned':if(!e.worker)toast('The box went back to the storeroom.');break;
     case 'restockRequested':toast(e.clerk?'A stock clerk will fetch a box of '+products[e.product].name+'.':'No stock clerk yet! Hire one in Staff, or walk in and fetch a box from the storeroom.',2600);break;
     case 'restockFailed':toast(e.worker.name+" couldn't get to the "+(fixtureById(S,e.fixture)?products[fixtureById(S,e.fixture).product].name:'')+' shelf. The box went back.',2400);tone(false);break;
-    case 'storeroomEmpty':toast('The storeroom is out of '+products[e.product].name+'! A delivery comes every morning.',2600);break;
-    case 'delivery':toast('🚚 Morning delivery: '+e.units+' things in the storeroom.',2400);break;
+    case 'storeroomEmpty':toast('The storeroom is out of '+products[e.product].name+'! Tap 📦 Order to buy more.',2600);break;
+    case 'orderPlaced':persist();if(e.auto)toast('🔁 Auto-order: '+orderLabel(e.order)+' for '+money(e.cost)+'. Arrives in '+DELIVERY_TIME+'s.',2600);else{toast('🧾 Ordered from '+SUPPLIER+'! Arrives in '+DELIVERY_TIME+'s.',2400);tone();}floatText('-'+money(e.cost),'money');break;
+    case 'orderCancelled':persist();toast('Order '+e.order.id+' cancelled: '+money(e.refund)+' back.',2200);break;
+    case 'delivered':persist();if(e.first){const boxes=e.order.lines.reduce((n,l)=>n+l.cases,0);showDelivery(boxes);toast('🚚 '+SUPPLIER+' delivered '+orderLabel(e.order)+' to the storeroom!',2600);tone();}if(selected)renderSelection();if(!$('order-panel').hidden)renderOrders();break;
+    case 'deliveryWaiting':toast('The storeroom is full! The rest of '+e.order.id+' waits until there is room.',2600);break;
+    case 'autoOrderSkipped':toast('Auto-order skipped '+products[e.product].name+': it would go below the money you keep.',2600);break;
+    case 'autoOrderSet':break;
     case 'leftEmpty':say(meshOf(e.shopper),'😕 Maybe next time');break;
     case 'arrived':say(meshOf(e.shopper),'⏳ Ready to pay!');break;
     case 'collected':{const p=products[e.product];showHeld(p);tone();toast('Gave '+e.shopper.name+' '+p.name+' • '+money(p.price));say(meshOf(e.shopper),p.emoji+' Thank you!');break;}
@@ -621,7 +627,7 @@ function endDay(){
   $('day-title').textContent='Day '+s.day+' complete!';
   $('day-stars').textContent='★'.repeat(s.stars)+'☆'.repeat(3-s.stars);$('day-stars').setAttribute('aria-label',s.stars+' out of 3 stars');
   $('day-stats').replaceChildren();
-  for(const [k,v] of [['Customers served',String(s.sales)+(s.auto?' ('+s.auto+' by Pip)':'')],['Sales',money(s.earn)],['Tips from the jar',money(s.tips)],['Right first time',s.firstTry+' of '+s.sales],['Best streak',String(s.best)],['Store money',money(S.cash)]]){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}
+  for(const [k,v] of [['Customers served',String(s.sales)+(s.auto?' ('+s.auto+' by Pip)':'')],['Sales',money(s.earn)],['Tips from the jar',money(s.tips)],['Spent on stock',money(s.supplies??0)],['Right first time',s.firstTry+' of '+s.sales],['Best streak',String(s.best)],['Store money',money(S.cash)]]){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}
   persist();renderShop();$('next-day').textContent='Open Day '+S.day+' ▶';
   $('day-panel').hidden=false;chime([523,659,784,659,1047],'triangle',.16);confetti(80);refresh();
 }
@@ -669,7 +675,81 @@ function renderStaffPanel(){
 function openStaff(){clearInput();renderStaffPanel();$('staff-panel').hidden=false;simClock.paused=true;}
 function closeStaff(){$('staff-panel').hidden=true;if($('day-panel').hidden)simClock.paused=false;refresh();}
 $('staff-btn').onclick=openStaff;$('staff-close').onclick=closeStaff;
-function modalOpen(){return !$('panel').hidden||!$('day-panel').hidden||!$('save-notice').hidden||!$('staff-panel').hidden;}
+// ---- Ordering stock from Harbor Wholesale (issue #11) ----
+let cart={},cartRef=null,payConfirm=false,cancelConfirm=null;
+const newCartRef=()=>'cart-'+Date.now().toString(36)+'-'+Math.floor(Math.random()*1e6).toString(36);
+const unlockedProducts=()=>products.map((p,i)=>i).filter(i=>!products[i].unlockedBy||S.owned.includes(products[i].unlockedBy));
+function cartLines(){return Object.entries(cart).filter(([,n])=>n>0).map(([p,n])=>({product:+p,cases:n}));}
+function cartCost(){return cartLines().reduce((t,l)=>t+l.cases*caseCost(l.product),0);}
+function orderLabel(o){return o.lines.map(l=>products[l.product].emoji+'×'+l.cases).join(' ');}
+function orderStatus(o){
+  if(o.status==='ordered')return '🚚 Arrives in '+Math.max(1,Math.ceil(o.dueAt-S.time))+'s';
+  if(o.status==='waiting'){const left=o.lines.reduce((n,l)=>n+l.units-l.delivered,0);return '📦 '+left+' waiting for room in the storeroom';}
+  if(o.status==='delivered')return '✅ Delivered';
+  return 'Cancelled · '+money(o.refunded)+' back';
+}
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+function renderOrders(){
+  const list=$('supply-list');list.replaceChildren();const sug=suggestions(S);
+  for(const i of unlockedProducts()){
+    const p=products[i],f=fixtureForProduct(S,i),st=f&&stockOf(S,f.id),n=cart[i]??0,auto=S.autoOrder.skus[p.id];
+    const row=el('div','supply-row');row.append(el('span','shop-icon',p.emoji));
+    const text=el('div');text.append(el('strong',null,p.name+' · box of '+p.caseSize));
+    text.append(el('small',null,money(caseCost(i))+' a box ('+money(p.cost)+' each)'));
+    text.append(el('small','margin','You sell for '+money(p.price)+': you keep '+money(marginOf(i))+' each'));
+    text.append(el('small',null,(st?'Shelf '+st.onShelf+'/'+st.capacity+' · ':'')+'Storeroom '+(S.stock.storeroom[p.id]??0)+(incomingUnits(S,i)?' · Coming '+incomingUnits(S,i):'')));
+    if(sug[i])text.append(el('span','suggest','💡 Suggested: '+sug[i]+(sug[i]===1?' box':' boxes')));
+    row.append(text);
+    const ctl=el('div','supply-controls'),step=el('div','stepper');
+    const minus=el('button',null,'−');minus.type='button';minus.setAttribute('aria-label','Fewer '+p.name+' boxes');minus.disabled=n<=0;minus.onclick=()=>{cart[i]=Math.max(0,n-1);payConfirm=false;renderOrders();};
+    const out=el('output',null,String(n));out.setAttribute('aria-label',p.name+' boxes in your order');
+    const plus=el('button',null,'+');plus.type='button';plus.setAttribute('aria-label','More '+p.name+' boxes');plus.disabled=n>=MAX_CASES_PER_LINE;plus.onclick=()=>{cart[i]=n+1;payConfirm=false;renderOrders();};
+    step.append(minus,out,plus);
+    const at=el('button','auto-toggle','Auto: '+(auto?.on?'On':'Off'));at.type='button';at.setAttribute('aria-pressed',String(!!auto?.on));at.setAttribute('aria-label','Auto-order '+p.name);
+    at.onclick=()=>{const r=run('setAutoOrder',i,{on:!auto?.on});if(!r.ok)toast(r.reason);persist();renderOrders();};
+    ctl.append(step,at);row.append(ctl);list.append(row);
+  }
+  const cost=cartCost(),boxes=cartLines().reduce((t,l)=>t+l.cases,0),can=spendable(S);
+  $('cart-summary').replaceChildren(el('strong',null,boxes?boxes+(boxes===1?' box':' boxes')+' · '+money(cost):'Nothing in your order yet'),el('small',null,'Store money '+money(S.cash)+(boxes?' → '+money(S.cash-cost)+' after paying':'')+(can<S.cash?" · today's sales can be spent after closing":'')));
+  const place=$('order-place');place.classList.toggle('confirm',payConfirm);
+  place.textContent=!boxes?'Choose some boxes':cost>can?'Not enough money to spend':payConfirm?'Tap again to pay '+money(cost):'Order '+boxes+(boxes===1?' box':' boxes')+' · '+money(cost);
+  place.disabled=!boxes||cost>can;
+  $('order-suggest').disabled=!Object.keys(sug).length;
+  const hist=$('order-history');hist.replaceChildren();
+  const orders=[...S.orders].reverse();
+  if(!orders.length)hist.append(el('p','staff-empty','No orders yet. Your first delivery from '+SUPPLIER+' will show up here.'));
+  for(const o of orders){
+    const row=el('div','order-row'),t=el('div');t.append(el('strong',null,o.id+' · '+orderLabel(o)+' · '+money(o.cost)+(o.auto?' · auto':'')),el('small',null,orderStatus(o)));row.append(t);
+    if(o.status==='ordered'||o.status==='waiting'){
+      const b=el('button',cancelConfirm===o.id?'confirm':'',cancelConfirm===o.id?'Tap again to cancel':'Cancel');b.type='button';b.setAttribute('aria-label',cancelConfirm===o.id?'Tap again to cancel '+o.id:'Cancel '+o.id);
+      b.onclick=()=>{if(cancelConfirm!==o.id){cancelConfirm=o.id;renderOrders();return;}cancelConfirm=null;const r=run('cancelOrder',o.id);if(!r.ok)toast(r.reason);renderOrders();};row.append(b);
+    }
+    hist.append(row);
+  }
+  $('reserve-amount').textContent=money(S.autoOrder.reserve);
+  $('auto-note').textContent='Turn on Auto for a product and '+SUPPLIER+' sends '+AUTO_DEFAULT.cases+' boxes whenever its storeroom drops to '+AUTO_DEFAULT.threshold+' or fewer, as long as you keep the money below. Nothing is ever bought unless you switch it on.';
+}
+function placeCartOrder(){
+  if(!payConfirm){payConfirm=true;renderOrders();return;}
+  payConfirm=false;
+  const r=run('placeOrder',cartLines(),{ref:cartRef});
+  if(!r.ok){toast(r.reason);tone(false);renderOrders();return;}
+  cart={};cartRef=newCartRef();renderOrders();
+}
+function openOrders_(){clearInput();if(!cartRef)cartRef=newCartRef();payConfirm=false;cancelConfirm=null;renderOrders();$('order-panel').hidden=false;simClock.paused=true;}
+function closeOrders(){$('order-panel').hidden=true;if($('day-panel').hidden&&$('staff-panel').hidden)simClock.paused=false;refresh();}
+$('order-btn').onclick=openOrders_;$('day-order').onclick=openOrders_;$('order-close').onclick=closeOrders;$('order-place').onclick=placeCartOrder;
+$('order-suggest').onclick=()=>{const sug=suggestions(S);for(const [p,n] of Object.entries(sug))cart[p]=Math.max(cart[p]??0,n);payConfirm=false;renderOrders();};
+$('reserve-down').onclick=()=>{run('setAutoReserve',Math.max(0,S.autoOrder.reserve-500));persist();renderOrders();};
+$('reserve-up').onclick=()=>{run('setAutoReserve',S.autoOrder.reserve+500);persist();renderOrders();};
+// Boxes from the van, stacked by the Staff only door for a moment before they are carried in.
+let deliveryPile=null,deliveryUntil=0;
+function showDelivery(boxes){
+  if(deliveryPile)deliveryPile.dispose();deliveryPile=node('delivery pile',STAFF_DOOR.x+.42,0,STAFF_DOOR.z-1.05);
+  for(let i=0;i<Math.min(4,boxes);i++)cardboardBox(deliveryPile,(i%2)*.06,.22+i*.45,(i%2)*-.05,1.4);
+  deliveryUntil=performance.now()+9000;
+}
+function modalOpen(){return !$('panel').hidden||!$('day-panel').hidden||!$('save-notice').hidden||!$('staff-panel').hidden||!$('order-panel').hidden;}
 // If the saved shop could not be read, ask before replacing it.
 if(!saveAllowed){
   $('save-notice').hidden=false;
@@ -770,7 +850,7 @@ $('action').addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!moda
 $('action').addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preventDefault();lastTouchAction=performance.now();interact();}});
 $('action').onclick=e=>{if(e.pointerType!=='touch'&&(e.detail===0||performance.now()-lastTouchAction>500))interact();};
 // ---- Manager view (issue #4): an angled overhead camera over the same shop ----
-let mode='manager',userPaused=false,selected=null,renaming=null,byeConfirm=null;
+let mode='manager',userPaused=false,selected=null,renaming=null,renameDraft=null,byeConfirm=null;
 const mgr=new B.ArcRotateCamera('manager',-Math.PI/2,.95,17,new V(.4,0,-.6),scene);
 mgr.inputs.clear();mgr.minZ=.1;mgr.maxZ=120;mgr.fov=.9;
 mgr.lowerBetaLimit=.55;mgr.upperBetaLimit=1.15;mgr.lowerRadiusLimit=8;mgr.upperRadiusLimit=26;
@@ -811,7 +891,7 @@ function selectedPosition(sel){
   if(sel.product===6)return {x:FREEZER.x,z:FREEZER.z,w:2.8,d:1.3};
   const s=SHELVES.find(s=>s.product===sel.product);return s?{x:s.x,z:s.z,w:2.3,d:3.3}:null;
 }
-function select(sel){selected=sel;renaming=null;byeConfirm=null;renderSelection();if(sel)tone();}
+function select(sel){selected=sel;renaming=null;renameDraft=null;byeConfirm=null;renderSelection();if(sel)tone();}
 function freeSlotFor(product){const used=takenSlots(S),empty=new Set(S.stock.empty);return items.find(i=>i.slot.product===product&&!used.has(i.slot.id)&&!empty.has(i.slot.id))?.slot;}
 function clerkDoing(worker){
   const t=S.tasks.find(x=>x.id===worker.task),f=t&&fixtureById(S,t.target),name=f&&products[f.product].name;
@@ -840,11 +920,13 @@ function renderSelection(){
     const open=S.tasks.find(t=>t.type==='restock'&&t.target===f.id&&['queued','claimed','in-progress'].includes(t.state));
     actions.append(cardButton(open?.state==='queued'&&open.priority>=3?'📦 Restock asked':open&&open.state!=='queued'?'📦 Restocking…':'📦 Restock now',()=>{const r=run('requestRestock',f.id);if(!r.ok){toast(r.reason);tone(false);}},st.empty>st.incoming&&st.storeroom>0&&!(open&&(open.state!=='queued'||open.priority>=3)),!who&&st.onShelf<=st.capacity/2));
     const clerk=S.staff.some(w=>w.role==='clerk'&&w.status!=='leaving');
-    note=!clerk?'No stock clerk yet: hire one from Staff, or walk in and fetch a box from the storeroom.':st.storeroom===0?'The storeroom is out of '+p.name+'. A delivery comes every morning.':'Your clerk refills shelves when they are half empty.';
+    note=!clerk?'No stock clerk yet: hire one from Staff, or walk in and fetch a box from the storeroom.':st.storeroom===0?'The storeroom is out of '+p.name+'. Tap 📦 Order to buy more from '+SUPPLIER+'.':'Your clerk refills shelves when they are half empty.';
   }else if(selected.kind==='storeroom'){
     title='🚪 Storeroom';
     text=fixtures(S).map(f=>products[f.product].emoji+' '+(S.stock.storeroom[products[f.product].id]??0)).join(' · ');
-    note='A starter delivery tops the storeroom up every morning (until you can order from suppliers). Clerks fetch boxes from here.';
+    const coming=openOrders(S).length;text+=coming?' · 🚚 '+coming+(coming===1?' delivery':' deliveries')+' on the way':'';
+    note='Buy more with 📦 Order. Boxes from '+SUPPLIER+' arrive here, and clerks fetch them for the shelves.';
+    actions.append(cardButton('📦 Order stock',()=>{select(null);openOrders_();},true,true));
   }else if(selected.kind==='register'){
     const h=head(),sv=S.register.serving,svName=sv&&shopperById(S,sv.shopper)?.name;title='🧾 Register';
     const cashier=registerWorker(S);
@@ -865,9 +947,9 @@ function renderSelection(){
     actions.append(cardButton('🎮 Take control',()=>takeControl(worker.id),worker.status!=='leaving'&&!S.checkout?.open,true));
     actions.append(cardButton('✨ Cheer',()=>{const r=run('cheer',worker.id);if(!r.ok)toast(r.reason);},S.time>=worker.cheerReadyAt));
     if(worker.role==='cashier')actions.append(cardButton(worker.station==='register'?'Take off register':'Put on register',()=>{const r=run('assignStation',worker.id,worker.station==='register'?null:'register');if(!r.ok){toast(r.reason);tone(false);}}));
-    actions.append(cardButton('Rename',()=>{renaming=renaming===worker.id?null:worker.id;renderSelection();}));
+    actions.append(cardButton('Rename',()=>{renaming=renaming===worker.id?null:worker.id;renameDraft=null;renderSelection();}));
     const bye=cardButton(byeConfirm===worker.id?'Tap again to say goodbye':'Say goodbye',()=>{if(byeConfirm!==worker.id){byeConfirm=worker.id;renderSelection();return;}byeConfirm=null;run('dismiss',worker.id);select(null);});bye.classList.add('bye');actions.append(bye);
-    if(renaming===worker.id){const f=document.createElement('form');f.className='rename';const i=document.createElement('input');i.value=worker.name;i.maxLength=14;i.setAttribute('aria-label','New name for '+worker.name);const b=document.createElement('button');b.type='submit';b.textContent='Save';f.append(i,b);f.onsubmit=ev=>{ev.preventDefault();const r=run('renameWorker',worker.id,i.value);if(!r.ok)toast(r.reason);renaming=null;renderSelection();};actions.prepend(f);setTimeout(()=>i.focus(),0);}
+    if(renaming===worker.id){const f=document.createElement('form');f.className='rename';const i=document.createElement('input');i.value=renameDraft??worker.name;i.oninput=()=>{renameDraft=i.value;};i.maxLength=14;i.setAttribute('aria-label','New name for '+worker.name);const b=document.createElement('button');b.type='submit';b.textContent='Save';f.append(i,b);f.onsubmit=ev=>{ev.preventDefault();const r=run('renameWorker',worker.id,i.value);if(!r.ok)toast(r.reason);renaming=null;renameDraft=null;renderSelection();};actions.prepend(f);const fresh=renameDraft==null;if(fresh)renameDraft=worker.name;if(fresh||document.activeElement?.closest?.('#sel-actions')||document.activeElement===document.body)setTimeout(()=>{i.focus();if(!fresh)i.setSelectionRange(i.value.length,i.value.length);},0);}
     note=worker.starter?'Pip is your free starter helper.':'Wage '+money(role.wage)+' an hour. Payday arrives in a later update.';
   }else if(selected.kind==='customer'){
     const sh=S.shoppers.find(x=>x.walker===selected.walker);
@@ -1051,6 +1133,7 @@ function tick(){
   }
   if(decor.bell){decor.bell.rotation.z=near&&!reduceMotion?Math.sin(clock*18)*.3:decor.bell.rotation.z*.9;}
   stepTween(dt);
+  if(deliveryPile&&performance.now()>deliveryUntil){deliveryPile.dispose();deliveryPile=null;}
   if(!reduceMotion)for(const t of stockTags.values())if(t.plane.isEnabled()){const k=t.low?1+Math.sin(performance.now()/260)*.07:1;t.plane.scaling.set(k,k,1);}
   if(!$('possess-chip').hidden!==(mode==='walk'&&!!S.possessed))updateToggle();
   if(simClock.paused)return;

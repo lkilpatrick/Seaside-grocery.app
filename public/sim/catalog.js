@@ -1,13 +1,14 @@
 // Fixed game data. Prices are integer cents.
-// caseSize: how many units come in one box from the storeroom (issue #10).
+// caseSize: how many units come in one box (issue #10). cost: what Harbor Wholesale charges per unit,
+// in cents, about 55% of the price (issue #11). Every amount of money is a whole number of cents.
 export const PRODUCTS = [
-  { id: 'apples', caseSize: 6, name: 'Apples', price: 125, emoji: '🍎', type: 'apple', theme: '#9b4b3e' },
-  { id: 'bread', caseSize: 6, name: 'Bread', price: 250, emoji: '🍞', type: 'bread', theme: '#9b6a3c' },
-  { id: 'milk', caseSize: 6, name: 'Milk', price: 350, emoji: '🥛', type: 'milk', theme: '#387594' },
-  { id: 'bananas', caseSize: 6, name: 'Bananas', price: 175, emoji: '🍌', type: 'banana', theme: '#7b682a' },
-  { id: 'peas', caseSize: 6, name: 'Peas', price: 150, emoji: '🫛', type: 'peas', theme: '#477548' },
-  { id: 'tshirt', caseSize: 4, name: 'T-shirt', price: 1000, emoji: '👕', type: 'shirt', theme: '#326e71' },
-  { id: 'icecream', caseSize: 4, name: 'Ice cream', price: 225, emoji: '🍦', type: 'icecream', theme: '#b0577d', unlockedBy: 'freezer' },
+  { id: 'apples', cost: 70, caseSize: 6, name: 'Apples', price: 125, emoji: '🍎', type: 'apple', theme: '#9b4b3e' },
+  { id: 'bread', cost: 140, caseSize: 6, name: 'Bread', price: 250, emoji: '🍞', type: 'bread', theme: '#9b6a3c' },
+  { id: 'milk', cost: 190, caseSize: 6, name: 'Milk', price: 350, emoji: '🥛', type: 'milk', theme: '#387594' },
+  { id: 'bananas', cost: 95, caseSize: 6, name: 'Bananas', price: 175, emoji: '🍌', type: 'banana', theme: '#7b682a' },
+  { id: 'peas', cost: 85, caseSize: 6, name: 'Peas', price: 150, emoji: '🫛', type: 'peas', theme: '#477548' },
+  { id: 'tshirt', cost: 550, caseSize: 4, name: 'T-shirt', price: 1000, emoji: '👕', type: 'shirt', theme: '#326e71' },
+  { id: 'icecream', cost: 125, caseSize: 4, name: 'Ice cream', price: 225, emoji: '🍦', type: 'icecream', theme: '#b0577d', unlockedBy: 'freezer' },
 ];
 export const UPGRADES = [
   { id: 'bell', emoji: '🔔', name: 'Shop bell', cost: 1000, desc: 'A cheerful ding whenever a customer walks in.' },

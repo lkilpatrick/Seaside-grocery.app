@@ -24,21 +24,25 @@ const hireClerk = s => { const c = s.candidates.find(x => x.role === 'clerk') ??
 const walkerOf = (s, worker) => s.walkers.find(w => w.id === worker.walker);
 const milk = s => fixtureForProduct(s, 2).id;
 
-test('a new shop starts with full shelves and a starter storeroom; the delivery comes once a day', () => {
+test('a new shop starts with full shelves and a one-time starter storeroom (no free daily delivery)', () => {
   const s = createState({ seed: 1 });
   for (const f of fixtures(s)) { const st = stockOf(s, f.id); assert.equal(st.onShelf, st.capacity); assert.equal(st.capacity, 18); }
   assert.equal(s.stock.storeroom.milk, STARTER_STOCK);
   assert.equal(s.stock.storeroom.icecream, 0, 'no ice cream before the freezer');
   balanced(s);
-  // Reloading mid-day does not bring a second delivery.
+  // The starter stock is never given again: not on reload, not on a new day.
   s.stock.storeroom.milk = 5; s.stock.delivered -= STARTER_STOCK - 5;
-  const again = createState({ seed: 1, progress: { ...progressOf(s), stock: { ...progressOf(s).stock, storeroom: { ...progressOf(s).stock.storeroom, milk: 5 } } } });
-  assert.equal(again.stock.storeroom.milk, 5);
   s.dayDone = true; C.closeDay(s);
+  const again = createState({ seed: 1, progress: progressOf(s) });
+  assert.equal(again.stock.storeroom.milk, 5);
   const ev = C.startDay(s).events;
-  assert.equal(s.stock.storeroom.milk, STARTER_STOCK);
-  assert.ok(ev.some(e => e.type === 'delivery' && e.units >= STARTER_STOCK - 5));
+  assert.equal(s.stock.storeroom.milk, 5);
+  assert.ok(!ev.some(e => e.type === 'delivery'));
   balanced(s);
+  // A save from before stock existed (v0.7) gets the starter storeroom once.
+  const old = createState({ seed: 1, progress: { day: 3, cash: 500, owned: [] } });
+  assert.equal(old.stock.storeroom.milk, STARTER_STOCK);
+  balanced(old);
 });
 
 test('a sale takes units off the shelf for good; a returned or abandoned basket puts them back', () => {

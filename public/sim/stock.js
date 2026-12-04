@@ -10,10 +10,11 @@ export const STAFF_DOOR = { x: -7.95, z: 1.8 };
 // Where a worker (or the player) stands to fetch a box.
 export const STORE_SPOT = { x: -7.25, z: 1.8 };
 export const STORE_REACH = 1.6;
-// Each product's storeroom holds at most this many units.
+// Each product's storeroom holds at most this many units. Deliveries that do not fit wait on the order.
 export const STOREROOM_CAP = 60;
-// Starter delivery: until wholesale ordering arrives (#11), the storeroom is topped up to
-// this many units of each product once at the start of each day. Remove in #11.
+// Saved counts above this are nonsense and are refused.
+export const SAVE_MAX = 999;
+// A new shop's storeroom starts with this many of each product, once (v0.9: no free daily delivery).
 export const STARTER_STOCK = 36;
 // A clerk restocks a shelf when it is half empty or less; a sign warns at 3 or fewer.
 export const LOW_FRACTION = 0.5;
@@ -41,29 +42,13 @@ export const fixtureById = (s, id) => fixtures(s).find(f => f.id === id);
 export const fixtureForProduct = (s, product) => fixtures(s).find(f => f.product === product);
 export const productKey = p => PRODUCTS[p].id;
 
-// A new shop: shelves full and a generous storeroom.
-export function newStock(owned = []) {
-  const shelves = allSlots(owned).length;
-  const st = { empty: [], storeroom: {}, delivered: shelves, sold: 0, deliveryDay: 0 };
-  for (const p of PRODUCTS) st.storeroom[p.id] = 0;
+// A new shop: shelves full and a starter storeroom (given once; after that, stock is bought from the supplier).
+export function newStock(owned = [], starter = true) {
+  const st = { empty: [], storeroom: {}, delivered: 0, sold: 0 };
+  for (const p of PRODUCTS) st.storeroom[p.id] = starter && !p.unlockedBy ? STARTER_STOCK : 0;
+  st.delivered = allSlots(owned).length + Object.values(st.storeroom).reduce((a, b) => a + b, 0);
   return st;
 }
-// The once-a-day starter delivery. Returns how many units arrived (0 if it already came today).
-export function morningDelivery(s) {
-  const st = s.stock;
-  if (st.deliveryDay === s.day) return 0;
-  let units = 0;
-  PRODUCTS.forEach((p, i) => {
-    if (p.unlockedBy && !s.owned.includes(p.unlockedBy)) return;
-    const add = Math.max(0, Math.min(STARTER_STOCK, STOREROOM_CAP) - (st.storeroom[p.id] ?? 0));
-    st.storeroom[p.id] = (st.storeroom[p.id] ?? 0) + add;
-    units += add;
-  });
-  st.delivered += units;
-  st.deliveryDay = s.day;
-  return units;
-}
-
 export const emptySet = s => new Set(s.stock.empty);
 export const isStocked = (s, slotId) => !s.stock.empty.includes(slotId);
 // Units on their way to a fixture: boxes a clerk has taken from the storeroom, and the player's box.
@@ -115,5 +100,5 @@ export function stockTotals(s) {
 }
 // The stock part of a save: clean, whole numbers, and consistent.
 export function stockSnapshot(s) {
-  return { empty: [...s.stock.empty], storeroom: { ...s.stock.storeroom }, sold: s.stock.sold, deliveryDay: s.stock.deliveryDay };
+  return { empty: [...s.stock.empty], storeroom: { ...s.stock.storeroom }, sold: s.stock.sold };
 }
