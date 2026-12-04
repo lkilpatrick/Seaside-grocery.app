@@ -211,6 +211,11 @@ let basket=[],cash=10000,sales=0,challenge=null,customerIndex=0,target=null,soun
 const keys=new Set(),pressedPointers=new Map();
 const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 let vx=0,vz=0,look=null,audio=null,successTimer=null;
+const touchMode=matchMedia('(pointer: coarse)');
+const stick=$('mobile-move'),stickBase=$('stick-base'),knob=$('stick-knob');
+let joystick=null,joyX=0,joyY=0,lookSpeed=1;
+const lookScales=[.65,1,1.45],lookNames=['slow','normal','fast'];
+$('look-speed').onclick=()=>{lookSpeed=(lookSpeed+1)%lookScales.length;$('look-speed').textContent='Look: '+lookNames[lookSpeed];};
 function tone(ok=true){if(!soundOn)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio ||=new AC();if(audio.state==='suspended')audio.resume().catch(()=>{});const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.setValueAtTime(ok?620:190,audio.currentTime);o.frequency.exponentialRampToValueAtTime(ok?900:130,audio.currentTime+.1);g.gain.setValueAtTime(.045,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.14);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.16);}catch(_){}}
 $('sound').onclick=()=>{soundOn=!soundOn;$('sound').setAttribute('aria-pressed',String(soundOn));$('sound').textContent=soundOn?'♪':'×';if(soundOn)tone();};
 function currentOrder(){return orders[customerIndex%orders.length];}
@@ -248,7 +253,7 @@ function nearest(){
 }
 function atCheckout(){return Math.hypot(cam.position.x-checkout.x,cam.position.z-checkout.z)<2.6;}
 function hint(message,ready=false){if($('hint').textContent!==message)$('hint').textContent=message;$('cross').classList.toggle('ready',ready);$('action').classList.toggle('ready',ready);}
-function toast(message){feedbackUntil=clock+1.7;hint(message);}
+function toast(message){feedbackUntil=performance.now()+1300;hint(message);}
 function undo(){if(!basket.length||!$('panel').hidden)return;const item=basket.pop();item.mesh.setEnabled(true);showHeld(basket.at(-1)?.p);refresh();toast('Returned '+item.p.name+' to its shelf.');tone();}
 $('undo').onclick=undo;
 function interact(){
@@ -282,7 +287,7 @@ function openCheckout(){
 }
 function close(){
   if(successTimer){clearTimeout(successTimer);successTimer=null;}
-  $('panel').hidden=true;challenge=null;activeCheckout=false;clearBelt();clearInput();refresh();canvas.focus({preventScroll:true});
+  $('panel').hidden=true;challenge=null;activeCheckout=false;clearBelt();clearInput();refresh();if(!touchMode.matches)canvas.focus({preventScroll:true});
 }
 $('close').onclick=close;
 function submit(){
@@ -299,7 +304,38 @@ $('answer').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault(
 document.querySelectorAll('[data-digit]').forEach(b=>b.addEventListener('click',()=>{
   if(!challenge)return;const digit=b.dataset.digit,a=$('answer');if(digit==='back')a.value=a.value.slice(0,-1);else if(a.value.length<7&&(digit!=='.'||!/[.,]/.test(a.value)))a.value+=digit;
 }));
-function clearInput(){keys.clear();pressedPointers.clear();look=null;vx=0;vz=0;document.querySelectorAll('[data-key]').forEach(b=>b.classList.remove('active'));}
+function resetStick(){
+  const old=joystick;joystick=null;joyX=0;joyY=0;
+  stickBase.classList.remove('active');stickBase.style.transform='';knob.style.transform='translate(-50%,-50%)';
+  if(old&&stick.hasPointerCapture(old.id))stick.releasePointerCapture(old.id);
+}
+function clearInput(){keys.clear();pressedPointers.clear();const old=look;look=null;if(old&&canvas.hasPointerCapture(old.id))canvas.releasePointerCapture(old.id);resetStick();vx=0;vz=0;document.querySelectorAll('[data-key]').forEach(b=>b.classList.remove('active'));}
+function updateStick(x,y){
+  if(!joystick)return;
+  const dx=x-joystick.x,dy=y-joystick.y,d=Math.hypot(dx,dy),radius=joystick.radius;
+  const raw=Math.min(1,d/radius),dead=.10;
+  const strength=raw<=dead?0:(raw-dead)/(1-dead);
+  joyX=d?dx/d*strength:0;joyY=d?-dy/d*strength:0;
+  const scale=d>radius?radius/d:1;
+  knob.style.transform='translate(calc(-50% + '+(dx*scale)+'px),calc(-50% + '+(dy*scale)+'px))';
+}
+stick.addEventListener('pointerdown',e=>{
+  if(joystick||!$('panel').hidden||e.button!==0)return;
+  e.preventDefault();const r=stickBase.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+  // Start the stick under the thumb, anywhere inside its comfortable reach zone.
+  const ox=Math.max(-22,Math.min(22,e.clientX-cx)),oy=Math.max(-22,Math.min(22,e.clientY-cy));
+  stickBase.style.transform='translate('+ox+'px,'+oy+'px)';
+  joystick={id:e.pointerId,x:cx+ox,y:cy+oy,radius:Math.max(30,r.width*.36)};
+  stick.setPointerCapture(e.pointerId);stickBase.classList.add('active');updateStick(e.clientX,e.clientY);
+});
+stick.addEventListener('pointermove',e=>{if(joystick?.id===e.pointerId){e.preventDefault();updateStick(e.clientX,e.clientY);}});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(event,e=>{
+  if(joystick?.id!==e.pointerId)return;
+  resetStick();
+  // No drift after lifting your thumb.
+  if(!keys.size&&!pressedPointers.size){vx=0;vz=0;}
+});
+
 window.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();if(!$('panel').hidden){if(k==='escape'&&!$('close').disabled)close();return;}
   if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','shift'].includes(k))e.preventDefault();
@@ -312,27 +348,30 @@ for(const b of document.querySelectorAll('[data-key]')){
   b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);pressedPointers.set(e.pointerId,b.dataset.key);b.classList.add('active');});
   for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,e=>{pressedPointers.delete(e.pointerId);b.classList.remove('active');});
 }
-canvas.addEventListener('pointerdown',e=>{if(!$('panel').hidden||look||e.button!==0)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);look={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.focus({preventScroll:true});});
+canvas.addEventListener('pointerdown',e=>{if(!$('panel').hidden||look||e.button!==0)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);look={id:e.pointerId,x:e.clientX,y:e.clientY};if(e.pointerType==='mouse')canvas.focus({preventScroll:true});});
 canvas.addEventListener('pointermove',e=>{
   if(!look||look.id!==e.pointerId)return;
-  const sensitivity=e.pointerType==='touch'?.0050:.0038;
+  const sensitivity=e.pointerType==='touch'?(.0048*lookScales[lookSpeed]):.0038;
   cam.rotation.y+=(e.clientX-look.x)*sensitivity;cam.rotation.x=Math.max(-1.18,Math.min(1.38,cam.rotation.x+(e.clientY-look.y)*sensitivity));look.x=e.clientX;look.y=e.clientY;
 });
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(look?.id===e.pointerId)look=null;});
-$('action').onclick=interact;
+$('action').addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&$('panel').hidden)e.preventDefault();});
+// Handle touch release directly to avoid delayed or suppressed click events while walking.
+$('action').addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preventDefault();interact();}});
+$('action').onclick=e=>{if(e.pointerType!=='touch')interact();};
 function held(k){return keys.has(k)||[...pressedPointers.values()].includes(k);}
 function tick(){
-  const dt=Math.min(engine.getDeltaTime()/1000,.05);clock+=dt;
+  const dt=Math.min(engine.getDeltaTime()/1000,.10);clock+=dt;
   if(!activeCheckout){
-    const f=Number(held('w')||held('arrowup'))-Number(held('s')||held('arrowdown'));
-    const r=Number(held('d')||held('arrowright'))-Number(held('a')||held('arrowleft'));
-    const norm=Math.hypot(f,r)||1,speed=held('shift')?4.2:2.9,t=cam.rotation.y;
+    const f=Number(held('w')||held('arrowup'))-Number(held('s')||held('arrowdown'))+joyY;
+    const r=Number(held('d')||held('arrowright'))-Number(held('a')||held('arrowleft'))+joyX;
+    const norm=Math.max(1,Math.hypot(f,r)),speed=held('shift')?4.2:(touchMode.matches?3.1:2.9),t=cam.rotation.y;
     const tx=(Math.sin(t)*f+Math.cos(t)*r)*speed/norm,tz=(Math.cos(t)*f-Math.sin(t)*r)*speed/norm;
-    const ease=1-Math.exp(-dt*18);vx+=(tx-vx)*ease;vz+=(tz-vz)*ease;
+    const ease=1-Math.exp(-dt*(touchMode.matches?30:18));vx+=(tx-vx)*ease;vz+=(tz-vz)*ease;
     if(!f&&!r&&Math.hypot(vx,vz)<.015){vx=0;vz=0;}
     move(vx*dt,vz*dt);
     const moving=Math.min(1,Math.hypot(vx,vz)/2.9);
-    cam.position.y=1.65+(reduceMotion?0:Math.sin(clock*10)*.013*moving);
+    cam.position.y=1.65+(reduceMotion||touchMode.matches?0:Math.sin(clock*10)*.013*moving);
     avatarShoes.position.set(cam.position.x,0,cam.position.z);avatarShoes.rotation.y=t;
     for(let i=0;i<feet.length;i++)feet[i].position.z=reduceMotion?0:Math.sin(clock*10+i*Math.PI)*.09*moving;
     grabTime=Math.max(0,grabTime-dt);
@@ -342,7 +381,7 @@ function tick(){
     const checking=atCheckout()&&basket.length>0;
     reticle.setEnabled(!!target&&!checking);
     if(target&&!checking){reticle.position.set(target.mesh.position.x,target.mesh.position.y+.015,target.mesh.position.z);}
-    if(clock>feedbackUntil||(checking&&validOrder())){
+    if(performance.now()>feedbackUntil||(checking&&validOrder())){
       if(checking){hint(validOrder()?'Checkout ready! Interact to pay.':'Order incomplete · collect the missing items',validOrder());$('action-text').textContent='Checkout';}
       else if(target){hint(target.p.name+' · '+money(target.p.price)+' · Interact to collect',true);$('action-text').textContent='Pick up';}
       else if(validOrder()){hint('Order complete! Head to the checkout near the front.');$('action-text').textContent='Interact';}
@@ -351,7 +390,7 @@ function tick(){
   }
   customer.position.y=reduceMotion?0:Math.sin(clock*1.8)*.008;
 }
-function resize(){const dpr=Math.max(1,Math.min(1.4,window.devicePixelRatio||1));engine.setHardwareScalingLevel(1/dpr);engine.resize();cam.fov=canvas.clientWidth<canvas.clientHeight?1.24:1.12;}
+function resize(){const dpr=touchMode.matches?1:Math.max(1,Math.min(1.4,window.devicePixelRatio||1));engine.setHardwareScalingLevel(1/dpr);engine.resize();cam.fov=canvas.clientWidth<canvas.clientHeight?(touchMode.matches?1.48:1.24):1.12;}
 window.addEventListener('resize',resize);resize();refresh();
 scene.onBeforeRenderObservable.add(tick);
 scene.executeWhenReady(()=>{$('loading').hidden=true;});
