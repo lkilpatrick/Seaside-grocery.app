@@ -93,21 +93,20 @@ test('two shoppers swapping ends of one aisle both get through without overlappi
   assert.ok(closest > AGENT_RADIUS, `they never walk through each other (closest ${closest.toFixed(2)} m)`);
 });
 
-test('a customer walks in, waits, then walks out through the door', () => {
+test('a customer walks in, waits at the counter, then walks out through the door', () => {
   const s = createState({ seed: 1 });
   C.newCustomer(s);
-  const w = s.walkers[0];
-  assert.equal(w.state, 'enter');
+  const w = s.walkers[0], sh = s.shoppers[0];
+  C.collect(s, 'shelf2-l0-e0');
   let t = 0;
-  while (w.state === 'enter' && t < 20) { C.tick(s, 0.1); t += 0.1; }
-  assert.equal(w.state, 'wait');
+  while (!sh.atCounter && t < 20) { C.tick(s, 0.1); t += 0.1; }
+  assert.ok(sh.atCounter);
   assert.ok(Math.hypot(w.x - COUNTER_SPOT.x, w.z - COUNTER_SPOT.z) < 0.01);
-  assert.ok(s.order.arrived);
-  C.collect(s, 'shelf2-l0-e0'); C.openCheckout(s, { payment: 'card' }); C.submitAnswer(s, '3.50');
+  C.openCheckout(s, { payment: 'card' }); C.submitAnswer(s, '3.50');
   assert.equal(w.state, 'leave');
   let gone = false;
-  for (let k = 0; k < 300 && !gone; k++) gone = C.tick(s, 0.1).events.some(e => e.type === 'walkerGone');
-  assert.ok(gone); assert.equal(s.walkers.length, 0);
+  for (let k = 0; k < 300 && !gone; k++) gone = C.tick(s, 0.1).events.some(e => e.type === 'walkerGone' && e.walker === w.id);
+  assert.ok(gone); assert.equal(s.walkers.some(x => x.id === w.id), false);
 });
 
 test('the grid text picture shows fixtures and people', () => {

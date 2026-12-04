@@ -42,6 +42,10 @@ export const PLANTS = [{ x: -7, z: 6.5 }, { x: 7, z: 6.5 }, { x: -7, z: -6.6 }];
 export const DOOR = { x: 0, z: -7.05 };
 export const COUNTER_SPOT = { x: 5.4, z: -5.3 };
 export const REGISTER_SPOT = { x: 5.4, z: -2.4 };
+// Day 1's first shoppers wait here, just inside the door, to ask for help.
+export const HELP_SPOT = { x: 1.6, z: -5.8 };
+// The line for the register: the first spot is at the counter, the rest trail towards the door.
+export const QUEUE_SPOTS = [COUNTER_SPOT, { x: 4.3, z: -5.6 }, { x: 3.2, z: -5.85 }, { x: 2.1, z: -6.1 }, { x: 1.0, z: -6.35 }];
 const rect = (x, z, w, d, kind) => ({ kind, minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
 // Every blocking footprint, as axis-aligned rectangles. The player's collision and
 // the navigation grid are both built from this one list.
