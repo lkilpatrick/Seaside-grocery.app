@@ -213,7 +213,7 @@ const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches
 let vx=0,vz=0,look=null,audio=null,successTimer=null;
 const touchMode=matchMedia('(pointer: coarse)');
 const stick=$('mobile-move'),stickBase=$('stick-base'),knob=$('stick-knob');
-let joystick=null,joyX=0,joyY=0,lookSpeed=1;
+let joystick=null,joyX=0,joyY=0,lookSpeed=1,lastTouchAction=-Infinity;
 const lookScales=[.65,1,1.45],lookNames=['slow','normal','fast'];
 $('look-speed').onclick=()=>{lookSpeed=(lookSpeed+1)%lookScales.length;$('look-speed').textContent='Look: '+lookNames[lookSpeed];};
 function tone(ok=true){if(!soundOn)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio ||=new AC();if(audio.state==='suspended')audio.resume().catch(()=>{});const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.setValueAtTime(ok?620:190,audio.currentTime);o.frequency.exponentialRampToValueAtTime(ok?900:130,audio.currentTime+.1);g.gain.setValueAtTime(.045,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.14);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.16);}catch(_){}}
@@ -357,8 +357,8 @@ canvas.addEventListener('pointermove',e=>{
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(look?.id===e.pointerId)look=null;});
 $('action').addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&$('panel').hidden)e.preventDefault();});
 // Handle touch release directly to avoid delayed or suppressed click events while walking.
-$('action').addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preventDefault();interact();}});
-$('action').onclick=e=>{if(e.pointerType!=='touch')interact();};
+$('action').addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preventDefault();lastTouchAction=performance.now();interact();}});
+$('action').onclick=e=>{if(e.pointerType!=='touch'&&(e.detail===0||performance.now()-lastTouchAction>500))interact();};
 function held(k){return keys.has(k)||[...pressedPointers.values()].includes(k);}
 function tick(){
   const dt=Math.min(engine.getDeltaTime()/1000,.10);clock+=dt;
