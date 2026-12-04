@@ -1,37 +1,16 @@
 // Where things are in the shop, in metres. Plain numbers only, so the
 // simulation, the 3D view and tests all agree on the same layout.
+//
+// Since v0.10 (issue #12) the shop has a layout the player can change in Build mode:
+// { rev, nextId, fixtures: [{ id, kind, x, z, rot, product?, day, fixed? }] }.
+// Every function below that takes a layout also accepts the old "owned upgrades" list,
+// which means the original shop (defaultLayout).
 export const SHELF_LEVELS = [0.46, 0.94, 1.42];
-// Each shelf block holds one product: index = block * 2 + (back row ? 1 : 0).
+// The original shelf blocks. Each holds one product: index = block * 2 + (back row ? 1 : 0).
 export const SHELVES = [];
 for (const [i, x] of [-5, -1, 3].entries()) for (const z of [0, 3.6]) SHELVES.push({ x, z, product: i * 2 + (z ? 1 : 0) });
 export const CHECKOUT = { x: 5.4, z: -3.9 };
 export const FREEZER = { x: 0, z: 6.55 };
-
-// Every product slot gets a stable id. Ids never change between versions,
-// because the basket stores them.
-export function shelfSlots() {
-  const slots = [];
-  SHELVES.forEach((s, b) => SHELF_LEVELS.forEach((y, l) => [-1, 1].forEach(side => {
-    for (let j = 0; j < 3; j++) slots.push({
-      id: `shelf${b}-l${l}-${side < 0 ? 'w' : 'e'}${j}`, product: s.product,
-      x: s.x + side * 0.52, y: y + 0.06, z: s.z - 0.9 + j * 0.9,
-      axis: 'x', side, shelf: s.x,
-    });
-  })));
-  return slots;
-}
-export function freezerSlots() {
-  const slots = [];
-  for (let j = 0; j < 4; j++) for (const row of [0, 1]) slots.push({
-    id: `freezer-${j}-${row}`, product: 6,
-    x: FREEZER.x - 0.84 + j * 0.56, y: 0.84, z: FREEZER.z - 0.2 + row * 0.3,
-    axis: 'z', side: -1, shelf: FREEZER.z,
-  });
-  return slots;
-}
-export function allSlots(owned) {
-  return owned.includes('freezer') ? shelfSlots().concat(freezerSlots()) : shelfSlots();
-}
 
 // ---- Floor, walls and fixtures that block walking (issue #5) ----
 // The floor is 16 m by 15 m. Walls are at x = ±8 and z = ±7.5.
@@ -47,20 +26,98 @@ export const HELP_SPOT = { x: 1.6, z: -5.8 };
 // The line for the register: the first spot is at the counter, the rest trail towards the door.
 export const QUEUE_SPOTS = [COUNTER_SPOT, { x: 4.3, z: -5.6 }, { x: 3.2, z: -5.85 }, { x: 2.1, z: -6.1 }, { x: 1.0, z: -6.35 }];
 const rect = (x, z, w, d, kind) => ({ kind, minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
-// Every blocking footprint, as axis-aligned rectangles. The player's collision and
-// the navigation grid are both built from this one list.
-export function obstacleRects(owned = []) {
-  const list = SHELVES.map(s => rect(s.x, s.z, 1.8, 2.8, 'shelf'));
-  list.push(rect(CHECKOUT.x, CHECKOUT.z, 2.5, 1.3, 'register'));
-  for (const p of PLANTS) list.push(rect(p.x, p.z, 0.45, 0.45, 'plant'));
-  if (owned.includes('freezer')) list.push(rect(FREEZER.x, FREEZER.z, 2.4, 0.9, 'freezer'));
-  if (owned.includes('aquarium')) list.push(rect(AQUARIUM.x, AQUARIUM.z, 0.9, 2.0, 'aquarium'));
+
+// ---- Fixtures (issue #12) ----
+// w is the size along x and d along z when rot is 0; rot 90 swaps them.
+// cost is the build price in cents. Fixed fixtures come with the shop or an upgrade and can't be moved.
+export const FIXTURE_KINDS = {
+  shelf: { name: 'Shelf', emoji: '🗄️', w: 1.8, d: 2.8, cost: 3000, needsProduct: true },
+  plant: { name: 'Potted plant', emoji: '🪴', w: 0.6, d: 0.6, cost: 300, decor: true },
+  bench: { name: 'Bench', emoji: '🪑', w: 1.4, d: 0.6, cost: 600, decor: true },
+  shells: { name: 'Seashell display', emoji: '🐚', w: 0.8, d: 0.8, cost: 800, decor: true },
+  register: { name: 'Register', w: 2.5, d: 1.3, fixed: true },
+  freezer: { name: 'Ice cream freezer', w: 2.4, d: 0.9, fixed: true },
+  aquarium: { name: 'Fish tank', w: 0.9, d: 2.0, fixed: true },
+};
+export const BUILDABLE = Object.keys(FIXTURE_KINDS).filter(k => !FIXTURE_KINDS[k].fixed);
+// Places nothing may be built on: the entrance, the line for the register, behind the counter
+// and in front of the Staff only door (shown in red while building).
+export const RESERVED = [
+  { ...rect(0, -6.15, 3.6, 2.7), why: 'Keep the entrance clear.' },
+  { ...rect(4.0, -6.05, 7.4, 2.9), why: 'Shoppers line up here for the register.' },
+  { ...rect(6.0, -2.55, 3.6, 1.5), why: 'The cashier stands behind the counter.' },
+  { ...rect(-7.2, 1.8, 1.6, 1.8), why: 'Keep the Staff only door clear.' },
+];
+
+// The original shop, plus the fixed fixtures that come with upgrades.
+export function defaultLayout(owned = []) {
+  const fixtures = SHELVES.map((s, b) => ({ id: 'shelf' + b, kind: 'shelf', x: s.x, z: s.z, rot: 0, product: s.product, day: 0 }));
+  fixtures.push(...fixedFixtures(owned));
+  return { rev: 0, nextId: SHELVES.length, fixtures };
+}
+export function fixedFixtures(owned = []) {
+  const list = [{ id: 'register0', kind: 'register', x: CHECKOUT.x, z: CHECKOUT.z, rot: 0, fixed: true, day: 0 }];
+  if (owned.includes('freezer')) list.push({ id: 'freezer', kind: 'freezer', x: FREEZER.x, z: FREEZER.z, rot: 0, product: 6, fixed: true, day: 0 });
+  if (owned.includes('aquarium')) list.push({ id: 'aquarium', kind: 'aquarium', x: AQUARIUM.x, z: AQUARIUM.z, rot: 0, fixed: true, day: 0 });
   return list;
 }
-// Where a shopper stands to reach a shelf side (one port per side, issue #5 review).
-export function shelfPorts(owned = []) {
+// Accepts a layout, or a list of owned upgrades (meaning the original shop).
+const layoutCache = new Map();
+export function asLayout(x) {
+  if (x && Array.isArray(x.fixtures)) return x;
+  const key = [...(x ?? [])].sort().join(',');
+  if (!layoutCache.has(key)) layoutCache.set(key, defaultLayout(x ?? []));
+  return layoutCache.get(key);
+}
+export const sizeOf = f => { const k = FIXTURE_KINDS[f.kind]; return f.rot === 90 ? { w: k.d, d: k.w } : { w: k.w, d: k.d }; };
+export const fixtureRect = f => { const { w, d } = sizeOf(f); return rect(f.x, f.z, w, d, f.kind); };
+
+// Every product slot gets a stable id made from its fixture's id, so baskets and stock
+// survive a move. Shelf slots: 3 levels × 2 sides × 3 along the shelf = 18.
+export function slotsOfFixture(f) {
+  const slots = [];
+  if (f.kind === 'shelf') {
+    SHELF_LEVELS.forEach((y, l) => [-1, 1].forEach(side => {
+      for (let j = 0; j < 3; j++) {
+        const along = -0.9 + j * 0.9, id = `${f.id}-l${l}-${side < 0 ? 'w' : 'e'}${j}`;
+        if (f.rot === 90) slots.push({ id, product: f.product, x: f.x + along, y: y + 0.06, z: f.z + side * 0.52, axis: 'z', side, shelf: f.z, fixture: f.id });
+        else slots.push({ id, product: f.product, x: f.x + side * 0.52, y: y + 0.06, z: f.z + along, axis: 'x', side, shelf: f.x, fixture: f.id });
+      }
+    }));
+  } else if (f.kind === 'freezer') {
+    for (let j = 0; j < 4; j++) for (const row of [0, 1]) slots.push({
+      id: `freezer-${j}-${row}`, product: 6,
+      x: f.x - 0.84 + j * 0.56, y: 0.84, z: f.z - 0.2 + row * 0.3,
+      axis: 'z', side: -1, shelf: f.z, fixture: f.id,
+    });
+  }
+  return slots;
+}
+export function shelfSlots() { return asLayout([]).fixtures.flatMap(slotsOfFixture); }
+export function freezerSlots() { return slotsOfFixture(fixedFixtures(['freezer'])[1]); }
+const slotCache = new WeakMap();
+export function allSlots(x) {
+  const layout = asLayout(x);
+  if (!slotCache.has(layout)) slotCache.set(layout, layout.fixtures.flatMap(slotsOfFixture));
+  return slotCache.get(layout);
+}
+
+// Every blocking footprint, as axis-aligned rectangles. The player's collision and
+// the navigation grid are both built from this one list.
+export function obstacleRects(x) {
+  const list = asLayout(x).fixtures.map(fixtureRect);
+  for (const p of PLANTS) list.push(rect(p.x, p.z, 0.45, 0.45, 'plant'));
+  return list;
+}
+// Where a shopper (or clerk) stands to reach a shelf side: one port per side.
+export function shelfPorts(x) {
   const ports = [];
-  for (const s of SHELVES) for (const side of [-1, 1]) ports.push({ product: s.product, side, x: s.x + side * 1.35, z: s.z });
-  if (owned.includes('freezer')) ports.push({ product: 6, side: -1, x: FREEZER.x, z: FREEZER.z - 0.95 });
+  for (const f of asLayout(x).fixtures) {
+    if (f.kind === 'shelf') for (const side of [-1, 1]) ports.push(f.rot === 90
+      ? { fixture: f.id, product: f.product, side, x: f.x, z: f.z + side * 1.35 }
+      : { fixture: f.id, product: f.product, side, x: f.x + side * 1.35, z: f.z });
+    else if (f.kind === 'freezer') ports.push({ fixture: f.id, product: 6, side: -1, x: f.x, z: f.z - 0.95 });
+  }
   return ports;
 }
+export const decorCount = x => asLayout(x).fixtures.filter(f => FIXTURE_KINDS[f.kind]?.decor).length;

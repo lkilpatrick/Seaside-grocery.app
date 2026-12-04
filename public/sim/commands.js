@@ -3,8 +3,8 @@
 // and leaves the state exactly as it was.
 import { PRODUCTS, UPGRADES, NAMES, TUTORIAL_ORDERS, BASKET_LIMIT, money } from './catalog.js';
 import { nextRandom, pickRandom } from './rng.js';
-import { DOOR, HELP_SPOT, QUEUE_SPOTS, shelfPorts } from './layout.js';
-import { gridFor, routeTo, stepWalker, toCell, cellCenter, walkable, COLS, ROWS } from './nav.js';
+import { DOOR, HELP_SPOT, QUEUE_SPOTS, COUNTER_SPOT, REGISTER_SPOT, FLOOR, PLANTS, RESERVED, FIXTURE_KINDS, shelfPorts, fixtureRect, fixedFixtures, slotsOfFixture } from './layout.js';
+import { gridFor, routeTo, stepWalker, toCell, cellCenter, walkable, reachableFrom, reaches, COLS, ROWS } from './nav.js';
 import {
   ROLES, TRAITS, STAFF_LIMIT, CASHIER_SPOT, IDLE_SPOTS, CHEER_TIME, CHEER_COOLDOWN, walkSpeedOf, serveSpeedOf, workerById,
   registerWorker, isPossessed, POSSESS_BOOST, addTask, nextTaskFor, claimTask, startTask, releaseTask, finishTask, taskById, pruneTasks, candidatesFor,
@@ -14,7 +14,7 @@ import {
   shopperById, takenSlots, activeShoppers, shopperCap, spawnGap, isHelpable, addStaffToFloor,
 } from './state.js';
 import {
-  STORE_SPOT, STORE_REACH, FETCH_TIME, STOCK_TIME, OUT_WAIT, OUT_WAIT_INCOMING, fixtures, fixtureById, fixtureOfSlot, fixtureForProduct,
+  STORE_SPOT, STORE_REACH, STOREROOM_CAP, FETCH_TIME, STOCK_TIME, OUT_WAIT, OUT_WAIT_INCOMING, fixtures, fixtureById, fixtureOfSlot, fixtureForProduct, fixturesForProduct,
   productKey, emptySet, isStocked, stockOf, isLow, transfer, toStoreroom, stockSnapshot,
 } from './stock.js';
 import { stepSupply } from './supply.js';
@@ -72,7 +72,7 @@ export function newCustomer(s) {
   s.shoppers.push(shopper);
   const events = [{ type: 'customer', shopper, walker: w }];
   if (base.tutorial) {
-    const r = routeTo(gridFor(s.owned), w, HELP_SPOT);
+    const r = routeTo(gridFor(s.layout), w, HELP_SPOT);
     if (!r.ok) events.push({ type: 'noRoute', walker: w.id, reason: r.reason });
   }
   return ok(events);
@@ -86,7 +86,7 @@ function enqueue(s, sh, events) {
 }
 // Everyone in line walks to their place: the first person stands at the counter.
 function routeQueue(s) {
-  const grid = gridFor(s.owned);
+  const grid = gridFor(s.layout);
   s.queue.forEach((id, i) => {
     const sh = shopperById(s, id), w = s.walkers.find(x => x.id === sh.walker);
     if (!w || sh.queueSpot === i) return;
@@ -131,7 +131,7 @@ export function undo(s) {
     s.queue = s.queue.filter(id => id !== sh.id); sh.queueSpot = undefined; sh.atCounter = false;
     sh.state = sh.tutorial && sh.helpWait < HELP_WAIT ? 'waiting-help' : 'shopping';
     const w = s.walkers.find(x => x.id === sh.walker);
-    if (w && sh.state === 'waiting-help') routeTo(gridFor(s.owned), w, HELP_SPOT); else if (w) w.route = [];
+    if (w && sh.state === 'waiting-help') routeTo(gridFor(s.layout), w, HELP_SPOT); else if (w) w.route = [];
     routeQueue(s);
   }
   return ok([{ type: 'returned', slotId: last.slotId, product: last.product, shopper: sh }]);
@@ -233,7 +233,7 @@ export function finalizeSale(s) {
   s.queue = s.queue.filter(id => id !== sh.id);
   s.assisted = s.assisted.filter(a => a.shopper !== sh.id);
   const w = s.walkers.find(x => x.id === sh.walker);
-  if (w) { w.state = 'leave'; routeTo(gridFor(s.owned), w, DOOR); }
+  if (w) { w.state = 'leave'; routeTo(gridFor(s.layout), w, DOOR); }
   routeQueue(s);
   // On Day 1 the tutorial shoppers come one at a time: the next walks in straight away.
   if (sh.tutorial) s.nextSpawnAt = s.time;
@@ -247,9 +247,9 @@ function freeSlotFor(s, product, taken) {
   for (const slot of slotsFor(s).values()) if (slot.product === product && !taken.has(slot.id) && !empty.has(slot.id)) return slot;
   return null;
 }
-function nearestPort(s, product, from) {
+function nearestPort(s, product, from, fixture = null) {
   let best = null, bestD = Infinity;
-  for (const p of shelfPorts(s.owned)) if (p.product === product) { const d = Math.hypot(p.x - from.x, p.z - from.z); if (d < bestD - 1e-9) { best = p; bestD = d; } }
+  for (const p of shelfPorts(s.layout)) if (p.product === product && (!fixture || p.fixture === fixture)) { const d = Math.hypot(p.x - from.x, p.z - from.z); if (d < bestD - 1e-9) { best = p; bestD = d; } }
   return best;
 }
 function skip(sh, product, reason, events) {
@@ -280,7 +280,7 @@ function stepShopper(s, sh, dt, grid, events) {
       if (!port) { skip(sh, product, 'unavailable', events); return; }
       if (!slot) {
         // Out of stock: wait a moment (longer if a box is on its way), then skip it.
-        const f = fixtureForProduct(s, product), coming = f && stockOf(s, f.id).incoming > 0;
+        const f = fixtureForProduct(s, product), coming = fixturesForProduct(s, product).some(g => stockOf(s, g.id).incoming > 0);
         if (!sh.outWait) events.push({ type: 'outOfStock', shopper: sh, product, fixture: f?.id });
         sh.outWait = (sh.outWait ?? 0) + dt;
         if (sh.outWait >= (coming ? OUT_WAIT_INCOMING : OUT_WAIT)) { sh.outWait = 0; skip(sh, product, 'outOfStock', events); }
@@ -312,12 +312,14 @@ function stepShopper(s, sh, dt, grid, events) {
 
 // people: extra bodies to walk around (for example the player when walking in the shop).
 export function tick(s, dt, { people = [], possessed = null } = {}) {
+  // Build mode stops time completely, so nothing can use the shop while it is being changed.
+  if (s.building) return ok([]);
   s.time += dt;
   // The possessed worker goes wherever the player walks them; everyone else steps around them.
   const me = workerById(s, s.possessed), mine = me && s.walkers.find(w => w.id === me.walker);
   if (mine && possessed) { mine.x = possessed.x; mine.z = possessed.z; mine.heading = possessed.heading ?? mine.heading; mine.route = []; }
   const events = [];
-  const grid = gridFor(s.owned), everyone = [...s.walkers, ...people];
+  const grid = gridFor(s.layout), everyone = [...s.walkers, ...people];
   // New shoppers arrive on a gentle schedule until today's goal is covered.
   // An empty shop never waits long for its next shopper.
   if (!activeShoppers(s).length) s.nextSpawnAt = Math.min(s.nextSpawnAt, s.time + 2);
@@ -381,7 +383,7 @@ export function closeDay(s) {
   const tips = s.tipJar;
   const summary = {
     day: s.day, sales: s.today.sales, earn: s.today.earn, tips, firstTry: s.today.firstTry,
-    best: s.today.best, auto: s.today.auto, stars: stars(s), cashAfter: s.cash + tips, supplies: s.today.supplies ?? 0,
+    best: s.today.best, auto: s.today.auto, stars: stars(s), cashAfter: s.cash + tips, supplies: s.today.supplies ?? 0, building: s.today.building ?? 0,
   };
   s.cash += tips; s.tipJar = 0; s.closed = true; s.day++;
   s.banked = s.cash;
@@ -396,7 +398,7 @@ export function startDay(s) {
   putAwayBoxes(s);
   s.closed = false; s.dayDone = false; s.checkout = null; s.walkers = []; s.possessed = null; s.shoppers = []; s.queue = []; s.assisted = [];
   s.register.serving = null;
-  s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, units: {} };
+  s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, units: {} };
   // Everyone on the staff starts the new day at their station; jobs from yesterday are gone.
   const roster = s.staff.filter(w => w.status !== 'leaving');
   s.staff = []; s.tasks = [];
@@ -414,7 +416,14 @@ export function buyUpgrade(s, id) {
   if (!u) return no('Unknown upgrade.');
   if (owns(s, id)) return no('You already own the ' + u.name + '.');
   if (s.cash < u.cost) return no('Not enough store money yet.');
+  // Upgrades that stand on the floor need their spot to be free (the player may have built there).
+  const extra = fixedFixtures([...s.owned, id]).find(f => !s.layout.fixtures.some(g => g.id === f.id));
+  if (extra) {
+    const r = fixtureRect(extra), hit = s.layout.fixtures.find(g => overlaps(fixtureRect(g), r));
+    if (hit) return no('Make room first: move the ' + FIXTURE_KINDS[hit.kind].name.toLowerCase() + ' that is where the ' + u.name.toLowerCase() + ' goes.');
+  }
   s.cash -= u.cost; s.banked -= u.cost; s.owned.push(id);
+  if (extra) s.layout = { ...s.layout, rev: s.layout.rev + 1, fixtures: [...s.layout.fixtures, extra] };
   // A new freezer arrives full of ice cream, with a little more in the storeroom.
   if (id === 'freezer') { const n = fixtureById(s, 'freezer').slots.length; s.stock.delivered += n + 12; toStoreroom(s, 6, 12); s.bankedStock = stockSnapshot(s); }
   return ok([{ type: 'upgradeBought', id }]);
@@ -428,7 +437,7 @@ function spotFor(s, worker) {
 }
 function walkTo(s, worker, spot, events) {
   const w = s.walkers.find(x => x.id === worker.walker);
-  const r = routeTo(gridFor(s.owned), w, spot);
+  const r = routeTo(gridFor(s.layout), w, spot);
   if (!r.ok) events.push({ type: 'staffAlert', worker, reason: worker.name + " can't find a way there. Try a different spot." });
   return r.ok;
 }
@@ -450,7 +459,7 @@ function interrupt(s, worker, events) {
 function sendHome(s, worker) {
   worker.status = 'leaving'; worker.station = null; worker.dismissPending = false;
   const w = s.walkers.find(x => x.id === worker.walker);
-  if (w) { w.state = 'leave'; routeTo(gridFor(s.owned), w, DOOR); }
+  if (w) { w.state = 'leave'; routeTo(gridFor(s.layout), w, DOOR); }
 }
 // One worker's step: walk, arrive, and (for a cashier at the register) claim and start serving jobs.
 function stepWorker(s, worker, dt, events) {
@@ -526,7 +535,7 @@ function nearestOpen(grid, x, z) {
 export function dropWorker(s, id, x, z) {
   const worker = workerById(s, id);
   if (!worker || worker.status === 'leaving') return no('That worker has gone home.');
-  const grid = gridFor(s.owned), w = s.walkers.find(v => v.id === worker.walker);
+  const grid = gridFor(s.layout), w = s.walkers.find(v => v.id === worker.walker);
   const nearRegister = Math.hypot(x - CASHIER_SPOT.x, z - CASHIER_SPOT.z) < 1.6;
   let spot = null, station = null;
   if (nearRegister && worker.role === 'cashier' && (!registerWorker(s) || registerWorker(s) === worker)) { spot = CASHIER_SPOT; station = 'register'; }
@@ -611,7 +620,7 @@ export function release(s, { x, z, heading } = {}) {
   const events = [];
   const w = s.walkers.find(v => v.id === worker.walker);
   if (w && Number.isFinite(x) && Number.isFinite(z)) {
-    const spot = nearestOpen(gridFor(s.owned), x, z);
+    const spot = nearestOpen(gridFor(s.layout), x, z);
     if (spot) { w.x = spot.x; w.z = spot.z; }
     if (Number.isFinite(heading)) w.heading = heading;
   }
@@ -746,4 +755,159 @@ export function dropBox(s, events = []) {
   events.push({ type: 'boxReturned', worker: null, product: s.hands.product, qty: s.hands.qty });
   s.hands = null;
   return ok(events);
+}
+
+// ---- Build mode (issue #12) ----
+const overlaps = (a, b) => a.minX < b.maxX - 0.01 && b.minX < a.maxX - 0.01 && a.minZ < b.maxZ - 0.01 && b.minZ < a.maxZ - 0.01;
+const roundCents = c => Math.round(c / 5) * 5;
+// What selling a fixture gives back: everything if it was built today, three quarters otherwise.
+export const refundFor = (s, f) => roundCents((FIXTURE_KINDS[f.kind].cost ?? 0) * (f.day === s.day ? 1 : 0.75));
+// The places that must stay reachable from the front door, with what to say if they aren't.
+const MUST_REACH = [
+  [COUNTER_SPOT, 'That would block the way to the register.'], [REGISTER_SPOT, 'That would block the way behind the counter.'],
+  [CASHIER_SPOT, 'That would block the way behind the counter.'], [STORE_SPOT, 'That would block the way to the storeroom.'],
+  [HELP_SPOT, 'That would block the entrance.'], ...QUEUE_SPOTS.map(q => [q, 'That would block the line for the register.']),
+];
+// Would this fixture fit here? Checks the floor, other fixtures, reserved areas, people, routes and money.
+// Returns { ok, reason, cost }. Nothing is changed.
+export function checkPlacement(s, cand, ignoreId = null) {
+  const kind = FIXTURE_KINDS[cand?.kind];
+  if (!kind || kind.fixed) return { ok: false, reason: "That can't be built." };
+  if (cand.rot !== 0 && cand.rot !== 90) return { ok: false, reason: 'Turn it a quarter at a time.' };
+  if (!Number.isFinite(cand.x) || !Number.isFinite(cand.z)) return { ok: false, reason: 'Choose a spot on the floor.' };
+  if (kind.needsProduct && !(Number.isInteger(cand.product) && PRODUCTS[cand.product])) return { ok: false, reason: 'Choose what the shelf will sell.' };
+  if (kind.needsProduct && PRODUCTS[cand.product].unlockedBy && !owns(s, PRODUCTS[cand.product].unlockedBy)) return { ok: false, reason: PRODUCTS[cand.product].name + ' needs the ' + PRODUCTS[cand.product].unlockedBy + ' first.' };
+  const r = fixtureRect(cand);
+  if (r.minX < FLOOR.minX + 0.3 || r.maxX > FLOOR.maxX - 0.3 || r.minZ < FLOOR.minZ + 0.3 || r.maxZ > FLOOR.maxZ - 0.3) return { ok: false, reason: 'That would go through a wall.' };
+  for (const z of RESERVED) if (overlaps(r, z)) return { ok: false, reason: z.why };
+  for (const f of s.layout.fixtures) if (f.id !== ignoreId && overlaps(r, fixtureRect(f))) return { ok: false, reason: 'Something is already there: ' + FIXTURE_KINDS[f.kind].name.toLowerCase() + '.' };
+  for (const p of PLANTS) if (overlaps(r, { minX: p.x - 0.3, maxX: p.x + 0.3, minZ: p.z - 0.3, maxZ: p.z + 0.3 })) return { ok: false, reason: 'A plant is already there.' };
+  const near = { minX: r.minX - 0.35, maxX: r.maxX + 0.35, minZ: r.minZ - 0.35, maxZ: r.maxZ + 0.35 };
+  for (const w of s.walkers) if (w.state !== 'gone' && w.x > near.minX && w.x < near.maxX && w.z > near.minZ && w.z < near.maxZ) return { ok: false, reason: 'Someone is standing there.' };
+  // Try the new layout: every shelf, the register, the line and the storeroom must still be reachable,
+  // and nobody may be shut in.
+  const fixturesNext = s.layout.fixtures.filter(f => f.id !== ignoreId).concat({ ...cand, id: ignoreId ?? '__new' });
+  const next = { rev: -1, nextId: s.layout.nextId, fixtures: fixturesNext };
+  const now = gridFor(s.layout), grid = gridFor(next), seen = reachableFrom(grid);
+  for (const [spot, why] of MUST_REACH) if (!reaches(seen, spot.x, spot.z)) return { ok: false, reason: why };
+  const ports = shelfPorts(next);
+  for (const f of fixturesNext) if (f.kind === 'shelf' || f.kind === 'freezer') {
+    if (!ports.some(p => p.fixture === f.id && reaches(seen, p.x, p.z))) return { ok: false, reason: f.id === (ignoreId ?? '__new') ? "Shoppers couldn't reach that shelf there." : 'That would block the ' + PRODUCTS[f.product].name + ' shelf.' };
+  }
+  for (const w of s.walkers) {
+    const c = toCell(w.x, w.z);
+    if (w.state !== 'gone' && walkable(now, c.c, c.r) && !reaches(seen, w.x, w.z)) return { ok: false, reason: 'That would trap someone.' };
+  }
+  const cost = ignoreId ? 0 : kind.cost;
+  if (cost > s.cash) return { ok: false, reason: 'Not enough store money.', cost };
+  if (cost > spendableNow(s)) return { ok: false, reason: "Today's sales can be spent after closing time.", cost };
+  return { ok: true, reason: '', cost };
+}
+const spendableNow = s => Math.max(0, Math.min(s.cash, s.banked));
+const snapshotFor = s => JSON.parse(JSON.stringify({ layout: s.layout, cash: s.cash, banked: s.banked, stock: s.stock, bankedStock: s.bankedStock, building: s.today.building ?? 0 }));
+function setLayout(s, fixtures) { s.layout = { rev: s.layout.rev + 1, nextId: s.layout.nextId, fixtures }; }
+
+export function beginBuild(s) {
+  if (s.building) return no('You are already building.');
+  if (s.checkout?.open) return no('Finish the checkout first.');
+  if (s.possessed) return no('Return to the manager view first.');
+  s.building = { undo: [] };
+  return ok([{ type: 'buildStarted' }]);
+}
+export function endBuild(s) {
+  if (!s.building) return no('You are not building.');
+  s.building = null;
+  return ok([{ type: 'buildEnded' }]);
+}
+// Everyone heading somewhere finds a new way there, and anyone reaching for a moved shelf walks to its new side.
+function replan(s, movedId = null) {
+  const grid = gridFor(s.layout);
+  for (const sh of s.shoppers) {
+    const w = s.walkers.find(x => x.id === sh.walker);
+    if (!w) continue;
+    if (movedId && sh.target && slotById(s, sh.target.slotId)?.fixture === movedId) {
+      const port = nearestPort(s, sh.target.product, w, movedId);
+      if (!port || !routeTo(grid, w, port).ok) { sh.target = null; sh.browse = 0; w.route = []; }
+      else sh.browse = 0;
+    } else if (w.route.length) { const dest = w.route[w.route.length - 1]; if (!routeTo(grid, w, dest).ok) w.route = []; }
+  }
+  for (const worker of s.staff) {
+    const w = s.walkers.find(x => x.id === worker.walker), task = taskById(s, worker.task);
+    if (!w) continue;
+    if (movedId && task?.type === 'restock' && task.target === movedId && task.phase === 'carry') {
+      const f = fixtureById(s, movedId), port = f && nearestPort(s, f.product, w, movedId);
+      if (!port || !routeTo(grid, w, port).ok) w.route = [];
+    } else if (w.route.length) { const dest = w.route[w.route.length - 1]; if (!routeTo(grid, w, dest).ok) w.route = []; }
+  }
+}
+// Build something new. Shelves start empty: stock them from the storeroom.
+export function placeFixture(s, kind, { x, z, rot = 0, product } = {}) {
+  if (!s.building) return no('Open Build mode first.');
+  const cand = { kind, x, z, rot, ...(FIXTURE_KINDS[kind]?.needsProduct ? { product } : {}) };
+  const c = checkPlacement(s, cand);
+  if (!c.ok) return no(c.reason);
+  s.building.undo.push(snapshotFor(s));
+  const id = (kind === 'shelf' ? 'shelf' : 'decor') + s.layout.nextId;
+  const f = { id, ...cand, day: s.day };
+  s.layout = { rev: s.layout.rev + 1, nextId: s.layout.nextId + 1, fixtures: [...s.layout.fixtures, f] };
+  s.cash -= c.cost; s.banked -= c.cost; s.today.building = (s.today.building ?? 0) + c.cost;
+  // A new shelf's slots are empty (no stock appears from nowhere), now and in the saved snapshot.
+  const slots = slotsOfFixture(f).map(x => x.id);
+  s.stock.empty.push(...slots); s.bankedStock.empty.push(...slots);
+  replan(s);
+  return ok([{ type: 'fixturePlaced', fixture: f, cost: c.cost }]);
+}
+// Move or turn a fixture. Its stock, id and slot ids stay the same.
+export function moveFixture(s, id, { x, z, rot } = {}) {
+  if (!s.building) return no('Open Build mode first.');
+  const f = s.layout.fixtures.find(g => g.id === id);
+  if (!f) return no('That is not in the shop.');
+  if (FIXTURE_KINDS[f.kind].fixed) return no('The ' + FIXTURE_KINDS[f.kind].name.toLowerCase() + " can't be moved yet.");
+  const cand = { ...f, x: x ?? f.x, z: z ?? f.z, rot: rot ?? f.rot };
+  if (cand.x === f.x && cand.z === f.z && cand.rot === f.rot) return no('It is already there.');
+  const c = checkPlacement(s, cand, id);
+  if (!c.ok) return no(c.reason);
+  s.building.undo.push(snapshotFor(s));
+  setLayout(s, s.layout.fixtures.map(g => (g.id === id ? cand : g)));
+  replan(s, id);
+  return ok([{ type: 'fixtureMoved', fixture: cand, from: f }]);
+}
+// Sell a fixture. Its stock goes back to the storeroom; a shelf someone is using can't be sold.
+export function sellFixture(s, id) {
+  if (!s.building) return no('Open Build mode first.');
+  const f = s.layout.fixtures.find(g => g.id === id);
+  if (!f) return no('That is not in the shop.');
+  if (FIXTURE_KINDS[f.kind].fixed) return no('The ' + FIXTURE_KINDS[f.kind].name.toLowerCase() + " can't be sold.");
+  const slots = slotsOfFixture(f).map(x => x.id), mine = new Set(slots);
+  if (s.shoppers.some(sh => sh.basket.some(x => mine.has(x)) || (sh.target && mine.has(sh.target.slotId)))) return no('A shopper is using this shelf. Wait until they have paid.');
+  if (s.tasks.some(t => t.type === 'restock' && t.target === id && t.qty > 0)) return no('A clerk is bringing a box to this shelf. Wait until they finish.');
+  const empty = new Set(s.stock.empty), units = slots.filter(x => !empty.has(x)).length;
+  if (f.kind === 'shelf' && units > 0) {
+    const k = PRODUCTS[f.product].id, room = STOREROOM_CAP - (s.stock.storeroom[k] ?? 0);
+    if (units > room) return no('No room in the storeroom for ' + units + ' ' + PRODUCTS[f.product].name + '. Sell some first.');
+  }
+  s.building.undo.push(snapshotFor(s));
+  if (f.kind === 'shelf') {
+    toStoreroom(s, f.product, units);
+    s.stock.empty = s.stock.empty.filter(x => !mine.has(x));
+    // The saved snapshot moves the same way, so a reload can't bring the stock back twice.
+    const bEmpty = new Set(s.bankedStock.empty), bUnits = slots.filter(x => !bEmpty.has(x)).length, k = PRODUCTS[f.product].id;
+    s.bankedStock.storeroom[k] = (s.bankedStock.storeroom[k] ?? 0) + bUnits;
+    s.bankedStock.empty = s.bankedStock.empty.filter(x => !mine.has(x));
+    for (const t of s.tasks) if (t.type === 'restock' && t.target === id && t.state === 'queued') finishTask(s, t, 'cancelled');
+  }
+  const refund = refundFor(s, f);
+  s.cash += refund; s.banked += refund; s.today.building = (s.today.building ?? 0) - refund;
+  setLayout(s, s.layout.fixtures.filter(g => g.id !== id));
+  replan(s);
+  return ok([{ type: 'fixtureSold', fixture: f, refund, units }]);
+}
+// Take back the last build action (any number of times while Build mode is open).
+export function undoBuild(s) {
+  const snap = s.building?.undo.pop();
+  if (!snap) return no('Nothing to undo.');
+  s.layout = { ...snap.layout, rev: s.layout.rev + 1 };
+  s.cash = snap.cash; s.banked = snap.banked; s.stock = snap.stock; s.bankedStock = snap.bankedStock; s.today.building = snap.building;
+  replan(s);
+  return ok([{ type: 'buildUndone' }]);
 }

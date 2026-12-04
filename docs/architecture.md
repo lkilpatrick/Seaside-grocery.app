@@ -144,3 +144,33 @@ entering -> shopping -> queued -> paying -> leaving
   - The cart and the pay button stick to the bottom of the screen, and paying takes two taps.
   - Deliveries are listed with a countdown and a two-tap Cancel.
   - Delivered boxes pile up by the Staff only door for a few seconds.
+
+## Build mode (v0.10.0, issue #12)
+
+- **Layout** (`state.layout = {rev, nextId, fixtures}`): every fixture is `{id, kind, x, z, rot (0 or 90), product?, day, fixed?}`.
+  - **Kinds and footprints** are listed in `FIXTURE_KINDS` (`sim/layout.js`). Shelves are 1.8 × 2.8 m and cost $30. The plant, bench and seashell display are decorations.
+  - **Fixed fixtures** (register, freezer, aquarium) come from the shop and its upgrades and can't be moved or sold.
+  - **Derived from the layout:** slots (`slotsOfFixture`), shelf ports (`shelfPorts`), blocking rectangles (`obstacleRects`) and the navigation grid (`gridFor`, cached per layout object).
+  - **Old saves:** every layout function also accepts the old owned-upgrades list (meaning the original shop), so saves from before v0.10 load as `defaultLayout`. Shelf ids `shelf0`–`shelf5` and every slot id are unchanged, so baskets and stock carry over.
+- **Several shelves can sell the same product.** Shoppers and clerks go to the nearest port of the right product, and stock, restock jobs and shelf cards work per fixture.
+- **`checkPlacement(s, candidate, ignoreId)`** changes nothing and returns `{ok, reason, cost}`. It checks, in order:
+  1. the kind is buildable and the turn is a quarter turn
+  2. it stays inside the walls
+  3. it misses the `RESERVED` areas (entrance, register line, behind the counter, Staff only door)
+  4. it doesn't overlap other fixtures or the corner plants
+  5. nobody is standing there
+  6. the new layout still lets people get from the front door to the counter, the whole line, the cashier spot, the storeroom, the help spot, every shelf (at least one side each) and everyone currently in the shop
+  7. there is enough money: banked money only, as for orders
+- **Commands:**
+  - `beginBuild` and `endBuild`. While building, `tick` does nothing, so no shopper or clerk can use the shop mid-change and undo is always exact.
+  - `placeFixture`: pays once. A new shelf's slots start empty, in both the live and the banked stock, so no stock appears from nowhere.
+  - `moveFixture`: the same id and slot ids, so stock and reservations come along. Shoppers reaching for it and clerks carrying a box to it are re-routed to its new side, and every other route is re-planned.
+  - `sellFixture`: refunds 100% if built today, 75% otherwise. Shelf stock goes to the storeroom (live and banked). It refuses when a shopper has it in their basket or is reaching for it, a clerk is bringing it a box, or the storeroom has no room.
+  - `undoBuild`: snapshots of layout, money and stock taken before each action, unlimited while Build mode is open.
+- **Decorations:** each gives +3% patience to new shoppers, up to +15% (`decorBonus`).
+- **Saving:** `progress.layout` holds the buildable fixtures and `nextId`. On load, fixed fixtures are added from owned upgrades, and an invalid layout (overlaps, outside the walls, duplicate ids) falls back to the original shop. Buying the freezer or fish tank requires its spot to be free.
+- **View:**
+  - Shelves and decorations are drawn per fixture (merged into one mesh each), and `syncFixtures()` only rebuilds fixtures whose kind, position, turn or product changed. Product models, stock signs and pick proxies follow.
+  - Build mode shows a 0.5 m grid with the reserved areas in red, a green or red ghost with the shelf's two access spots marked, a catalog with a product chooser, Turn, Place, Cancel, Undo and Done, and a two-tap Sell.
+  - **Touch:** tap to preview, then Place. **Mouse:** hover to preview, click to place. Dragging always pans the camera.
+  - First-person collision uses the same layout rectangles.

@@ -3,7 +3,7 @@
 // shopper's basket, still owed to its slot), in a box being carried, or sold.
 // Counts are whole numbers only.
 import { PRODUCTS } from './catalog.js';
-import { SHELVES, allSlots } from './layout.js';
+import { allSlots, asLayout } from './layout.js';
 
 // The storeroom is behind a "Staff only" door on the left wall.
 export const STAFF_DOOR = { x: -7.95, z: 1.8 };
@@ -25,28 +25,28 @@ export const OUT_WAIT = 2, OUT_WAIT_INCOMING = 10;
 
 // Shelf blocks and the freezer are "fixtures". Slot ids start with the fixture id.
 export const fixtureOfSlot = id => (id.startsWith('freezer') ? 'freezer' : id.split('-')[0]);
-export function fixturesFor(owned = []) {
-  const list = SHELVES.map((s, b) => ({ id: 'shelf' + b, product: s.product }));
-  if (owned.includes('freezer')) list.push({ id: 'freezer', product: 6 });
-  const slots = allSlots(owned);
-  for (const f of list) f.slots = slots.filter(x => fixtureOfSlot(x.id) === f.id).map(x => x.id);
-  return list;
+export function fixturesFor(x = []) {
+  const layout = asLayout(x), slots = allSlots(layout);
+  return layout.fixtures.filter(f => f.kind === 'shelf' || f.kind === 'freezer')
+    .map(f => ({ id: f.id, product: f.product, slots: slots.filter(sl => sl.fixture === f.id).map(sl => sl.id) }));
 }
-const fixtureCache = new Map();
+const fixtureCache = new WeakMap();
 export function fixtures(s) {
-  const key = s.owned.includes('freezer') ? 'freezer' : 'base';
-  if (!fixtureCache.has(key)) fixtureCache.set(key, fixturesFor(s.owned));
-  return fixtureCache.get(key);
+  const layout = s.layout ?? asLayout(s.owned);
+  if (!fixtureCache.has(layout)) fixtureCache.set(layout, fixturesFor(layout));
+  return fixtureCache.get(layout);
 }
 export const fixtureById = (s, id) => fixtures(s).find(f => f.id === id);
+// The first shelf for a product (there can be several since Build mode).
 export const fixtureForProduct = (s, product) => fixtures(s).find(f => f.product === product);
+export const fixturesForProduct = (s, product) => fixtures(s).filter(f => f.product === product);
 export const productKey = p => PRODUCTS[p].id;
 
 // A new shop: shelves full and a starter storeroom (given once; after that, stock is bought from the supplier).
-export function newStock(owned = [], starter = true) {
+export function newStock(layout = [], starter = true) {
   const st = { empty: [], storeroom: {}, delivered: 0, sold: 0 };
   for (const p of PRODUCTS) st.storeroom[p.id] = starter && !p.unlockedBy ? STARTER_STOCK : 0;
-  st.delivered = allSlots(owned).length + Object.values(st.storeroom).reduce((a, b) => a + b, 0);
+  st.delivered = allSlots(layout).length + Object.values(st.storeroom).reduce((a, b) => a + b, 0);
   return st;
 }
 export const emptySet = s => new Set(s.stock.empty);

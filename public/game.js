@@ -1,4 +1,4 @@
-import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
+import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -114,7 +114,7 @@ for(const z of [-3.8,1.1,5.9]){
   panel('side sea view',7.75,2.04,z,2.15,1.30,view.material,Math.PI/2);
   box('side window sill',7.68,1.25,z,.38,.11,2.5,M.wood);
 }
-function plant(x,z){const p=node('potted plant',x,0,z);cylinder('pot',0,.24,0,.48,.33,.48,M.coral,p);cylinder('soil',0,.49,0,.40,.40,.025,M.edge,p);for(let i=0;i<6;i++){const a=i*Math.PI/3;const o=sphere('leaf',Math.cos(a)*.19,.75+(i%2)*.14,Math.sin(a)*.19,.19,.64,.12,M.plant,p);o.rotation.z=Math.cos(a)*.5;o.rotation.x=Math.sin(a)*.5;}shadow(x,z,.65,.65);obstacle(x,z,.45,.45);}
+function plant(x,z){const p=node('potted plant',x,0,z);cylinder('pot',0,.24,0,.48,.33,.48,M.coral,p);cylinder('soil',0,.49,0,.40,.40,.025,M.edge,p);for(let i=0;i<6;i++){const a=i*Math.PI/3;const o=sphere('leaf',Math.cos(a)*.19,.75+(i%2)*.14,Math.sin(a)*.19,.19,.64,.12,M.plant,p);o.rotation.z=Math.cos(a)*.5;o.rotation.x=Math.sin(a)*.5;}shadow(x,z,.65,.65);obstacle(x,z,.45,.45);return p;}
 plant(-7,6.5);plant(7,6.5);plant(-7,-6.6);
 box('entry mat',0,.02,-6.7,3.3,.04,1.0,M.deep);sign('entry sign','WELCOME','FRESH FOOD & FRIENDLY FACES',0,2.58,-7.35,4.4,.75,Math.PI);
 const products=PRODUCTS;
@@ -132,26 +132,8 @@ function productModel(p,parent,scale=1){
   return o;
 }
 const items=[];
-for(const {x,z,product} of SHELVES){
-  const p=products[product];
-  shadow(x,z,1.95,2.85);obstacle(x,z,1.8,2.8);
-  box('shelf plinth',x,.12,z,1.8,.24,2.8,M.deep);
-  // Shelves sit below eye level so shoppers can see over the aisles.
-  box('shelf back',x,1.0,z,.15,1.84,2.75,M.wall);
-  for(const end of [-1,1]){box('shelf upright',x,1.0,z+end*1.35,1.78,1.88,.09,M.teal);}
-  for(const y of [.46,.94,1.42]){
-    box('wood shelf',x,y,z,1.8,.10,2.8,M.wood);
-    for(const side of [-1,1])box('shelf lip',x+side*.87,y+.03,z,.07,.10,2.75,M.edge);
-  }
-  box('shelf top',x,1.93,z,1.86,.12,2.86,M.teal);
-  sign('label '+p.name+' A',p.name.toUpperCase(),money(p.price)+' EACH',x+.12,2.24,z,2.68,.5,-Math.PI/2,p.theme);
-  sign('label '+p.name+' B',p.name.toUpperCase(),money(p.price)+' EACH',x-.12,2.24,z,2.68,.5,Math.PI/2,p.theme);
-  box('sign post',x,2.24,z,.2,.5,2.6,M.deep);
-  sign('end label '+p.name,p.name.toUpperCase(),money(p.price),x,1.2,z-1.411,1.62,.53,0,p.theme);
-}
 // One product model per slot. The simulation decides which slots are on the shelf.
-function addSlotModel(slot){const p=products[slot.product];const root=node(p.name,slot.x,slot.y,slot.z);if(slot.axis==='x')root.rotation.y=slot.side===1?-Math.PI/2:Math.PI/2;productModel(p,root);items.push({mesh:root,p,slot});}
-shelfSlots().forEach(addSlotModel);
+function addSlotModel(slot){const p=products[slot.product];const root=node(p.name,slot.x,slot.y,slot.z);root.rotation.y=slot.axis==='x'?(slot.side===1?-Math.PI/2:Math.PI/2):(slot.side===1?Math.PI:0);productModel(p,root);items.push({mesh:root,p,slot});}
 // Front doors: customers come in from the boardwalk through sliding glass doors.
 const outside=texMaterial('boardwalk',512,512,(ctx,W,H)=>{
   const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#9fd6e6');g.addColorStop(.55,'#e4f3ee');g.addColorStop(.56,'#c9a979');g.addColorStop(1,'#a8845a');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
@@ -228,6 +210,61 @@ for(const {g,list} of batches.values()){
   if(list.length<3){for(const m of list){m.freezeWorldMatrix();if(g)tagGroup(m,g);}continue;}
   const combined=B.Mesh.MergeMeshes(list,true,true,undefined,false,false);
   if(combined){combined.isPickable=false;combined.freezeWorldMatrix();if(g)tagGroup(combined,g);}
+}
+// ---- Fixtures from the shop layout (issue #12) ----
+// Shelves and decorations are drawn per fixture, so Build mode only rebuilds what changed.
+// Each fixture's pieces are merged into one mesh to keep draw calls low on phones.
+const built=new Map();
+const sigOf=f=>[f.kind,f.x,f.z,f.rot,f.product].join('|');
+function drawShelf(f,root){
+  const p=products[f.product];
+  box('shelf plinth',0,.12,0,1.8,.24,2.8,M.deep,root);
+  box('shelf back',0,1.0,0,.15,1.84,2.75,M.wall,root);
+  for(const end of [-1,1])box('shelf upright',0,1.0,end*1.35,1.78,1.88,.09,M.teal,root);
+  for(const y of [.46,.94,1.42]){box('wood shelf',0,y,0,1.8,.10,2.8,M.wood,root);for(const side of [-1,1])box('shelf lip',side*.87,y+.03,0,.07,.10,2.75,M.edge,root);}
+  box('shelf top',0,1.93,0,1.86,.12,2.86,M.teal,root);
+  sign('label '+p.name+' A',p.name.toUpperCase(),money(p.price)+' EACH',.12,2.24,0,2.68,.5,-Math.PI/2,p.theme,root);
+  sign('label '+p.name+' B',p.name.toUpperCase(),money(p.price)+' EACH',-.12,2.24,0,2.68,.5,Math.PI/2,p.theme,root);
+  box('sign post',0,2.24,0,.2,.5,2.6,M.deep,root);
+  sign('end label '+p.name,p.name.toUpperCase(),money(p.price),0,1.2,-1.411,1.62,.53,0,p.theme,root);
+}
+function drawDecor(f,root){
+  if(f.kind==='plant'){const p=plant(0,0);p.parent=root;}
+  else if(f.kind==='bench'){box('bench seat',0,.45,0,1.4,.09,.5,M.wood,root);box('bench back',0,.75,.22,1.4,.4,.07,M.wood,root);for(const x of [-.6,.6])box('bench leg',x,.22,0,.08,.44,.44,M.deep,root);}
+  else if(f.kind==='shells'){box('shell table',0,.4,0,.8,.8,.8,M.teal,root);box('shell top',0,.82,0,.86,.05,.86,M.wood,root);
+    const cols=[M.cream,M.pink,M.coral,M.white];for(let i=0;i<5;i++){const a=i*1.26;const sh=sphere('seashell',Math.cos(a)*.22,.9,Math.sin(a)*.22,.18,.09,.14,cols[i%cols.length],root);sh.rotation.y=a;}
+    sphere('conch',0,.95,0,.16,.14,.26,M.pink,root);}
+}
+function buildFixture(f){
+  const kind=FIXTURE_KINDS[f.kind],before=new Set(scene.materials);
+  const root=node('fixture '+f.id,f.x,0,f.z);root.rotation.y=f.rot===90?-Math.PI/2:0;
+  if(f.kind==='shelf')drawShelf(f,root);else drawDecor(f,root);
+  const {w,d}=sizeOf(f);
+  const parts=[shadow(f.x,f.z,w+.15,d+.05)];
+  root.computeWorldMatrix(true);
+  const meshes=root.getChildMeshes(false).filter(m=>m.getTotalVertices()>0&&!m.metadata?.pick);
+  for(const m of meshes)m.computeWorldMatrix(true);
+  const merged=B.Mesh.MergeMeshes(meshes,true,true,undefined,false,true);
+  if(merged){merged.isPickable=false;merged.name='fixture '+f.id;parts.push(merged);}
+  root.dispose();
+  const proxy=pickProxy(f.kind+' pick',f.x,f.kind==='shelf'?1:.5,f.z,w+.15,f.kind==='shelf'?2.1:1.1,d+.1,f.kind==='shelf'?{kind:'shelf',product:f.product,fixture:f.id}:{kind:'decor',fixture:f.id});
+  parts.push(proxy);
+  for(const slot of slotsOfFixture(f))addSlotModel(slot);
+  const mats=scene.materials.filter(m=>!before.has(m));
+  built.set(f.id,{sig:sigOf(f),parts,mats});
+}
+function disposeFixture(id){
+  const b=built.get(id);if(!b)return;
+  for(const m of b.parts)m.dispose();
+  for(const m of b.mats)m.dispose(true,true);
+  for(let i=items.length-1;i>=0;i--)if(items[i].slot.fixture===id){items[i].mesh.dispose();items.splice(i,1);}
+  const t=stockTags.get(id);if(t){t.plane.dispose();t.mat.dispose();t.tex.dispose();stockTags.delete(id);}
+  built.delete(id);
+}
+function syncFixtures(){
+  const want=new Map(S.layout.fixtures.filter(f=>!FIXTURE_KINDS[f.kind].fixed).map(f=>[f.id,f]));
+  for(const id of [...built.keys()])if(!want.has(id)||built.get(id).sig!==sigOf(want.get(id)))disposeFixture(id);
+  for(const f of want.values())if(!built.has(f.id))buildFixture(f);
 }
 // Customers walk in from the boardwalk, wait at the register, then wave goodbye.
 const SKINS=[M.skin,M.skin2,material('skin deep','#8D5A3B'),material('skin warm','#B5774F')];
@@ -342,7 +379,7 @@ function buildFreezer(){
   box('freezer body',x,.42,z,2.4,.84,.9,M.white);box('freezer trim',x,.84,z,2.46,.06,.96,M.pink);
   box('freezer inside',x,.81,z,2.2,.04,.72,material('frost','#D9F3F6'));
   sign('freezer sign','ICE CREAM',money(225)+' EACH',x,1.35,z+.38,2.2,.5,0,'#b0577d');
-  freezerSlots().forEach(addSlotModel);pickProxy('freezer pick',x,.6,z,2.5,1.2,1.1,{kind:'shelf',product:6});decor.freezer=true;
+  freezerSlots().forEach(addSlotModel);pickProxy('freezer pick',x,.6,z,2.5,1.2,1.1,{kind:'shelf',product:6,fixture:'freezer'});decor.freezer=true;
 }
 function buildBell(){if(decor.bell)return;const b=node('shop bell',0,2.12,-7.25);cylinder('bell',0,0,0,.05,.2,.18,M.gold,b,14);sphere('bell clapper',0,-.1,0,.05,.05,.05,M.edge,b);decor.bell=b;}
 const avatarShoes=node('first person feet');
@@ -411,7 +448,7 @@ function syncShelves(){
 }
 // ---- Stock signs (issue #10): ⚠️ when a shelf is down to 3, "Out of stock" at 0, 📦 when a box is coming ----
 const stockTags=new Map();
-function fixturePos(f){return f.id==='freezer'?{x:FREEZER.x,y:1.75,z:FREEZER.z}:{...SHELVES[+f.id.slice(5)],y:2.78};}
+function fixturePos(f){const g=S.layout.fixtures.find(x=>x.id===f.id)??FREEZER;return {x:g.x,z:g.z,y:f.id==='freezer'?1.75:2.78};}
 function stockTag(f){
   let t=stockTags.get(f.id);if(t)return t;
   const tex=new B.DynamicTexture('stock tag',{width:512,height:128},scene,false);tex.hasAlpha=true;tex.update();
@@ -440,13 +477,15 @@ function syncHandBox(){
   if(want&&!handBox){handBox=cardboardBox(arms,0,-.36,.62,.9);}
   if(!want&&handBox){handBox.dispose();handBox=null;}
 }
+// Bottom-bar buttons: an icon over a short label on phones, side by side on bigger screens.
+function barLabel(id,icon,text){const b=$(id);if(b.dataset.label===icon+text)return;b.dataset.label=icon+text;const i=document.createElement('b');i.textContent=icon;b.replaceChildren(i,' '+text);}
 function refresh(){
   $('money').textContent=money(S.cash);$('sales').textContent=String(S.today.sales);$('day').textContent=String(S.day);$('goal').textContent=String(dayGoal(S));$('tips').textContent=money(S.tipJar);
   const fb=F()?.basket??[],waiting=S.queue.length;
   $('basket').textContent=fb.length?'Basket: '+fb.length+' item(s)':'Basket: empty';
   $('queue-count').textContent=waiting?waiting+' in line':'';
-  $('staff-btn').textContent='👥 Staff ('+S.staff.filter(w=>w.status!=='leaving').length+')';
-  {const n=openOrders(S).length;$('order-btn').textContent=n?'📦 Order · 🚚'+n:'📦 Order';$('order-btn').setAttribute('aria-label',n?'Order stock, '+n+' on the way':'Order stock');}
+  barLabel('staff-btn','👥','Staff ('+S.staff.filter(w=>w.status!=='leaving').length+')');
+  {const n=openOrders(S).length;barLabel('order-btn','📦',n?'Order · 🚚'+n:'Order');$('order-btn').setAttribute('aria-label',n?'Order stock, '+n+' on the way':'Order stock');}
   $('undo').disabled=!canUndo()||!!S.checkout?.open;
   updateOrder();updateMood();syncShelves();if(selected)renderSelection();monitor('IN LINE: '+waiting,validOrder()?'READY TO PAY':S.shoppers.length?'SHOPPING…':'NEXT CUSTOMER');
 }
@@ -454,7 +493,7 @@ function clearBelt(){for(const child of beltRoot.getChildren())child.dispose();}
 function clearHeld(){for(const child of carried.getChildren())child.dispose();}
 function showHeld(p){clearHeld();if(p)productModel(p,carried,.58);grabTime=.28;}
 const dynamicBlockers=()=>[...people.values()].filter(c=>c.state!=='gone'&&!(c.staffId&&c.staffId===S.possessed)).map(c=>({x:c.x,z:c.z,r:.55}));
-function isBlocked(x,z){const r=.31;if(x< -7.55||x>7.55||z< -7.05||z>7.05)return true;for(const o of gridFor(S.owned).rects){const cx=Math.max(o.minX,Math.min(x,o.maxX)),cz=Math.max(o.minZ,Math.min(z,o.maxZ));if((x-cx)**2+(z-cz)**2<r*r)return true;}for(const d of dynamicBlockers())if((x-d.x)**2+(z-d.z)**2<d.r*d.r)return true;return false;}
+function isBlocked(x,z){const r=.31;if(x< -7.55||x>7.55||z< -7.05||z>7.05)return true;for(const o of gridFor(S.layout).rects){const cx=Math.max(o.minX,Math.min(x,o.maxX)),cz=Math.max(o.minZ,Math.min(z,o.maxZ));if((x-cx)**2+(z-cz)**2<r*r)return true;}for(const d of dynamicBlockers())if((x-d.x)**2+(z-d.z)**2<d.r*d.r)return true;return false;}
 function move(dx,dz){const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.10));for(let i=0;i<steps;i++){const nx=cam.position.x+dx/steps,nz=cam.position.z+dz/steps;if(!isBlocked(nx,cam.position.z))cam.position.x=nx;if(!isBlocked(cam.position.x,nz))cam.position.z=nz;}}
 function nearest(){
   let best=null,bestScore=Infinity;const yaw=cam.rotation.y,fx=Math.sin(yaw),fz=Math.cos(yaw),taken=takenSlots(S);
@@ -475,7 +514,7 @@ function me(){return S.possessed?workerById(S,S.possessed):null;}
 function canRegister(){const w=me();return !w||w.role==='cashier';}
 function atStoreroom(){return Math.hypot(cam.position.x-STORE_SPOT.x,cam.position.z-STORE_SPOT.z)<=STORE_REACH;}
 // The shelf you are standing at (within reach of one of its sides).
-function nearShelf(){let best=null,bd=1.4;for(const pt of shelfPorts(S.owned)){const d=Math.hypot(cam.position.x-pt.x,cam.position.z-pt.z);if(d<bd){bd=d;best=fixtureForProduct(S,pt.product);}}return best;}
+function nearShelf(){let best=null,bd=1.4;for(const pt of shelfPorts(S.layout)){const d=Math.hypot(cam.position.x-pt.x,cam.position.z-pt.z);if(d<bd){bd=d;best=fixtureById(S,pt.fixture);}}return best;}
 function atCheckout(){return Math.hypot(cam.position.x-checkout.x,cam.position.z-checkout.z)<2.6;}
 function hint(message,ready=false){if($('hint').textContent!==message)$('hint').textContent=message;$('cross').classList.toggle('ready',ready);$('action').classList.toggle('ready',ready);}
 function toast(message,ms=1300){feedbackUntil=performance.now()+ms;hint(message);}
@@ -577,6 +616,13 @@ function onEvent(e){
     case 'deliveryWaiting':toast('The storeroom is full! The rest of '+e.order.id+' waits until there is room.',2600);break;
     case 'autoOrderSkipped':toast('Auto-order skipped '+products[e.product].name+': it would go below the money you keep.',2600);break;
     case 'autoOrderSet':break;
+    case 'buildStarted':case 'buildEnded':break;
+    case 'fixturePlaced':case 'fixtureMoved':case 'fixtureSold':case 'buildUndone':
+      syncFixtures();syncShelves();persist();
+      if(e.type==='fixturePlaced'){chime([523,659,784]);confetti(18);}
+      else if(e.type==='fixtureSold')toast('Sold: '+money(e.refund)+' back'+(e.units?' · '+e.units+' '+products[e.fixture.product].name+' went to the storeroom':'')+'.',2200);
+      else tone();
+      renderBuild();break;
     case 'leftEmpty':say(meshOf(e.shopper),'😕 Maybe next time');break;
     case 'arrived':say(meshOf(e.shopper),'⏳ Ready to pay!');break;
     case 'collected':{const p=products[e.product];showHeld(p);tone();toast('Gave '+e.shopper.name+' '+p.name+' • '+money(p.price));say(meshOf(e.shopper),p.emoji+' Thank you!');break;}
@@ -749,6 +795,115 @@ function showDelivery(boxes){
   for(let i=0;i<Math.min(4,boxes);i++)cardboardBox(deliveryPile,(i%2)*.06,.22+i*.45,(i%2)*-.05,1.4);
   deliveryUntil=performance.now()+9000;
 }
+
+// ---- Build mode (issue #12) ----
+// Time stops while building. Pick something from the catalog, tap the floor to see where it goes
+// (green fits, red says why not), turn it, then Place. Tap something already built to move, turn or sell it.
+let building=false,tool=null,buildSel=null,sellConfirm=null,buildProduct=null;
+const BUILD_GRID=.5,snap=v=>Math.round(v/BUILD_GRID)*BUILD_GRID;
+// The floor grid and the no-build areas, drawn once and shown only while building.
+const gridOverlay=(()=>{
+  const W=1024,H=960,tm=texMaterial('build grid',W,H,(ctx)=>{
+    ctx.clearRect(0,0,W,H);const sx=W/16,sz=H/15,px=x=>(x+8)*sx,pz=z=>(7.5-z)*sz;
+    ctx.fillStyle='rgba(233,107,93,.35)';for(const r of RESERVED)ctx.fillRect(px(r.minX),pz(r.maxZ),(r.maxX-r.minX)*sx,(r.maxZ-r.minZ)*sz);
+    for(let i=0;i<=32;i++){ctx.strokeStyle=i%2?'rgba(22,61,70,.18)':'rgba(22,61,70,.38)';ctx.lineWidth=i%2?1:2;ctx.beginPath();ctx.moveTo(i*sx/2,0);ctx.lineTo(i*sx/2,H);ctx.stroke();}
+    for(let i=0;i<=30;i++){ctx.strokeStyle=i%2?'rgba(22,61,70,.18)':'rgba(22,61,70,.38)';ctx.lineWidth=i%2?1:2;ctx.beginPath();ctx.moveTo(0,i*sz/2);ctx.lineTo(W,i*sz/2);ctx.stroke();}
+  },true);
+  tm.texture.hasAlpha=true;tm.material.useAlphaFromDiffuseTexture=true;tm.material.alpha=.99;
+  const m=mesh('build grid','CreateGround',{width:16,height:15},0,.035,0,tm.material);m.isPickable=false;m.setEnabled(false);return m;
+})();
+const ghostMat={ok:material('ghost ok','#58C98C',{alpha:.45,emissive:'#2E8F5C'}),bad:material('ghost bad','#E96B5D',{alpha:.5,emissive:'#A33A2C'})};
+const ghost=box('build ghost',0,.5,0,1,1,1,ghostMat.ok);ghost.isPickable=false;ghost.setEnabled(false);
+const ghostPorts=[0,1].map(()=>{const d=cylinder('ghost port',0,.06,0,.5,.5,.04,material('port marker','#F9D05D',{alpha:.8,emissive:'#B98C28'}));d.isPickable=false;d.setEnabled(false);return d;});
+function candidate(){return tool&&tool.x!=null?{kind:tool.kind,x:tool.x,z:tool.z,rot:tool.rot,...(FIXTURE_KINDS[tool.kind].needsProduct?{product:tool.product}:{})}:null;}
+function showGhost(){
+  const c=candidate();
+  if(!c||(FIXTURE_KINDS[c.kind].needsProduct&&c.product==null)){ghost.setEnabled(false);ghostPorts.forEach(d=>d.setEnabled(false));return null;}
+  const chk=Cmd.checkPlacement(S,c,tool.id??null),{w,d}=sizeOf(c),h=c.kind==='shelf'?2:.9;
+  ghost.setEnabled(true);ghost.position.set(c.x,h/2,c.z);ghost.scaling.set(w,h,d);ghost.material=chk.ok?ghostMat.ok:ghostMat.bad;
+  const ports=c.kind==='shelf'?shelfPorts({fixtures:[{...c,id:'g'}]}):[];
+  ghostPorts.forEach((p,i)=>{p.setEnabled(!!ports[i]);if(ports[i])p.position.set(ports[i].x,.06,ports[i].z);});
+  return chk;
+}
+function renderBuild(){
+  if(!building)return;
+  $('build-cash').textContent='Store money '+money(S.cash);
+  $('build-undo').disabled=!S.building?.undo.length;
+  const cat=$('build-catalog');cat.replaceChildren();
+  for(const k of BUILDABLE){
+    const kind=FIXTURE_KINDS[k],b=document.createElement('button');b.type='button';b.className='build-card';
+    const i=document.createElement('b');i.textContent=kind.emoji;const n=document.createElement('span');n.textContent=kind.name;const c=document.createElement('small');c.textContent=money(kind.cost);
+    b.append(i,n,c);b.setAttribute('aria-pressed',String(tool?.mode==='new'&&tool.kind===k));b.setAttribute('aria-label','Build a '+kind.name.toLowerCase()+', '+money(kind.cost));
+    b.onclick=()=>{buildSel=null;sellConfirm=null;tool={mode:'new',kind:k,rot:0,x:null,z:null,product:kind.needsProduct?buildProduct:undefined};showGhost();renderBuild();};
+    cat.append(b);
+  }
+  // Shelves sell one product: choose it here.
+  const prods=$('build-products');prods.replaceChildren();prods.hidden=!(tool?.mode==='new'&&FIXTURE_KINDS[tool.kind].needsProduct);
+  if(!prods.hidden)for(const i of products.map((p,i)=>i).filter(i=>!products[i].unlockedBy||S.owned.includes(products[i].unlockedBy))){
+    const b=document.createElement('button');b.type='button';b.textContent=products[i].emoji+' '+products[i].name;b.setAttribute('aria-pressed',String(tool.product===i));
+    b.onclick=()=>{tool.product=i;buildProduct=i;showGhost();renderBuild();};prods.append(b);
+  }
+  const st=$('build-status'),acts=$('build-actions');acts.replaceChildren();st.className='';
+  const btn=(label,fn,{primary=false,enabled=true,cls=''}={})=>{const b=cardButton(label,fn,enabled,primary);if(cls)b.classList.add(cls);acts.append(b);return b;};
+  if(tool){
+    const kind=FIXTURE_KINDS[tool.kind],chk=showGhost();
+    if(kind.needsProduct&&tool.product==null)st.textContent='What will this shelf sell? Choose below.';
+    else if(tool.x==null)st.textContent=(tool.mode==='move'?'Tap where the ':'Tap the floor where the ')+kind.name.toLowerCase()+' should go.';
+    else if(chk.ok){st.textContent='✓ Fits here'+(chk.cost?' · '+money(chk.cost):' · moving is free');st.className='good';}
+    else{st.textContent='✕ '+chk.reason;st.className='bad';}
+    btn('⟳ Turn',()=>{tool.rot=tool.rot===90?0:90;showGhost();renderBuild();});
+    btn(tool.mode==='move'?'✓ Move here':'✓ Place',placeTool,{primary:true,enabled:!!chk?.ok});
+    btn('✕ Cancel',()=>{tool=null;showGhost();renderBuild();});
+  }else if(buildSel){
+    const f=S.layout.fixtures.find(x=>x.id===buildSel);
+    if(!f){buildSel=null;renderBuild();return;}
+    const kind=FIXTURE_KINDS[f.kind],st2=f.kind==='shelf'?stockOf(S,f.id):null,refund=Cmd.refundFor(S,f);
+    st.textContent=kind.emoji+' '+kind.name+(f.kind==='shelf'?' · '+products[f.product].name+' · '+st2.onShelf+' on it':'')+(f.day===S.day?' · built today':'');
+    btn('✥ Move',()=>{tool={mode:'move',id:f.id,kind:f.kind,product:f.product,rot:f.rot,x:f.x,z:f.z};buildSel=null;showGhost();renderBuild();},{primary:true});
+    btn('⟳ Turn',()=>{const r=run('moveFixture',f.id,{rot:f.rot===90?0:90});if(!r.ok){toast(r.reason);tone(false);setBuildStatus(r.reason);}});
+    btn(sellConfirm===f.id?'Tap again: sell for '+money(refund):'Sell · '+money(refund)+' back',()=>{if(sellConfirm!==f.id){sellConfirm=f.id;renderBuild();return;}sellConfirm=null;const r=run('sellFixture',f.id);if(!r.ok){setBuildStatus(r.reason);tone(false);}else buildSel=null;renderBuild();},{cls:sellConfirm===f.id?'confirm':'bye'});
+    btn('Close',()=>{buildSel=null;sellConfirm=null;renderBuild();});
+  }else st.textContent='Choose something to build, or tap a shelf or decoration to move it.';
+}
+function setBuildStatus(text){const st=$('build-status');st.textContent='✕ '+text;st.className='bad';}
+function placeTool(){
+  const c=candidate();if(!c)return;
+  const r=tool.mode==='move'?run('moveFixture',tool.id,{x:c.x,z:c.z,rot:c.rot}):run('placeFixture',c.kind,c);
+  if(!r.ok){setBuildStatus(r.reason);tone(false);return;}
+  tool=null;showGhost();renderBuild();
+}
+function buildTapAt(clientX,clientY,mouse){
+  if(tool){
+    const p=floorPoint(clientX,clientY);if(!p)return;
+    const x=snap(p.x),z=snap(p.z);
+    // With a mouse, clicking the spot the ghost is already on places it.
+    if(mouse&&tool.x===x&&tool.z===z&&showGhost()?.ok){placeTool();return;}
+    tool.x=x;tool.z=z;renderBuild();return;
+  }
+  const r=canvas.getBoundingClientRect();
+  const hit=scene.pick(clientX-r.left,clientY-r.top,m=>!!m.metadata?.pick?.fixture&&m.isEnabled(),false,mgr);
+  const id=hit?.hit?hit.pickedMesh.metadata.pick.fixture:null,f=id&&S.layout.fixtures.find(x=>x.id===id);
+  buildSel=f&&!FIXTURE_KINDS[f.kind].fixed?f.id:null;sellConfirm=null;
+  if(f&&FIXTURE_KINDS[f.kind].fixed)setBuildStatus('The '+FIXTURE_KINDS[f.kind].name.toLowerCase()+" can't be moved yet.");else renderBuild();
+}
+function buildHover(clientX,clientY){
+  if(!tool)return;const p=floorPoint(clientX,clientY);if(!p)return;
+  const x=snap(p.x),z=snap(p.z);if(tool.x===x&&tool.z===z)return;tool.x=x;tool.z=z;renderBuild();
+}
+function enterBuild(){
+  if(building||mode!=='manager'||modalOpen())return;
+  const r=run('beginBuild');if(!r.ok){toast(r.reason);tone(false);return;}
+  building=true;tool=null;buildSel=null;sellConfirm=null;select(null);clearInput();simClock.paused=true;
+  document.body.dataset.build='1';$('build-bar').hidden=false;$('build-chip').hidden=false;gridOverlay.setEnabled(true);renderBuild();
+}
+function exitBuild(){
+  if(!building)return;
+  run('endBuild');building=false;tool=null;buildSel=null;showGhost();
+  delete document.body.dataset.build;$('build-bar').hidden=true;$('build-chip').hidden=true;gridOverlay.setEnabled(false);
+  if($('day-panel').hidden&&$('staff-panel').hidden&&$('order-panel').hidden)simClock.paused=false;
+  persist();refresh();
+}
+$('build-btn').onclick=enterBuild;$('build-done').onclick=exitBuild;$('build-undo').onclick=()=>{const r=run('undoBuild');if(!r.ok)toast(r.reason);};
 function modalOpen(){return !$('panel').hidden||!$('day-panel').hidden||!$('save-notice').hidden||!$('staff-panel').hidden||!$('order-panel').hidden;}
 // If the saved shop could not be read, ask before replacing it.
 if(!saveAllowed){
@@ -761,7 +916,7 @@ const navDebug=params.get('debug')==='nav'?(()=>{const c=document.createElement(
 let navDebugAt=0;
 function drawNavDebug(){
   if(clock-navDebugAt<.2)return;navDebugAt=clock;
-  const g=gridFor(S.owned),ctx=navDebug.getContext('2d'),k=8,px=(x,z)=>[(x+8)/.5*k,(7.5-z)/.5*k];
+  const g=gridFor(S.layout),ctx=navDebug.getContext('2d'),k=8,px=(x,z)=>[(x+8)/.5*k,(7.5-z)/.5*k];
   ctx.fillStyle='#fff9eb';ctx.fillRect(0,0,navDebug.width,navDebug.height);ctx.fillStyle='#6b8a8a';
   for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(g.blocked[r*COLS+c])ctx.fillRect(c*k,(ROWS-1-r)*k,k-1,k-1);
   for(const w of S.walkers){ctx.strokeStyle=w.state==='leave'?'#e96b5d':'#226d70';ctx.beginPath();ctx.moveTo(...px(w.x,w.z));for(const p of w.route||[])ctx.lineTo(...px(p.x,p.z));ctx.stroke();ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.arc(...px(w.x,w.z),4,0,7);ctx.fill();}
@@ -779,6 +934,8 @@ if(navigator.webdriver||params.has('fixture')){
     setMode:m=>setMode(m),
     possess:id=>takeControl(id),
     stock:fx=>stockOf(S,fx),
+    building:()=>building,
+    tool:()=>tool&&{...tool},
     fixtureFor:p=>fixtureForProduct(S,p)?.id,
     unpossess:()=>returnToManager(),
     busy:()=>!!tween,
@@ -786,7 +943,7 @@ if(navigator.webdriver||params.has('fixture')){
     camera:()=>({x:cam.position.x,z:cam.position.z,yaw:cam.rotation.y}),
     managerCamera:()=>({x:mgr.target.x,z:mgr.target.z,radius:mgr.radius,alpha:mgr.alpha,beta:mgr.beta}),
     // Screen position (CSS px) of a shelf, the register or the customer, for real taps in tests.
-    screenOf:(kind,product)=>{const pos=kind==='register'?{x:checkout.x,z:checkout.z,y:1}:kind==='customer'?(m=>({x:m.x,z:m.z,y:1}))(meshOf(S.shoppers.find(x=>x.walker===product)??S.shoppers[0])):kind==='staff'?(m=>({x:m.x,z:m.z,y:1}))(people.get(workerById(S,product).walker)):kind==='floor'?{x:product.x,z:product.z,y:0}:kind==='storeroom'?{x:STAFF_DOOR.x+.3,z:STAFF_DOOR.z,y:1.1}:product===6?{x:FREEZER.x,z:FREEZER.z,y:.8}:{...SHELVES.find(s=>s.product===product),y:1.2};
+    screenOf:(kind,product)=>{const pos=kind==='register'?{x:checkout.x,z:checkout.z,y:1}:kind==='customer'?(m=>({x:m.x,z:m.z,y:1}))(meshOf(S.shoppers.find(x=>x.walker===product)??S.shoppers[0])):kind==='staff'?(m=>({x:m.x,z:m.z,y:1}))(people.get(workerById(S,product).walker)):kind==='floor'?{x:product.x,z:product.z,y:0}:kind==='storeroom'?{x:STAFF_DOOR.x+.3,z:STAFF_DOOR.z,y:1.1}:kind==='fixture'?(f=>({x:f.x,z:f.z,y:f.kind==='shelf'?1.2:.5}))(S.layout.fixtures.find(f=>f.id===product)):product===6?{x:FREEZER.x,z:FREEZER.z,y:.8}:(f=>({x:f.x,z:f.z,y:1.2}))(S.layout.fixtures.find(f=>f.kind==='shelf'&&f.product===product));
       const r=canvas.getBoundingClientRect(),w=engine.getRenderWidth(),h=engine.getRenderHeight();
       const v=V.Project(new V(pos.x,pos.y,pos.z),B.Matrix.Identity(),scene.getTransformMatrix(),mgr.viewport.toGlobal(w,h));
       return {x:r.left+v.x*r.width/w,y:r.top+v.y*r.height/h};},
@@ -828,6 +985,7 @@ for(const event of ['pointerup','pointercancel','lostpointercapture'])stick.addE
 window.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();if(modalOpen()){if(k==='escape'&&!$('panel').hidden&&!$('close').disabled)close();return;}
   if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','shift'].includes(k))e.preventDefault();
+  if(k==='escape'&&building&&!e.repeat){if(tool){tool=null;showGhost();renderBuild();}else exitBuild();return;}
   if(k==='escape'&&mode==='walk'&&!e.repeat){returnToManager();return;}
   if(k==='e'&&!e.repeat){interact();return;}keys.add(k);
 });
@@ -873,7 +1031,6 @@ function panBy(dx,dy){
 function zoomBy(f){mgr.radius=Math.max(mgr.lowerRadiusLimit,Math.min(mgr.upperRadiusLimit,mgr.radius*f));}
 // Invisible pick boxes: tapping anywhere on a shelf selects the whole shelf, not a tiny apple.
 function pickProxy(name,x,y,z,w,h,d,meta,parent=null){const o=B.MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);if(parent)o.parent=parent;o.position.set(x,y,z);o.isVisible=false;o.isPickable=true;o.metadata={pick:meta};return o;}
-for(const s of SHELVES)pickProxy('shelf pick',s.x,1,s.z,1.95,2.1,2.9,{kind:'shelf',product:s.product});
 pickProxy('storeroom pick',STAFF_DOOR.x+.3,1.1,STAFF_DOOR.z,.6,2.2,1.4,{kind:'storeroom'});
 pickProxy('register pick',checkout.x,.7,checkout.z,2.7,1.5,1.5,{kind:'register'});
 const selRing=mesh('selection ring','CreateTorus',{diameter:1,thickness:.06,tessellation:40},0,.04,0,material('selection gold','#F9D05D',{emissive:'#C9952E'}));selRing.setEnabled(false);
@@ -888,11 +1045,11 @@ function selectedPosition(sel){
   if(sel.kind==='customer'){const m=people.get(sel.walker);return m?{x:m.x,z:m.z,w:.9,d:.9}:null;}
   if(sel.kind==='staff'){const w=workerById(S,sel.id);const m=w&&people.get(w.walker);return m?{x:m.x,z:m.z,w:.9,d:.9}:null;}
   if(sel.kind==='storeroom')return {x:STAFF_DOOR.x+.5,z:STAFF_DOOR.z,w:1.1,d:1.6};
-  if(sel.product===6)return {x:FREEZER.x,z:FREEZER.z,w:2.8,d:1.3};
-  const s=SHELVES.find(s=>s.product===sel.product);return s?{x:s.x,z:s.z,w:2.3,d:3.3}:null;
+  const f=sel.fixture?S.layout.fixtures.find(x=>x.id===sel.fixture):S.layout.fixtures.find(x=>x.product===sel.product);
+  if(!f)return null;const {w,d}=sizeOf(f);return {x:f.x,z:f.z,w:w+.5,d:d+.5};
 }
 function select(sel){selected=sel;renaming=null;renameDraft=null;byeConfirm=null;renderSelection();if(sel)tone();}
-function freeSlotFor(product){const used=takenSlots(S),empty=new Set(S.stock.empty);return items.find(i=>i.slot.product===product&&!used.has(i.slot.id)&&!empty.has(i.slot.id))?.slot;}
+function freeSlotFor(product,fixture=null){const used=takenSlots(S),empty=new Set(S.stock.empty),ok=i=>i.slot.product===product&&!used.has(i.slot.id)&&!empty.has(i.slot.id);return (fixture&&items.find(i=>ok(i)&&i.slot.fixture===fixture)||items.find(ok))?.slot;}
 function clerkDoing(worker){
   const t=S.tasks.find(x=>x.id===worker.task),f=t&&fixtureById(S,t.target),name=f&&products[f.product].name;
   if(worker.carrying)return 'Carrying '+worker.carrying.qty+' '+products[worker.carrying.product].name+' to the shelf';
@@ -903,24 +1060,28 @@ function cardButton(label,onClick,enabled=true,primary=false){const b=document.c
 // The contextual card for whatever is selected. Re-rendered after every change.
 function renderSelection(){
   const card=$('select-card'),pos=selectedPosition(selected);
-  if(!selected||!pos||mode!=='manager'){card.hidden=true;selRing.setEnabled(false);return;}
+  if(!selected||!pos||mode!=='manager'||building){card.hidden=true;selRing.setEnabled(false);return;}
   selRing.setEnabled(true);selRing.position.set(pos.x,.04,pos.z);selRing.scaling.set(pos.w,1,pos.d);
   const actions=$('sel-actions');actions.replaceChildren();let title='',text='',note='';
   if(selected.kind==='shelf'){
-    const p=products[selected.product],f=fixtureForProduct(S,selected.product),st=f&&stockOf(S,f.id);
+    const f=selected.fixture?fixtureById(S,selected.fixture):fixtureForProduct(S,selected.product),st=f&&stockOf(S,f.id);
     if(!st){select(null);return;}
-    const who=S.shoppers.find(x=>isHelpable(x)&&x.todo.includes(selected.product));
-    const need=who?countOf(who.todo,selected.product):0;
+    const p=products[f.product];
+    const who=S.shoppers.find(x=>isHelpable(x)&&x.todo.includes(f.product));
+    const need=who?countOf(who.todo,f.product):0;
     title=p.emoji+' '+p.name;text=money(p.price)+' each · '+st.onShelf+' of '+st.capacity+' on the shelf · '+st.storeroom+' in the storeroom'+(st.incoming?' · 📦 '+st.incoming+' on the way':'')+(who?' · '+who.name+' needs '+need+' more':'');
     // A row of little squares: one per slot, filled when there is something in it.
     const bar=document.createElement('div');bar.className='stock-bar';bar.setAttribute('role','img');bar.setAttribute('aria-label',st.onShelf+' of '+st.capacity+' on the shelf');
     for(let i=0;i<st.capacity;i++){const c=document.createElement('i');c.className=i<st.onShelf?'full':i<st.onShelf+st.incoming?'coming':'';bar.append(c);}
     actions.append(bar);
-    actions.append(cardButton(who?'Pick 1 for '+who.name:'Pick 1',()=>{const slot=freeSlotFor(selected.product);const r=slot?run('collect',slot.id):{ok:false,reason:'That shelf is empty.'};if(!r.ok){toast(r.reason);tone(false);}},!!who&&st.available>0,!!who));
+    actions.append(cardButton(who?'Pick 1 for '+who.name:'Pick 1',()=>{const slot=freeSlotFor(f.product,f.id);const r=slot?run('collect',slot.id):{ok:false,reason:'That shelf is empty.'};if(!r.ok){toast(r.reason);tone(false);}},!!who&&st.available>0,!!who));
     const open=S.tasks.find(t=>t.type==='restock'&&t.target===f.id&&['queued','claimed','in-progress'].includes(t.state));
     actions.append(cardButton(open?.state==='queued'&&open.priority>=3?'📦 Restock asked':open&&open.state!=='queued'?'📦 Restocking…':'📦 Restock now',()=>{const r=run('requestRestock',f.id);if(!r.ok){toast(r.reason);tone(false);}},st.empty>st.incoming&&st.storeroom>0&&!(open&&(open.state!=='queued'||open.priority>=3)),!who&&st.onShelf<=st.capacity/2));
     const clerk=S.staff.some(w=>w.role==='clerk'&&w.status!=='leaving');
     note=!clerk?'No stock clerk yet: hire one from Staff, or walk in and fetch a box from the storeroom.':st.storeroom===0?'The storeroom is out of '+p.name+'. Tap 📦 Order to buy more from '+SUPPLIER+'.':'Your clerk refills shelves when they are half empty.';
+  }else if(selected.kind==='decor'){
+    const f=S.layout.fixtures.find(x=>x.id===selected.fixture);if(!f){select(null);return;}
+    const k=FIXTURE_KINDS[f.kind];title=k.emoji+' '+k.name;text='Decorations make shoppers a little more patient.';note='Open 🔨 Build to move it or sell it.';
   }else if(selected.kind==='storeroom'){
     title='🚪 Storeroom';
     text=fixtures(S).map(f=>products[f.product].emoji+' '+(S.stock.storeroom[products[f.product].id]??0)).join(' · ');
@@ -1018,7 +1179,7 @@ function returnToManager(){
   if(was){const back=savedPose||poseOf();savedPose=null;const w=S.walkers.find(x=>x.id===was.walker);glide(closeTo(w?w.x:back.x,w?w.z:back.z),back,()=>toast(was.name+' is back to work.',1600));}
 }
 $('center-view').onclick=()=>{centerCamera();updateCutaway();};
-$('pause').onclick=()=>{userPaused=!userPaused;$('pause').textContent=userPaused?'▶ Play':'⏸ Pause';$('pause').setAttribute('aria-pressed',String(userPaused));$('paused-chip').hidden=!userPaused;if(userPaused)clearInput();};
+$('pause').onclick=()=>{userPaused=!userPaused;barLabel('pause',userPaused?'▶':'⏸',userPaused?'Play':'Pause');$('pause').setAttribute('aria-pressed',String(userPaused));$('paused-chip').hidden=!userPaused;if(userPaused)clearInput();};
 // Touch and mouse gestures for the manager camera. A small movement threshold separates taps from drags.
 const touches=new Map();let gesture=null;
 const TAP_SLOP=9;
@@ -1041,13 +1202,14 @@ canvas.addEventListener('pointerdown',e=>{
   if(mode!=='manager'||modalOpen())return;
   e.preventDefault();canvas.setPointerCapture(e.pointerId);
   touches.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,t:performance.now(),button:e.button,shift:e.shiftKey});
-  if(touches.size===1&&e.button===0){const worker=staffAt(e.clientX,e.clientY);if(worker)holdTimer=setTimeout(()=>{if(gesture?.kind==='one'&&!gesture.moved)startCarry(worker);},HOLD_MS);}
+  if(touches.size===1&&e.button===0&&!building){const worker=staffAt(e.clientX,e.clientY);if(worker)holdTimer=setTimeout(()=>{if(gesture?.kind==='one'&&!gesture.moved)startCarry(worker);},HOLD_MS);}
   else{clearTimeout(holdTimer);holdTimer=null;}
   if(touches.size===1)gesture={kind:'one',moved:false};
   else if(touches.size===2){const [a,b]=[...touches.values()];gesture={kind:'two',d:Math.hypot(a.x-b.x,a.y-b.y)||1,ang:Math.atan2(b.y-a.y,b.x-a.x),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};}
   else gesture=null;
 });
 canvas.addEventListener('pointermove',e=>{
+  if(building&&e.pointerType==='mouse'&&!touches.size)buildHover(e.clientX,e.clientY);
   if(mode!=='manager'||!touches.has(e.pointerId))return;
   const t=touches.get(e.pointerId),dx=e.clientX-t.x,dy=e.clientY-t.y;t.x=e.clientX;t.y=e.clientY;
   if(gesture?.kind==='carry'&&carrying){const p=floorPoint(e.clientX,e.clientY);if(p){carrying.mesh.x=Math.max(-7.5,Math.min(7.5,p.x));carrying.mesh.z=Math.max(-7,Math.min(7,p.z));}return;}
@@ -1068,7 +1230,7 @@ function endTouch(e){
   if(!touches.has(e.pointerId))return;
   const t=touches.get(e.pointerId);touches.delete(e.pointerId);clearTimeout(holdTimer);holdTimer=null;
   if(gesture?.kind==='carry'&&carrying){endCarry(e.clientX,e.clientY);if(touches.size===0)gesture=null;return;}
-  if(e.type==='pointerup'&&gesture?.kind==='one'&&!gesture.moved&&performance.now()-t.t<600&&t.button===0)pickAt(e.clientX,e.clientY);
+  if(e.type==='pointerup'&&gesture?.kind==='one'&&!gesture.moved&&performance.now()-t.t<600&&t.button===0){if(building)buildTapAt(e.clientX,e.clientY,e.pointerType==='mouse');else pickAt(e.clientX,e.clientY);}
   // Lifting one finger of a pinch must not turn the other finger into a tap.
   if(touches.size===0)gesture=null;else if(gesture)gesture={kind:'one',moved:true};
 }
@@ -1186,7 +1348,7 @@ function tick(){
 }
 function resize(){const dpr=touchMode.matches?1:Math.max(1,Math.min(1.4,window.devicePixelRatio||1));engine.setHardwareScalingLevel(1/dpr);engine.resize();cam.fov=canvas.clientWidth<canvas.clientHeight?(touchMode.matches?1.48:1.24):1.12;const portrait=canvas.clientWidth<canvas.clientHeight;mgr.fovMode=portrait?B.Camera.FOVMODE_HORIZONTAL_FIXED:B.Camera.FOVMODE_VERTICAL_FIXED;mgr.fov=portrait?1.25:.9;}
 window.addEventListener('resize',resize);resize();
-applyUpgrades();centerCamera();scene.activeCamera=mgr;document.body.dataset.mode='manager';arms.setEnabled(false);avatarShoes.setEnabled(false);updateCutaway();refresh();
+syncFixtures();applyUpgrades();centerCamera();scene.activeCamera=mgr;document.body.dataset.mode='manager';arms.setEnabled(false);avatarShoes.setEnabled(false);updateCutaway();refresh();
 if(S.day>1)toast('Welcome back! Day '+S.day+': serve '+dayGoal(S)+' customers.',2600);
 else toast('Welcome, manager! Your first shoppers will ask for help. Tap Walk in any time to step inside.',3200);
 scene.onBeforeRenderObservable.add(tick);
