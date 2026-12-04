@@ -12,6 +12,8 @@ export const STORE_SPOT = { x: -7.25, z: 1.8 };
 export const STORE_REACH = 1.6;
 // Each product's storeroom holds at most this many units. Deliveries that do not fit wait on the order.
 export const STOREROOM_CAP = 60;
+// The Bigger storeroom upgrade (issue #15) raises it.
+export const storeroomCap = s => (s.owned?.includes('storeroom') ? 100 : STOREROOM_CAP);
 // Saved counts above this are nonsense and are refused.
 export const SAVE_MAX = 999;
 // A new shop's storeroom starts with this many of each product, once (v0.9: no free daily delivery).

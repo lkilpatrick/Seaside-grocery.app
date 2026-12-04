@@ -14,10 +14,11 @@ import {
   shopperById, takenSlots, activeShoppers, shopperCap, spawnGap, isHelpable, addStaffToFloor, itemPrice,
 } from './state.js';
 import {
-  STORE_SPOT, STORE_REACH, STOREROOM_CAP, FETCH_TIME, STOCK_TIME, OUT_WAIT, OUT_WAIT_INCOMING, fixtures, fixtureById, fixtureOfSlot, fixtureForProduct, fixturesForProduct,
+  STORE_SPOT, STORE_REACH, STOREROOM_CAP, storeroomCap, FETCH_TIME, STOCK_TIME, OUT_WAIT, OUT_WAIT_INCOMING, fixtures, fixtureById, fixtureOfSlot, fixtureForProduct, fixturesForProduct,
   productKey, emptySet, isStocked, stockOf, isLow, transfer, toStoreroom, stockSnapshot,
 } from './stock.js';
 import { stepSupply, unlockName } from './supply.js';
+import { REP_START, extraItems, visitOf, dayScore, nextReputation, shellsFor, reviewsFor, suggestionsFor } from './reputation.js';
 import { priceOf, priceRange, reactionTo, wageOf, wagesSoFar, dailyWage, takeFromPool, addToPool, RESCUE, PRICE_STEP } from './economy.js';
 // Supplier commands live in supply.js (issue #11).
 export { placeOrder, cancelOrder, setAutoOrder, setAutoReserve } from './supply.js';
@@ -38,7 +39,8 @@ function makeOrder(s) {
   const pool = unlockedProducts(s).filter(p => shelved.has(p));
   if (!pool.length) pool.push(...unlockedProducts(s));
   const min = s.day < 3 ? 1 : s.day < 6 ? 2 : 3;
-  const max = Math.min(5, 1 + Math.ceil(s.day / 1.5));
+  // Well-liked shops get shoppers with a little more to buy (issue #15).
+  const max = Math.min(5, 1 + Math.ceil(s.day / 1.5) + extraItems(s.reputation ?? REP_START));
   const n = min + Math.floor(nextRandom(s) * (max - min + 1));
   const items = [];
   for (let i = 0; i < n; i++) {
@@ -230,6 +232,7 @@ export function finalizeSale(s) {
     if (worker) { worker.status = 'idle'; if (worker.dismissPending) sendHome(s, worker); }
   }
   // The shopper takes their shopping home: those units are sold, and their slots are empty until restocked.
+  t.visits.push(visitOf(sh, true));
   s.stock.empty.push(...sh.basket); s.stock.sold += sh.basket.length;
   for (const id of sh.basket) { const p = slotById(s, id).product, k = PRODUCTS[p].id; t.units[k] = (t.units[k] ?? 0) + 1; t.cogs += takeFromPool(s, p, 1); }
   sh.basket = []; sh.state = 'leaving'; sh.atCounter = false;
@@ -257,6 +260,7 @@ function nearestPort(s, product, from, fixture = null) {
   return best;
 }
 function skip(sh, product, reason, events) {
+  (sh.skipReasons ??= {})[product] = reason;
   sh.todo.splice(sh.todo.indexOf(product), 1);
   sh.skipped.push(product); sh.target = null;
   events.push({ type: 'skipped', shopper: sh, product, reason });
@@ -277,7 +281,7 @@ function stepShopper(s, sh, dt, grid, events) {
     if (!sh.target) {
       if (!sh.todo.length) {
         if (sh.basket.length) enqueue(s, sh, events);
-        else { sh.state = 'leaving'; w.state = 'leave'; routeTo(grid, w, DOOR); events.push({ type: 'leftEmpty', shopper: sh }); }
+        else { sh.state = 'leaving'; w.state = 'leave'; routeTo(grid, w, DOOR); s.today.visits.push(visitOf(sh, false)); events.push({ type: 'leftEmpty', shopper: sh }); }
         return;
       }
       const product = sh.todo[0], slot = freeSlotFor(s, product, takenSlots(s)), port = nearestPort(s, product, w);
@@ -286,6 +290,7 @@ function stepShopper(s, sh, dt, grid, events) {
       if (!(sh.seen ??= []).includes(product)) {
         sh.seen.push(product);
         const feel = reactionTo(s, product);
+        (sh.feels ??= []).push(feel);
         events.push({ type: 'priceReaction', shopper: sh, product, feel });
         if (feel === 'bargain') sh.patience = Math.min(sh.maxPatience, sh.patience + 5);
         if (feel === 'pricey') sh.patience = Math.max(1, sh.patience - 5);
@@ -421,6 +426,14 @@ export function closeDay(s) {
   summary.operating = gross + tips - todayWages;
   // Closing reconciliation: start + money in - money out = end, to the cent.
   summary.reconciles = s.dayStartCash + t.earn + tips - (t.supplies ?? 0) - (t.building ?? 0) - (t.upgrades ?? 0) - paid === s.cash;
+  // Reputation: today's score from what really happened, then a gentle step towards it.
+  const firstRate = t.sales ? (t.firstTry + (t.autoGood || 0)) / t.sales : 1;
+  const { score, part } = dayScore(t.visits, Math.min(1, firstRate));
+  const repBefore = s.reputation ?? REP_START;
+  s.reputation = t.visits.length ? nextReputation(repBefore, score) : repBefore;
+  Object.assign(summary, { repBefore, repAfter: s.reputation, shellsBefore: shellsFor(repBefore), shellsAfter: shellsFor(s.reputation), score, part,
+    visits: t.visits.length, reviews: reviewsFor(t.visits, s.owned), advice: suggestionsFor(part) });
+  s.lastReport = { day: summary.day, score, part, repAfter: s.reputation };
   s.closed = true; s.day++;
   s.banked = s.cash;
   // Boxes still being carried go back to the storeroom, then stock is banked like money.
@@ -434,7 +447,7 @@ export function startDay(s) {
   putAwayBoxes(s);
   s.closed = false; s.dayDone = false; s.checkout = null; s.walkers = []; s.possessed = null; s.shoppers = []; s.queue = []; s.assisted = [];
   s.register.serving = null;
-  s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, units: {} };
+  s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, units: {}, visits: [] };
   // Everyone on the staff starts the new day at their station; jobs from yesterday are gone.
   const roster = s.staff.filter(w => w.status !== 'leaving');
   s.staff = []; s.tasks = [];
@@ -927,7 +940,7 @@ export function sellFixture(s, id) {
   if (s.tasks.some(t => t.type === 'restock' && t.target === id && t.qty > 0)) return no('A clerk is bringing a box to this shelf. Wait until they finish.');
   const empty = new Set(s.stock.empty), units = slots.filter(x => !empty.has(x)).length;
   if (f.kind === 'shelf' && units > 0) {
-    const k = PRODUCTS[f.product].id, room = STOREROOM_CAP - (s.stock.storeroom[k] ?? 0);
+    const k = PRODUCTS[f.product].id, room = storeroomCap(s) - (s.stock.storeroom[k] ?? 0);
     if (units > room) return no('No room in the storeroom for ' + units + ' ' + PRODUCTS[f.product].name + '. Sell some first.');
   }
   s.building.undo.push(snapshotFor(s));

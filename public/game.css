@@ -196,3 +196,17 @@ body[data-build] #mgr-bar,body[data-build] #view-toggle,body[data-build] #order-
 .money-details summary{cursor:pointer;font-weight:800;padding:6px 0;color:#226d70}
 .money-why{display:block;font-size:11px;color:#527474;margin:-2px 0 4px}
 .money-check{font-weight:800;color:#17654f;margin:6px 0}
+
+/* Reputation (v0.13) */
+#rating-btn{pointer-events:auto;display:block;background:none;border:0;padding:0;margin-top:2px;font-size:12px;letter-spacing:1px;line-height:1;color:#fff;cursor:pointer;min-height:0}
+#rating-btn .dim{opacity:.28;filter:grayscale(1)}
+.rating-parts{display:grid;gap:6px;width:100%}
+.rating-part{display:grid;grid-template-columns:1fr 90px 42px;align-items:center;gap:6px;font-size:13px}
+.rating-part i{display:block;height:9px;border-radius:5px;background:#163d4618;overflow:hidden}
+.rating-part i b{display:block;height:100%;background:#226d70}
+.rating-mods{font-size:12px;color:#4b6b6b;width:100%;margin:2px 0 0;padding-left:16px}
+.reviews{display:grid;gap:6px;margin:8px 0}
+.review{background:#fff;border-radius:12px;padding:8px 10px;border:1px solid #d9e6df;font-size:14px}
+.review small{display:block;color:#c0902e;letter-spacing:1px}
+.rep-change{text-align:center;font-weight:800;font-size:16px;margin:6px 0}
+.advice{background:#e9f2ec;border-radius:10px;padding:8px 10px;font-size:13px;margin:4px 0}

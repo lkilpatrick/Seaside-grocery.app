@@ -202,3 +202,20 @@ entering -> shopping -> queued -> paying -> leaving
 - **Helping hand** (`RESCUE`): at the start of a day, a shop with under $10 to spend and under 12 units to sell gets 12 free units of its cheapest shelved product, at most every 3 days. No money is ever created, and there are no loans.
 - **Saving:** `prices`, `wagesDue`, `paidDays`, `lastRescueDay`. Older saves load with default prices and nothing owed.
 - **View:** price row on the shelf card (− / tag with reaction emoji / +, what you keep each, suggested price). Wage text on candidates, staff cards and the staff room. A "💰 Payday!" bubble over each helper at closing. The day report has three big rows plus a "Grown-up details" section that explains each term.
+
+## Reputation, demand and upgrades (v0.13.0, issue #15)
+
+- **Reputation** (`state.reputation`, 0 to 100, starts at 50 = 3 shells, saved). Each shopper's visit is recorded when they pay or leave (`visitOf`): found everything, what was missing and why, waited long (under half their patience left when paying), price feelings, department.
+- **Scoring** (`dayScore`): at closing the day is scored with `REP_WEIGHTS` (found 40, wait 30, price 20, service 10). The rating moves 35% of the way to that score, at most 10 a day either way (`nextReputation`), and it never ends the game. `lastReport` keeps the parts for the rating card.
+- **Demand** (`sim/state.js` with `sim/reputation.js`), all capped:
+  - the gap between shoppers shrinks by up to 25% (`demandFor`, at least 5 s)
+  - +1 item to the largest basket at 70+
+  - +1 or +2 to the daily goal at 60+ or 80+
+  - +1 shopper at once at 80+
+- **Closing report:**
+  - `reviewsFor` builds three short reviews from real visits: found everything (by department), waited, missing item, too pricey, bargains, the fish tank.
+  - `suggestionsFor` gives tips for the one or two weakest parts below 85%.
+- **Upgrades:** all effects are in `modifiers()` with `CAPS`. Patience is capped at 1.5×, tips at 1.6×, walking at 1.5×, serving at 2×. The two new upgrades, `scanner` (serve speed in `serveSpeedOf`) and `storeroom` (`storeroomCap`), are bought once like the others. Older saves keep their upgrades.
+- **Crowds:** two walker fixes in `nav.js`.
+  - A walker blocked within a metre of its final spot counts as arrived (it can reach the shelf from there).
+  - A walker stuck behind others for `STUCK_LIMIT` (5 s) squeezes past.

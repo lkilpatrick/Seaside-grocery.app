@@ -14,6 +14,7 @@ function serve(s, { payment, wrongFirst = false } = {}) {
   for (const p of [...sh.todo]) {
     // Shelves really empty now (v0.8): restock by hand when one runs out.
     if (!allSlots(s.owned).some(x => x.product === p && !takenSlots(s).has(x.id) && !s.stock.empty.includes(x.id))) {
+      if (!s.stock.storeroom[PRODUCTS[p].id]) { s.stock.storeroom[PRODUCTS[p].id] += 24; s.stock.delivered += 24; } // a delivery, as if ordered
       assert.ok(C.grabBox(s, { ...STORE_SPOT, product: p }).ok, 'storeroom has ' + PRODUCTS[p].name);
       assert.ok(C.stockShelf(s, fixtureForProduct(s, p).id).ok);
     }
@@ -146,7 +147,7 @@ test('closing time pays the tip jar once and starts the next day', () => {
   assert.equal(C.closeDay(s).ok, false, 'no second payout');
   assert.equal(s.cash, cash + jar);
   assert.ok(C.startDay(s).ok);
-  assert.equal(dayGoal(s), 5);
+  assert.equal(dayGoal(s), 5 + (s.reputation >= 80 ? 2 : s.reputation >= 60 ? 1 : 0), 'day 2 goal (a well-liked shop gets a little more)');
   assert.deepEqual([s.shoppers.length, s.queue.length, s.walkers.filter(w => w.role !== 'staff').length, s.assisted.length], [0, 0, 0, 0], 'a fresh shop floor');
   assert.equal(s.staff.length, 1, 'Pip is back at work');
   C.newCustomer(s);

@@ -16,8 +16,10 @@ export const PRODUCTS = [
 export const UPGRADES = [
   { id: 'bell', emoji: '🔔', name: 'Shop bell', cost: 1000, desc: 'A cheerful ding whenever a customer walks in.' },
   { id: 'bunting', emoji: '🎏', name: 'Bunting & fairy lights', cost: 2500, desc: 'A happy shop. Customers wait 30% longer.' },
-  { id: 'sneakers', emoji: '👟', name: 'Speedy sneakers', cost: 3000, desc: 'Walk 30% faster around the store.' },
+  { id: 'sneakers', emoji: '👟', name: 'Speedy sneakers', cost: 3000, desc: 'You walk 30% faster, and your helpers 15% faster.' },
   { id: 'aquarium', emoji: '🐠', name: 'Fish tank', cost: 6000, desc: 'Customers love it. Tips are 25% bigger.' },
+  { id: 'scanner', emoji: '📟', name: 'Fast scanner', cost: 6000, desc: 'Pip and your cashiers serve 30% faster.' },
+  { id: 'storeroom', emoji: '🗃️', name: 'Bigger storeroom', cost: 8000, desc: 'Room for 100 of each product instead of 60.' },
   { id: 'freezer', emoji: '🍦', name: 'Ice cream freezer', cost: 8000, desc: 'Sell ice cream for $2.25. Find it by the back wall.' },
 ];
 export const NAMES = ['Alex', 'Sam', 'Jordan', 'Taylor', 'Casey', 'Riley', 'Morgan', 'Jamie', 'Avery', 'Quinn', 'Rowan', 'Skyler', 'Marina', 'Coral', 'Finn', 'Pearl', 'Kai', 'Shelly', 'Ollie', 'Luna', 'Max', 'Ruby', 'Theo', 'Ivy'];

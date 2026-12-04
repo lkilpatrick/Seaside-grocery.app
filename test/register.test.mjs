@@ -22,7 +22,7 @@ test('auto serve takes a few seconds, not an instant', () => {
   const sale = events.find(e => e.type === 'sale');
   assert.ok(sale && sale.auto);
   assert.equal(s.cash, cash + sale.total);
-  assert.equal(s.register.serving, null);
+  assert.notEqual(s.register.serving?.shopper, sale.shopper.id, 'that customer is done (the next one may already be up)');
 });
 
 test('helper sales never build or break the math streak and earn smaller tips', () => {

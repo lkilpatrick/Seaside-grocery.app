@@ -24,8 +24,9 @@ export const CASHIER_SPOT = { x: 6.05, z: -2.95 };
 export const IDLE_SPOTS = [{ x: -5.5, z: -6.2 }, { x: -4.4, z: -6.2 }, { x: -3.3, z: -6.2 }, { x: -2.2, z: -6.2 }, { x: -5.5, z: -5.2 }];
 
 export const isCheered = (s, w) => (w.cheerUntil ?? -1) > s.time;
-export const walkSpeedOf = (s, w) => (TRAITS[w.trait]?.walk ?? 1) * (isCheered(s, w) ? CHEER_BOOST : 1);
-export const serveSpeedOf = (s, w) => (TRAITS[w.trait]?.serve ?? 1) * (isCheered(s, w) ? CHEER_BOOST : 1);
+// Upgrades (issue #15): sneakers speed every helper up 15%, the fast scanner makes serving 30% faster.
+export const walkSpeedOf = (s, w) => (TRAITS[w.trait]?.walk ?? 1) * (isCheered(s, w) ? CHEER_BOOST : 1) * (s.owned?.includes('sneakers') ? 1.15 : 1);
+export const serveSpeedOf = (s, w) => (TRAITS[w.trait]?.serve ?? 1) * (isCheered(s, w) ? CHEER_BOOST : 1) * (s.owned?.includes('scanner') ? 1.3 : 1);
 export const isPossessed = (s, w) => !!w && s.possessed === w.id;
 export const workerById = (s, id) => s.staff.find(w => w.id === id);
 export const registerWorker = s => s.staff.find(w => w.station === 'register' && w.status !== 'leaving');

@@ -155,7 +155,7 @@ test('balance: with Pip and a stock clerk, a careful shop can afford a new shelf
   for (let d = 1; d <= 5; d++) {
     cashAt.push(s.cash);
     if (d === 2 && !hired) { hireRole(s, 'clerk'); hired = true; }
-    for (let t = 0; t < 6000 && !s.dayDone; t++) C.tick(s, 0.1);
+    for (let t = 0; t < 15000 && !s.dayDone; t++) C.tick(s, 0.1);
     assert.ok(s.dayDone, 'day ' + d + ' finished');
     run(s, 10);
     C.closeDay(s);
