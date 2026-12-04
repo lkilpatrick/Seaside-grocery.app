@@ -1,4 +1,4 @@
-import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress } from './sim/index.js';
+import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST} from './sim/index.js';
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -293,6 +293,8 @@ function syncStaffMeshes(){
       const w=S.walkers.find(x=>x.id===worker.walker);if(w){m.x=w.x;m.z=w.z;m.root.position.set(w.x,0,w.z);m.root.rotation.y=w.heading||0;}
     }
     const tag=staffTag(worker);if(m.tag!==tag){m.tag=tag;say(m,tag);}
+    // Your own body is hidden while you are this worker (you see your hands and sneakers instead).
+    const hide=mode==='walk'&&S.possessed===worker.id;if(m.root.isEnabled()===hide)m.root.setEnabled(!hide);
     // Tapping a cashier who stands at the register opens the register card (they are in front of it).
     const kind=worker.station==='register'?'register':'staff';
     if(m.pickKind!==kind){m.pickKind=kind;for(const pm of m.root.getChildMeshes())if(pm.metadata?.pick)pm.metadata={pick:{kind,staff:worker.id,id:worker.id}};}
@@ -408,7 +410,7 @@ function refresh(){
 function clearBelt(){for(const child of beltRoot.getChildren())child.dispose();}
 function clearHeld(){for(const child of carried.getChildren())child.dispose();}
 function showHeld(p){clearHeld();if(p)productModel(p,carried,.58);grabTime=.28;}
-const dynamicBlockers=()=>[...people.values()].filter(c=>c.state!=='gone').map(c=>({x:c.x,z:c.z,r:.55}));
+const dynamicBlockers=()=>[...people.values()].filter(c=>c.state!=='gone'&&!(c.staffId&&c.staffId===S.possessed)).map(c=>({x:c.x,z:c.z,r:.55}));
 function isBlocked(x,z){const r=.31;if(x< -7.55||x>7.55||z< -7.05||z>7.05)return true;for(const o of gridFor(S.owned).rects){const cx=Math.max(o.minX,Math.min(x,o.maxX)),cz=Math.max(o.minZ,Math.min(z,o.maxZ));if((x-cx)**2+(z-cz)**2<r*r)return true;}for(const d of dynamicBlockers())if((x-d.x)**2+(z-d.z)**2<d.r*d.r)return true;return false;}
 function move(dx,dz){const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.10));for(let i=0;i<steps;i++){const nx=cam.position.x+dx/steps,nz=cam.position.z+dz/steps;if(!isBlocked(nx,cam.position.z))cam.position.x=nx;if(!isBlocked(cam.position.x,nz))cam.position.z=nz;}}
 function nearest(){
@@ -425,6 +427,9 @@ function nearest(){
   }
   return best;
 }
+// A possessed stock clerk can't run the register; the manager or a cashier can.
+function me(){return S.possessed?workerById(S,S.possessed):null;}
+function canRegister(){const w=me();return !w||w.role==='cashier';}
 function atCheckout(){return Math.hypot(cam.position.x-checkout.x,cam.position.z-checkout.z)<2.6;}
 function hint(message,ready=false){if($('hint').textContent!==message)$('hint').textContent=message;$('cross').classList.toggle('ready',ready);$('action').classList.toggle('ready',ready);}
 function toast(message,ms=1300){feedbackUntil=performance.now()+ms;hint(message);}
@@ -449,8 +454,8 @@ function interact(){
     return;
   }
   if(!S.shoppers.length){toast(S.dayDone?'The shop is closed for today.':'Your next customer is on the way!');return;}
-  if(atCheckout()&&S.register.serving){toast('Pip is serving '+(shopperById(S,S.register.serving.shopper)?.name??'someone')+'. One at a time!');return;}
-  if(atCheckout()&&validOrder()){
+  if(atCheckout()&&S.register.serving){toast((workerById(S,S.register.serving.worker)?.name??'Pip')+' is serving '+(shopperById(S,S.register.serving.shopper)?.name??'someone')+'. One at a time!');return;}
+  if(atCheckout()&&validOrder()&&canRegister()){
     const r=run('openCheckout',{payment:forcedPayment??undefined});
     if(!r.ok){toast(r.reason);tone(false);}
     return;
@@ -542,6 +547,8 @@ function onEvent(e){
     case 'staffRenamed':persist();break;
     case 'cheered':{const m=people.get(e.worker.walker);if(m)m.wave=.8;chime([988,1319,1568],'sine',.08);toast('Go, '+e.worker.name+'! ✨ Super speed for 10 seconds.');break;}
     case 'staffAlert':toast(e.reason,2600);tone(false);break;
+    case 'possessed':break;
+    case 'possessionEnded':if(e.reason==='dismissed'&&mode==='walk'){setMode('manager',true);toast(e.worker.name+' is heading home.');}break;
     case 'serviceInterrupted':if(e.shopper)say(meshOf(e.shopper),'⏳ Ready to pay!');break;
   }
   refresh();
@@ -630,6 +637,11 @@ if(navigator.webdriver||params.has('fixture')){
     place:(x,z,yaw)=>{cam.position.x=x;cam.position.z=z;if(yaw!==undefined)cam.rotation.y=yaw;},
     mode:()=>mode,
     setMode:m=>setMode(m),
+    possess:id=>takeControl(id),
+    unpossess:()=>returnToManager(),
+    busy:()=>!!tween,
+    leaks:()=>({observers:scene.onBeforeRenderObservable.observers.length,staffBodies:[...people.values()].filter(m=>m.staffId).length,hidden:[...people.values()].filter(m=>m.staffId&&!m.root.isEnabled()).length}),
+    camera:()=>({x:cam.position.x,z:cam.position.z,yaw:cam.rotation.y}),
     managerCamera:()=>({x:mgr.target.x,z:mgr.target.z,radius:mgr.radius,alpha:mgr.alpha,beta:mgr.beta}),
     // Screen position (CSS px) of a shelf, the register or the customer, for real taps in tests.
     screenOf:(kind,product)=>{const pos=kind==='register'?{x:checkout.x,z:checkout.z,y:1}:kind==='customer'?(m=>({x:m.x,z:m.z,y:1}))(meshOf(S.shoppers.find(x=>x.walker===product)??S.shoppers[0])):kind==='staff'?(m=>({x:m.x,z:m.z,y:1}))(people.get(workerById(S,product).walker)):kind==='floor'?{x:product.x,z:product.z,y:0}:product===6?{x:FREEZER.x,z:FREEZER.z,y:.8}:{...SHELVES.find(s=>s.product===product),y:1.2};
@@ -674,6 +686,7 @@ for(const event of ['pointerup','pointercancel','lostpointercapture'])stick.addE
 window.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();if(modalOpen()){if(k==='escape'&&!$('panel').hidden&&!$('close').disabled)close();return;}
   if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','shift'].includes(k))e.preventDefault();
+  if(k==='escape'&&mode==='walk'&&!e.repeat){returnToManager();return;}
   if(k==='e'&&!e.repeat){interact();return;}keys.add(k);
 });
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
@@ -767,7 +780,8 @@ function renderSelection(){
     title=role.emoji+' '+worker.name;
     const doing=sv?.worker===worker.id?'Serving '+(shopperById(S,sv.shopper)?.name??'a customer'):worker.status==='arriving'?'Walking in':worker.station==='register'?'At the register':worker.role==='clerk'?'Ready to stock shelves (coming soon)':'Free to help';
     text=role.name+' · '+trait.name+': '+trait.desc+' · '+doing;
-    actions.append(cardButton('✨ Cheer',()=>{const r=run('cheer',worker.id);if(!r.ok)toast(r.reason);},S.time>=worker.cheerReadyAt,true));
+    actions.append(cardButton('🎮 Take control',()=>takeControl(worker.id),worker.status!=='leaving'&&!S.checkout?.open,true));
+    actions.append(cardButton('✨ Cheer',()=>{const r=run('cheer',worker.id);if(!r.ok)toast(r.reason);},S.time>=worker.cheerReadyAt));
     if(worker.role==='cashier')actions.append(cardButton(worker.station==='register'?'Take off register':'Put on register',()=>{const r=run('assignStation',worker.id,worker.station==='register'?null:'register');if(!r.ok){toast(r.reason);tone(false);}}));
     actions.append(cardButton('Rename',()=>{renaming=renaming===worker.id?null:worker.id;renderSelection();}));
     const bye=cardButton(byeConfirm===worker.id?'Tap again to say goodbye':'Say goodbye',()=>{if(byeConfirm!==worker.id){byeConfirm=worker.id;renderSelection();return;}byeConfirm=null;run('dismiss',worker.id);select(null);});bye.classList.add('bye');actions.append(bye);
@@ -783,18 +797,61 @@ function renderSelection(){
   actions.append(cardButton('Close',()=>select(null)));
   $('sel-title').textContent=title;$('sel-text').textContent=text;$('sel-note').textContent=note;$('sel-note').hidden=!note;card.hidden=false;
 }
-function setMode(next){
+function updateToggle(){
+  const w=mode==='walk'?me():null;
+  $('view-toggle').textContent=mode==='walk'?(w?'🗺️ Return to manager':'🗺️ Manager view'):'🚶 Walk in';
+  $('view-toggle').setAttribute('aria-label',mode==='walk'?(w?'Return to manager view':'Switch to manager view'):'Walk in');
+  $('possess-chip').hidden=!w;if(w)$('possess-chip').textContent=ROLES[w.role].emoji+' You are '+w.name+', '+ROLES[w.role].name.toLowerCase();
+}
+function setMode(next,quiet=false){
   if(next===mode)return;
   clearInput();mode=next;document.body.dataset.mode=mode;
   scene.activeCamera=mode==='walk'?cam:mgr;
   arms.setEnabled(mode==='walk');avatarShoes.setEnabled(mode==='walk');reticle.setEnabled(false);
-  $('view-toggle').textContent=mode==='walk'?'🗺️ Manager view':'🚶 Walk in';
-  $('view-toggle').setAttribute('aria-label',mode==='walk'?'Switch to manager view':'Walk in');
-  updateCutaway();renderSelection();
-  toast(mode==='walk'?'You walked into the shop. Tap Manager view to look from above.':'Manager view: tap a shelf, the register or a customer.',2200);
+  updateToggle();updateCutaway();renderSelection();
+  const w=me();
+  if(!quiet)toast(mode==='walk'?(w?'You are '+w.name+'! Tap Return to manager when you are done.':'You walked into the shop. Tap Manager view to look from above.'):'Manager view: tap a shelf, the register or a customer.',2200);
   if(!touchMode.matches)canvas.focus({preventScroll:true});
 }
-$('view-toggle').onclick=()=>setMode(mode==='walk'?'manager':'walk');
+$('view-toggle').onclick=()=>{if(tween)return;if(mode==='walk')returnToManager();else setMode('walk');};
+// ---- Possession (issue #9): become one of your workers, then hand them back ----
+let tween=null,savedPose=null;
+const easeIO=t=>t<.5?2*t*t:1-(-2*t+2)**2/2;
+const poseOf=()=>({alpha:mgr.alpha,beta:mgr.beta,radius:mgr.radius,x:mgr.target.x,z:mgr.target.z});
+function setPose(p){mgr.alpha=p.alpha;mgr.beta=p.beta;mgr.radius=p.radius;mgr.target.set(p.x,0,p.z);}
+// Glide the overhead camera between two poses (cut instantly with reduced motion).
+function glide(from,to,done){
+  if(reduceMotion){setPose(to);done();return;}
+  setPose(from);tween={from,to,t:0,done};
+}
+function stepTween(dt){
+  if(!tween)return;tween.t=Math.min(1,tween.t+dt/.6);const k=easeIO(tween.t),a=tween.from,b=tween.to;
+  setPose({alpha:a.alpha+(b.alpha-a.alpha)*k,beta:a.beta+(b.beta-a.beta)*k,radius:a.radius+(b.radius-a.radius)*k,x:a.x+(b.x-a.x)*k,z:a.z+(b.z-a.z)*k});updateCutaway();
+  if(tween.t>=1){const done=tween.done;tween=null;done();}
+}
+const closeTo=(x,z)=>({alpha:mgr.alpha,beta:mgr.lowerBetaLimit,radius:mgr.lowerRadiusLimit,x,z});
+function takeControl(id){
+  const worker=workerById(S,id),w=worker&&S.walkers.find(x=>x.id===worker.walker);
+  if(!w||tween||modalOpen())return;
+  const r=run('possess',id);if(!r.ok){toast(r.reason);tone(false);return;}
+  select(null);clearInput();
+  if(mode==='walk'){enterBody(w);return;}
+  savedPose=poseOf();
+  glide(savedPose,closeTo(w.x,w.z),()=>enterBody(w));
+}
+function enterBody(w){
+  cam.position.set(w.x,EYE,w.z);cam.rotation.set(.12,w.heading||0,0);vx=0;vz=0;
+  if(mode==='walk'){updateToggle();toast('You are '+me().name+'!',1600);}else setMode('walk');
+  tone();
+}
+function returnToManager(){
+  if(tween)return;
+  if(S.checkout?.open)return;
+  const was=me();
+  if(was){const r=run('release',{x:cam.position.x,z:cam.position.z,heading:cam.rotation.y});if(!r.ok){toast(r.reason);return;}}
+  setMode('manager',!!was);
+  if(was){const back=savedPose||poseOf();savedPose=null;const w=S.walkers.find(x=>x.id===was.walker);glide(closeTo(w?w.x:back.x,w?w.z:back.z),back,()=>toast(was.name+' is back to work.',1600));}
+}
 $('center-view').onclick=()=>{centerCamera();updateCutaway();};
 $('pause').onclick=()=>{userPaused=!userPaused;$('pause').textContent=userPaused?'▶ Play':'⏸ Pause';$('pause').setAttribute('aria-pressed',String(userPaused));$('paused-chip').hidden=!userPaused;if(userPaused)clearInput();};
 // Touch and mouse gestures for the manager camera. A small movement threshold separates taps from drags.
@@ -910,11 +967,14 @@ function tick(){
     if(decor.bunting){const k=.75+Math.sin(clock*3)*.25;decor.bunting.bulbMat.emissiveColor.set(k,k*.88,k*.45);}
   }
   if(decor.bell){decor.bell.rotation.z=near&&!reduceMotion?Math.sin(clock*18)*.3:decor.bell.rotation.z*.9;}
+  stepTween(dt);
+  if(!$('possess-chip').hidden!==(mode==='walk'&&!!S.possessed))updateToggle();
   if(simClock.paused)return;
   // The simulation advances in fixed steps, whatever the frame rate.
   // In first person the player is a body in the shop too: customers walk around them.
-  const bodies=mode==='walk'?[{id:'player',x:cam.position.x,z:cam.position.z}]:[];
-  advanceClock(simClock,realDt,step=>{for(const e of Cmd.tick(S,step,{people:bodies}).events)onEvent(e);});
+  const possessed=mode==='walk'&&S.possessed?{x:cam.position.x,z:cam.position.z,heading:cam.rotation.y}:null;
+  const bodies=mode==='walk'&&!possessed?[{id:'player',x:cam.position.x,z:cam.position.z}]:[];
+  advanceClock(simClock,realDt,step=>{for(const e of Cmd.tick(S,step,{people:bodies,possessed}).events)onEvent(e);});
   if(navDebug)drawNavDebug();
   moodTimer-=dt;if(moodTimer<=0){moodTimer=.25;updateMood();}
   if(mode==='manager'){
@@ -928,7 +988,7 @@ function tick(){
   if(!S.checkout?.open){
     const f=Number(held('w')||held('arrowup'))-Number(held('s')||held('arrowdown'))+joyY;
     const r=Number(held('d')||held('arrowright'))-Number(held('a')||held('arrowleft'))+joyX;
-    const boost=owned.has('sneakers')?1.3:1;
+    const w=me(),boost=(owned.has('sneakers')?1.3:1)*(w?walkSpeedOf(S,w)*POSSESS_BOOST:1);
     const norm=Math.max(1,Math.hypot(f,r)),speed=(held('shift')?4.2:(touchMode.matches?3.1:2.9))*boost,t=cam.rotation.y;
     const tx=(Math.sin(t)*f+Math.cos(t)*r)*speed/norm,tz=(Math.cos(t)*f-Math.sin(t)*r)*speed/norm;
     const ease=1-Math.exp(-dt*(touchMode.matches?30:18));vx+=(tx-vx)*ease;vz+=(tz-vz)*ease;
@@ -942,7 +1002,7 @@ function tick(){
     hand.position.y=-.30+(reduceMotion?0:Math.sin(clock*10+.7)*.012*moving)+grabTime*.38;
     hand.position.z=.54+grabTime*.40;hand.rotation.x=-grabTime*.35;
     target=nearest();
-    const checking=atCheckout()&&validOrder();
+    const checking=atCheckout()&&validOrder()&&canRegister();
     reticle.setEnabled(!!target&&!checking);
     if(target&&!checking){reticle.position.set(target.mesh.position.x,target.mesh.position.y+.015,target.mesh.position.z);reticle.scaling.setAll(1+Math.sin(clock*6)*.08);}
     if(performance.now()>feedbackUntil||(checking&&validOrder())){

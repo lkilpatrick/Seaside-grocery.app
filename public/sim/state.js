@@ -49,6 +49,8 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     staffGranted: !!progress?.staffGranted,
     banked: progress?.cash ?? START_CASH,
     candidates: [],
+    // Possession (issue #9) is a view of the same shop, so it is never saved.
+    possessed: null,
   };
   // Pip, the free starter cashier, is given once per shop. The grant is saved, so reloading cannot farm it.
   const roster = progress?.staff ? progress.staff.map(w => ({ ...w })) : [];

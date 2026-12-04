@@ -77,6 +77,8 @@
 /* v0.4 Manager view (issue #4) */
 #view-toggle{position:fixed;z-index:6;top:calc(max(10px,env(safe-area-inset-top)) + 72px);right:max(12px,env(safe-area-inset-right));min-height:44px;padding:10px 14px;background:var(--gold);color:var(--ink);box-shadow:0 3px 0 #9a7339,0 6px 14px #0004;font-size:15px}
 #paused-chip{position:fixed;z-index:6;top:calc(max(10px,env(safe-area-inset-top)) + 126px);right:max(12px,env(safe-area-inset-right));background:#7a3b1f;color:#ffe2b3;border-radius:999px;padding:5px 12px;font-weight:800;font-size:13px}
+#possess-chip{position:fixed;z-index:6;top:calc(max(10px,env(safe-area-inset-top)) + 126px);right:max(12px,env(safe-area-inset-right));background:var(--gold);color:var(--ink);border-radius:999px;padding:6px 12px;font-weight:800;font-size:14px;box-shadow:0 3px 10px #0004;max-width:60vw}
+@media(max-width:700px){#possess-chip{top:calc(max(10px,env(safe-area-inset-top)) + 106px);font-size:12px}}
 #mgr-bar{display:none;position:fixed;z-index:5;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);gap:8px}
 #mgr-bar button{min-height:48px;min-width:96px;padding:10px 14px;background:var(--glass);color:#fff;border:1px solid var(--line);font-size:15px}
 #mgr-bar button[aria-pressed=true]{background:#7a3b1f}

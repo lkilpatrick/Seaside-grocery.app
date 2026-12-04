@@ -19,6 +19,9 @@ Tap the register to **Serve customer** (do the checkout math for full tips and s
 ## Staff (v0.6.0)
 Tap **Staff** to see your team and today's job seekers: each has a role (cashier or stock clerk), a trait (Speedy, Friendly, Steady hands, Strong) and a wage preview. Hired helpers walk in from the front door. Tap a helper to cheer them on (a 10-second speed boost), put a cashier on or off the register, rename them, or say goodbye. Press and hold a helper to pick them up, then drop them where they're needed. Pip, your free starter cashier, serves the line when Auto serve is on.
 
+## Take control (v0.7.0)
+Tap a helper and choose **🎮 Take control** to become them: the camera glides down into their eyes and you walk the shop as that worker, 25% faster than usual (with their trait and any cheer on top). A cashier can work the register by hand; a stock clerk can pick items for shoppers. Everyone else keeps working. Tap **Return to manager** (or press Escape) and the worker carries on from exactly where you left them.
+
 ## Development
 The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) and the 3D view in `public/game.js`. See `docs/architecture.md`.
 

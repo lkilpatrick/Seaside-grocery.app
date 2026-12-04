@@ -17,6 +17,8 @@ export const TRAITS = {
 export const STAFF_LIMIT = 4;
 export const STAFF_NAMES = ['Kai', 'Marlo', 'Nia', 'Otto', 'Bea', 'Remy', 'Juno', 'Sol', 'Tilly', 'Wren', 'Ike', 'Lola', 'Cleo', 'Dash', 'Mina', 'Ravi'];
 export const CHEER_TIME = 10, CHEER_COOLDOWN = 30, CHEER_BOOST = 1.5;
+// Possession (issue #9): a worker the manager controls works a bit faster. Worth doing, not just a camera trick.
+export const POSSESS_BOOST = 1.25;
 // Where a cashier stands behind the register, and where idle staff wait (front left, out of the way).
 export const CASHIER_SPOT = { x: 6.05, z: -2.95 };
 export const IDLE_SPOTS = [{ x: -5.5, z: -6.2 }, { x: -4.4, z: -6.2 }, { x: -3.3, z: -6.2 }, { x: -2.2, z: -6.2 }, { x: -5.5, z: -5.2 }];
@@ -24,6 +26,7 @@ export const IDLE_SPOTS = [{ x: -5.5, z: -6.2 }, { x: -4.4, z: -6.2 }, { x: -3.3
 export const isCheered = (s, w) => (w.cheerUntil ?? -1) > s.time;
 export const walkSpeedOf = (s, w) => (TRAITS[w.trait]?.walk ?? 1) * (isCheered(s, w) ? CHEER_BOOST : 1);
 export const serveSpeedOf = (s, w) => (TRAITS[w.trait]?.serve ?? 1) * (isCheered(s, w) ? CHEER_BOOST : 1);
+export const isPossessed = (s, w) => !!w && s.possessed === w.id;
 export const workerById = (s, id) => s.staff.find(w => w.id === id);
 export const registerWorker = s => s.staff.find(w => w.station === 'register' && w.status !== 'leaving');
 

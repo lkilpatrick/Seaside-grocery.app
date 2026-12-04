@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.6.0 · Hire your team')).toBeVisible();
+  await expect(page.getByText('Version 0.7.0 · Be one of your team')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -617,4 +617,79 @@ test('your team is saved: hire, rename, reload', async ({page},info) => {
   const names = await page.evaluate(() => (window as any).seaside.state().staff.map((w: any) => w.name));
   expect(names).toEqual(['Captain Pip', cand.name]);
   expect(await page.evaluate(() => (window as any).seaside.state().cash)).toBe(10000);
+});
+
+// ---- Possession (issue #9) ----
+const S = (page: Page) => page.evaluate(() => (window as any).seaside.state());
+async function openPip(page: Page, info: any) {
+  await tapUntil(page,info,'register',undefined as any,'Register');
+  await page.getByRole('button',{name:'🧾 Pip'}).click();
+  await expect(page.locator('#select-card')).toContainText('Pip');
+}
+
+test('take control of Pip, walk, and return: he stays where you left him and the shop keeps going', async ({page},info) => {
+  test.setTimeout(150000);
+  const errors = await ready(page,'manager');
+  await expect.poll(async () => (await S(page)).shoppers.length, {timeout:30000}).toBeGreaterThan(0);
+  const pose = await cameraOf(page);
+  await openPip(page,info);
+  await page.getByRole('button',{name:'🎮 Take control'}).click();
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.mode()), {timeout:10000}).toBe('walk');
+  await expect(page.locator('#possess-chip')).toHaveText('🧾 You are Pip, cashier');
+  const back = page.getByRole('button',{name:'Return to manager view'});
+  await expect(back).toBeVisible();
+  // The Return button is on screen and big enough to tap.
+  const box = (await back.boundingBox())!, vp = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(0); expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x+box.width).toBeLessThanOrEqual(vp.width); expect(box.height).toBeGreaterThanOrEqual(36);
+  expect((await S(page)).possessed).toBe('s0');
+  // Walk Pip to a spot near the front door (open floor) and let the shop run.
+  const s0 = await S(page), t0 = s0.time, shoppers0 = JSON.stringify(s0.shoppers.map((x: any) => ({...x, x: undefined})));
+  await page.evaluate(() => (window as any).seaside.place(-1.25,-5.25,0.5));
+  if (info.project.name !== 'mobile-chromium') { await page.keyboard.down('w'); await page.waitForTimeout(300); await page.keyboard.up('w'); }
+  await page.waitForTimeout(1500);
+  const {st, cam} = await page.evaluate(() => ({st: (window as any).seaside.state(), cam: (window as any).seaside.camera()}));
+  const me = st.walkers.find((w: any) => w.id === st.staff[0].walker);
+  expect(Math.hypot(me.x-cam.x, me.z-cam.z)).toBeLessThan(0.15);
+  expect(st.time).toBeGreaterThan(t0 + 0.5);
+  // Shoppers keep shopping, waiting and walking while you are Pip.
+  expect(JSON.stringify(st.shoppers.map((x: any) => ({...x, x: undefined})))).not.toBe(shoppers0);
+  // Hand Pip back: he is exactly where you were standing at that moment.
+  const {after, end} = await page.evaluate(() => { const end = (window as any).seaside.camera(); (window as any).seaside.unpossess(); return {after: (window as any).seaside.state(), end}; });
+  expect(after.possessed).toBe(null);
+  const left = after.walkers.find((w: any) => w.id === after.staff[0].walker);
+  expect(Math.hypot(left.x-end.x, left.z-end.z)).toBeLessThan(0.01);
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.mode())).toBe('manager');
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.busy())).toBe(false);
+  await expect(page.locator('#possess-chip')).toBeHidden();
+  // The overhead camera returns to where the manager left it.
+  const pose2 = await cameraOf(page);
+  expect(Math.abs(pose2.radius-pose.radius)).toBeLessThan(0.01);
+  expect(Math.abs(pose2.x-pose.x)).toBeLessThan(0.01);
+  // Pip heads back to the register by himself.
+  await expect.poll(async () => { const s = await S(page); const w = s.walkers.find((x: any) => x.id === s.staff[0].walker); return Math.hypot(w.x-6.05, w.z+2.95); }, {timeout:30000}).toBeLessThan(0.1);
+  expect(errors).toEqual([]);
+});
+
+test('switching in and out of a worker ten times leaks nothing, and Escape returns on a keyboard', async ({page},info) => {
+  test.setTimeout(150000);
+  const errors = await ready(page,'manager');
+  const before = await page.evaluate(() => (window as any).seaside.leaks());
+  for (let i = 0; i < 10; i++) {
+    await page.evaluate(() => (window as any).seaside.possess('s0'));
+    await expect.poll(() => page.evaluate(() => (window as any).seaside.mode())).toBe('walk');
+    await expect.poll(() => page.evaluate(() => (window as any).seaside.busy())).toBe(false);
+    if (i % 2 && info.project.name !== 'mobile-chromium') { await page.keyboard.down('w'); await page.keyboard.press('Escape'); }
+    else if (i % 2) await page.getByRole('button',{name:'Return to manager view'}).tap();
+    else await page.evaluate(() => (window as any).seaside.unpossess());
+    await expect.poll(() => page.evaluate(() => (window as any).seaside.mode())).toBe('manager');
+    await expect.poll(() => page.evaluate(() => (window as any).seaside.busy())).toBe(false);
+  }
+  await page.keyboard.up('w');
+  const st = await S(page);
+  expect(st.possessed).toBe(null);
+  expect(st.walkers.filter((w: any) => w.role === 'staff').length).toBe(1);
+  // No extra render hooks (duplicated camera input) and still exactly one visible Pip.
+  expect(await page.evaluate(() => (window as any).seaside.leaks())).toEqual({...before, hidden:0});
+  expect(errors).toEqual([]);
 });

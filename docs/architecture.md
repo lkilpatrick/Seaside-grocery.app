@@ -99,3 +99,12 @@ entering -> shopping -> queued -> paying -> leaving
 - **Cheer:** 10 s of 1.5× speed, then a 30 s cooldown.
 - **Hiring:** three candidates a day (`candidatesFor(seed, day)`, deterministic), up to 4 staff. Wages are shown but not charged until the economy update (#14).
 - **Saving money fairly:** saves record `banked` cash (what you had at the start of the day, after closing, minus upgrades bought). Saving the team mid-day can therefore never preserve that day's sales for a reload.
+
+## Possession (v0.7.0, issue #9)
+
+- `state.possessed` holds the id of the one worker the player controls, or `null`. It is a view of the same simulation, so it is never saved, and `startDay` clears it.
+- `possess(id)` safely cancels what the worker was doing (through the same `interrupt` used by #8): a customer being served goes back to the front of the line and the job returns to the queue. The worker stops walking. Possessing someone else first ends the previous possession, so only one worker is ever controlled. It is refused while a checkout is open.
+- While possessed, `stepWorker` skips the worker (no autonomous jobs). Each `tick(s, dt, {possessed: {x, z, heading}})` moves the worker's walker to the player's position, so shoppers and other staff step around them like any other body. There is no second, invisible avatar.
+- `openCheckout` refuses a possessed stock clerk; a possessed cashier serves by hand through the normal checkout (one booking path, so no duplicate sale).
+- `release({x, z, heading})` leaves the worker exactly where the player stood (nudged to the nearest open cell if inside a shelf). A register cashier then walks back to the register and resumes auto serving. Saying goodbye to the possessed worker ends possession first.
+- **View:** the overhead camera glides down to the worker over 0.6 s (a cut with reduced motion), then the first-person rig (hands, sneakers, joystick, keys) attaches to the worker. Their own body is hidden. Walking is 25% faster (`POSSESS_BOOST`) times their trait and cheer. The Walk in button becomes **Return to manager** in the same corner, Escape also returns, and the manager camera glides back to the pose it had before.

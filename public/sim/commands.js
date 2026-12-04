@@ -7,7 +7,7 @@ import { DOOR, HELP_SPOT, QUEUE_SPOTS, shelfPorts } from './layout.js';
 import { gridFor, routeTo, stepWalker, toCell, cellCenter, walkable, COLS, ROWS } from './nav.js';
 import {
   ROLES, TRAITS, STAFF_LIMIT, CASHIER_SPOT, IDLE_SPOTS, CHEER_TIME, CHEER_COOLDOWN, walkSpeedOf, serveSpeedOf, workerById,
-  registerWorker, addTask, nextTaskFor, claimTask, startTask, releaseTask, finishTask, taskById, pruneTasks, candidatesFor,
+  registerWorker, isPossessed, POSSESS_BOOST, addTask, nextTaskFor, claimTask, startTask, releaseTask, finishTask, taskById, pruneTasks, candidatesFor,
 } from './staff.js';
 import {
   dayGoal, owns, unlockedProducts, patienceFor, slotById, slotsFor, stars,
@@ -133,6 +133,8 @@ export function undo(s) {
 // Opens the register for the first shopper in line. Reopening after Back keeps the
 // same payment, so a child cannot reroll an awkward cash amount.
 export function openCheckout(s, { payment } = {}) {
+  const me = workerById(s, s.possessed);
+  if (me && me.role !== 'cashier') return no('Only a cashier can work the register. Return to manager view to serve.');
   if (s.checkout?.open) return no('The register is already open.');
   if (s.register.serving) return no((workerById(s, s.register.serving.worker)?.name ?? HELPER_NAME) + ' is already serving ' + (shopperById(s, s.register.serving.shopper)?.name ?? 'someone') + '. One at a time!');
   if (s.checkout) { s.checkout.open = true; shopperById(s, s.checkout.shopper).state = 'paying'; return ok([{ type: 'checkoutOpened', checkout: s.checkout }]); }
@@ -290,8 +292,11 @@ function stepShopper(s, sh, dt, grid, events) {
 }
 
 // people: extra bodies to walk around (for example the player when walking in the shop).
-export function tick(s, dt, { people = [] } = {}) {
+export function tick(s, dt, { people = [], possessed = null } = {}) {
   s.time += dt;
+  // The possessed worker goes wherever the player walks them; everyone else steps around them.
+  const me = workerById(s, s.possessed), mine = me && s.walkers.find(w => w.id === me.walker);
+  if (mine && possessed) { mine.x = possessed.x; mine.z = possessed.z; mine.heading = possessed.heading ?? mine.heading; mine.route = []; }
   const events = [];
   const grid = gridFor(s.owned), everyone = [...s.walkers, ...people];
   // New shoppers arrive on a gentle schedule until today's goal is covered.
@@ -359,7 +364,7 @@ export function closeDay(s) {
 
 export function startDay(s) {
   if (!s.closed) return no('Close the shop first.');
-  s.closed = false; s.dayDone = false; s.checkout = null; s.walkers = []; s.shoppers = []; s.queue = []; s.assisted = [];
+  s.closed = false; s.dayDone = false; s.checkout = null; s.walkers = []; s.possessed = null; s.shoppers = []; s.queue = []; s.assisted = [];
   s.register.serving = null;
   s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0 };
   // Everyone on the staff starts the new day at their station; jobs from yesterday are gone.
@@ -416,7 +421,7 @@ function sendHome(s, worker) {
 // One worker's step: walk, arrive, and (for a cashier at the register) claim and start serving jobs.
 function stepWorker(s, worker, dt, events) {
   const w = s.walkers.find(x => x.id === worker.walker);
-  if (!w || worker.status === 'leaving') return;
+  if (!w || worker.status === 'leaving' || isPossessed(s, worker)) return;
   w.speed = walkSpeedOf(s, worker);
   const arrived = !w.route.length;
   if (worker.status === 'arriving' && arrived) { worker.status = 'idle'; events.push({ type: 'staffArrived', worker }); }
@@ -473,6 +478,14 @@ export function assignStation(s, id, station) {
   return ok(events);
 }
 
+// Nearest open floor cell to a point (people are never left inside a shelf).
+function nearestOpen(grid, x, z) {
+  const start = toCell(x, z);
+  if (walkable(grid, start.c, start.r)) return { x, z };
+  let best = null, bestD = Infinity;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (walkable(grid, c, r)) { const d = (c - start.c) ** 2 + (r - start.r) ** 2; if (d < bestD) { bestD = d; best = { c, r }; } }
+  return best && cellCenter(best.c, best.r);
+}
 // The Helping Hand: pick a worker up and drop them somewhere. Dropped near the register,
 // a cashier starts working it; anywhere else they wait there.
 export function dropWorker(s, id, x, z) {
@@ -521,10 +534,53 @@ export function renameWorker(s, id, name) {
 export function dismiss(s, id) {
   const worker = workerById(s, id);
   if (!worker || worker.status === 'leaving') return no('That worker has already gone home.');
-  if (s.register.serving?.worker === worker.id) { worker.dismissPending = true; return ok([{ type: 'staffLeaving', worker, afterTask: true }]); }
-  const events = [];
+  const events0 = [];
+  if (isPossessed(s, worker)) endPossession(s, worker, events0, 'dismissed');
+  if (s.register.serving?.worker === worker.id) { worker.dismissPending = true; return ok([...events0, { type: 'staffLeaving', worker, afterTask: true }]); }
+  const events = events0;
   interrupt(s, worker, events);
   sendHome(s, worker);
   events.push({ type: 'staffLeaving', worker, afterTask: false });
+  return ok(events);
+}
+
+// ---- Possession (issue #9) ----
+// Take control of one worker. Their autonomous job is safely cancelled (a customer being served
+// goes back to the front of the line), and they stop walking until the player moves them.
+export function possess(s, id) {
+  const worker = workerById(s, id);
+  if (!worker || worker.status === 'leaving') return no('That worker has gone home.');
+  if (s.checkout?.open) return no('Finish the checkout first.');
+  if (isPossessed(s, worker)) return no('You are already ' + worker.name + '.');
+  const events = [];
+  const other = workerById(s, s.possessed);
+  if (other) endPossession(s, other, events, 'switched');
+  interrupt(s, worker, events);
+  const w = s.walkers.find(x => x.id === worker.walker);
+  if (w) w.route = [];
+  if (worker.status === 'arriving') worker.status = 'idle';
+  s.possessed = worker.id;
+  events.push({ type: 'possessed', worker });
+  return ok(events);
+}
+function endPossession(s, worker, events, reason) {
+  s.possessed = null;
+  events.push({ type: 'possessionEnded', worker, reason });
+}
+// Hand the worker back. They stay exactly where the player left them (nudged out of a shelf
+// if needed), and a cashier who belongs on the register walks back to it and carries on.
+export function release(s, { x, z, heading } = {}) {
+  const worker = workerById(s, s.possessed);
+  if (!worker) return no('You are not controlling anyone.');
+  if (s.checkout?.open) return no('Finish the checkout first.');
+  const events = [];
+  const w = s.walkers.find(v => v.id === worker.walker);
+  if (w && Number.isFinite(x) && Number.isFinite(z)) {
+    const spot = nearestOpen(gridFor(s.owned), x, z);
+    if (spot) { w.x = spot.x; w.z = spot.z; }
+    if (Number.isFinite(heading)) w.heading = heading;
+  }
+  endPossession(s, worker, events, 'returned');
+  if (w && worker.station === 'register' && Math.hypot(w.x - CASHIER_SPOT.x, w.z - CASHIER_SPOT.z) > 0.05) walkTo(s, worker, CASHIER_SPOT, events);
   return ok(events);
 }
