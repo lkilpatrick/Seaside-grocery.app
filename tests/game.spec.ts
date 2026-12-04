@@ -585,6 +585,9 @@ test('hire a cashier, drop them on the register, cheer them, and say goodbye', a
   await tapUntil(page,info,'register',undefined as any,'Register');
   await page.getByRole('button',{name:'🧾 Pip'}).click();
   await page.getByRole('button',{name:'Take off register'}).click();
+  // Close the card first: on a phone it covers the bottom of the shop, where the new cashier may be standing.
+  await page.getByRole('button',{name:'Close'}).click();
+  await expect(page.locator('#select-card')).toBeHidden();
   await expect(async () => {
     await holdAndDrag(page,info,await screenOf(page,'staff',id),await screenOf(page,'floor',{x:6.05,z:-2.95}));
     expect(await page.evaluate(i => (window as any).seaside.state().staff.find((w: any) => w.id===i).station, id)).toBe('register');
