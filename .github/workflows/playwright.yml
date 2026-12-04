@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund
+      - run: npm run test:unit
       - run: npx playwright install --with-deps chromium
       - run: npm test
       - uses: actions/upload-artifact@v4
@@ -46,11 +47,19 @@ jobs:
           test -n "$release"
           for attempt in $(seq 1 24); do
             if curl --fail --silent --show-error --max-time 15 "https://seaside-grocery.app/?commit=$GITHUB_SHA&attempt=$attempt" -o /tmp/seaside-home.html &&
-              grep -Fq "$release" /tmp/seaside-home.html &&
-              curl --fail --silent --show-error --max-time 15 "https://seaside-grocery.app/game.js?commit=$GITHUB_SHA&attempt=$attempt" -o /tmp/seaside-game.js &&
-              cmp -s public/game.js /tmp/seaside-game.js; then
-              echo "Expected homepage release and exact game script are live"
-              exit 0
+              grep -Fq "$release" /tmp/seaside-home.html; then
+              # Every script and stylesheet must match this commit exactly (the game is split into modules).
+              all_match=1
+              for f in $(cd public && find . -type f \( -name '*.js' -o -name '*.css' \) | sed 's#^\./##' | sort); do
+                if ! curl --fail --silent --show-error --location --max-time 15 "https://seaside-grocery.app/$f?commit=$GITHUB_SHA&attempt=$attempt" -o /tmp/seaside-file ||
+                  ! cmp -s "public/$f" /tmp/seaside-file; then
+                  echo "Not live yet: $f"; all_match=0; break
+                fi
+              done
+              if [ "$all_match" = 1 ]; then
+                echo "Expected homepage release and every script and stylesheet are live"
+                exit 0
+              fi
             fi
             echo "Waiting for Cloudflare release ($attempt/24)"
             sleep 10

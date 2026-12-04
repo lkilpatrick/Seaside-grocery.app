@@ -1,3 +1,4 @@
+import { PRODUCTS, UPGRADES, money, SHELVES, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress } from './sim/index.js';
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -113,16 +114,7 @@ for(const z of [-3.8,1.1,5.9]){
 function plant(x,z){const p=node('potted plant',x,0,z);cylinder('pot',0,.24,0,.48,.33,.48,M.coral,p);cylinder('soil',0,.49,0,.40,.40,.025,M.edge,p);for(let i=0;i<6;i++){const a=i*Math.PI/3;const o=sphere('leaf',Math.cos(a)*.19,.75+(i%2)*.14,Math.sin(a)*.19,.19,.64,.12,M.plant,p);o.rotation.z=Math.cos(a)*.5;o.rotation.x=Math.sin(a)*.5;}shadow(x,z,.65,.65);obstacle(x,z,.45,.45);}
 plant(-7,6.5);plant(7,6.5);plant(-7,-6.6);
 box('entry mat',0,.02,-6.7,3.3,.04,1.0,M.deep);sign('entry sign','WELCOME','FRESH FOOD & FRIENDLY FACES',0,2.58,-7.35,4.4,.75,Math.PI);
-const products=[
- {name:'Apples',price:125,emoji:'🍎',type:'apple',theme:'#9b4b3e'},
- {name:'Bread',price:250,emoji:'🍞',type:'bread',theme:'#9b6a3c'},
- {name:'Milk',price:350,emoji:'🥛',type:'milk',theme:'#387594'},
- {name:'Bananas',price:175,emoji:'🍌',type:'banana',theme:'#7b682a'},
- {name:'Peas',price:150,emoji:'🫛',type:'peas',theme:'#477548'},
- {name:'T-shirt',price:1000,emoji:'👕',type:'shirt',theme:'#326e71'},
- {name:'Ice cream',price:225,emoji:'🍦',type:'icecream',theme:'#b0577d',locked:true}
-];
-const money=n=>'$'+(n/100).toFixed(2);
+const products=PRODUCTS;
 function productModel(p,parent,scale=1){
   const o=node(p.name+' model',0,0,0,parent);o.scaling.setAll(scale);
   switch(p.type){
@@ -137,8 +129,8 @@ function productModel(p,parent,scale=1){
   return o;
 }
 const items=[];
-for(const [i,x] of [-5,-1,3].entries())for(const z of [0,3.6]){
-  const p=products[i*2+(z?1:0)];
+for(const {x,z,product} of SHELVES){
+  const p=products[product];
   shadow(x,z,1.95,2.85);obstacle(x,z,1.8,2.8);
   box('shelf plinth',x,.12,z,1.8,.24,2.8,M.deep);
   // Shelves sit below eye level so shoppers can see over the aisles.
@@ -146,14 +138,7 @@ for(const [i,x] of [-5,-1,3].entries())for(const z of [0,3.6]){
   for(const end of [-1,1]){box('shelf upright',x,1.0,z+end*1.35,1.78,1.88,.09,M.teal);}
   for(const y of [.46,.94,1.42]){
     box('wood shelf',x,y,z,1.8,.10,2.8,M.wood);
-    for(const side of [-1,1]){
-      box('shelf lip',x+side*.87,y+.03,z,.07,.10,2.75,M.edge);
-      for(let j=0;j<3;j++){
-        const root=node(p.name,x+side*.52,y+.06,z-.9+j*.9);
-        root.rotation.y=side===1?-Math.PI/2:Math.PI/2;productModel(p,root);
-        items.push({mesh:root,p,shelfX:x,side,z,axis:'x'});
-      }
-    }
+    for(const side of [-1,1])box('shelf lip',x+side*.87,y+.03,z,.07,.10,2.75,M.edge);
   }
   box('shelf top',x,1.93,z,1.86,.12,2.86,M.teal);
   sign('label '+p.name+' A',p.name.toUpperCase(),money(p.price)+' EACH',x+.12,2.24,z,2.68,.5,-Math.PI/2,p.theme);
@@ -161,6 +146,9 @@ for(const [i,x] of [-5,-1,3].entries())for(const z of [0,3.6]){
   box('sign post',x,2.24,z,.2,.5,2.6,M.deep);
   sign('end label '+p.name,p.name.toUpperCase(),money(p.price),x,1.2,z-1.411,1.62,.53,0,p.theme);
 }
+// One product model per slot. The simulation decides which slots are on the shelf.
+function addSlotModel(slot){const p=products[slot.product];const root=node(p.name,slot.x,slot.y,slot.z);if(slot.axis==='x')root.rotation.y=slot.side===1?-Math.PI/2:Math.PI/2;productModel(p,root);items.push({mesh:root,p,slot});}
+shelfSlots().forEach(addSlotModel);
 // Front doors: customers come in from the boardwalk through sliding glass doors.
 const outside=texMaterial('boardwalk',512,512,(ctx,W,H)=>{
   const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#9fd6e6');g.addColorStop(.55,'#e4f3ee');g.addColorStop(.56,'#c9a979');g.addColorStop(1,'#a8845a');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
@@ -305,11 +293,7 @@ function buildFreezer(){
   box('freezer body',x,.42,z,2.4,.84,.9,M.white);box('freezer trim',x,.84,z,2.46,.06,.96,M.pink);
   box('freezer inside',x,.81,z,2.2,.04,.72,material('frost','#D9F3F6'));
   sign('freezer sign','ICE CREAM',money(225)+' EACH',x,1.35,z+.38,2.2,.5,0,'#b0577d');
-  const p=products[6];
-  for(let j=0;j<4;j++)for(const row of [0,1]){
-    const root=node(p.name,x-.84+j*.56,.84,z-.2+row*.3);productModel(p,root);items.push({mesh:root,p,shelfZ:z,side:-1,axis:'z'});
-  }
-  p.locked=false;decor.freezer=true;
+  freezerSlots().forEach(addSlotModel);decor.freezer=true;
 }
 function buildBell(){if(decor.bell)return;const b=node('shop bell',0,2.12,-7.25);cylinder('bell',0,0,0,.05,.2,.18,M.gold,b,14);sphere('bell clapper',0,-.1,0,.05,.05,.05,M.edge,b);decor.bell=b;}
 const avatarShoes=node('first person feet');
@@ -328,66 +312,47 @@ const stick=$('mobile-move'),stickBase=$('stick-base'),knob=$('stick-knob');
 let joystick=null,joyX=0,joyY=0,lookSpeed=1,lastTouchAction=-Infinity;
 const lookScales=[.65,1,1.45],lookNames=['slow','normal','fast'];
 $('look-speed').onclick=()=>{lookSpeed=(lookSpeed+1)%lookScales.length;$('look-speed').textContent='Look: '+lookNames[lookSpeed];};
-// ---- Shop progress: days, goals, tips, streaks and upgrades ----
-const SAVE_KEY='seaside-groceries-save-v1';
-const UPGRADES=[
- {id:'bell',emoji:'🔔',name:'Shop bell',cost:1000,desc:'A cheerful ding whenever a customer walks in.'},
- {id:'bunting',emoji:'🎏',name:'Bunting & fairy lights',cost:2500,desc:'A happy shop. Customers wait 30% longer.'},
- {id:'sneakers',emoji:'👟',name:'Speedy sneakers',cost:3000,desc:'Walk 30% faster around the store.'},
- {id:'aquarium',emoji:'🐠',name:'Fish tank',cost:6000,desc:'Customers love it. Tips are 25% bigger.'},
- {id:'freezer',emoji:'🍦',name:'Ice cream freezer',cost:8000,desc:'Sell ice cream for $2.25. Find it by the back wall.'}
-];
-const NAMES=['Alex','Sam','Jordan','Taylor','Casey','Riley','Morgan','Jamie','Avery','Quinn','Rowan','Skyler','Marina','Coral','Finn','Pearl','Kai','Shelly','Ollie','Luna','Max','Ruby','Theo','Ivy'];
-function loadSave(){try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(s&&typeof s.day==='number'&&typeof s.cash==='number')return s;}catch(_){}return null;}
-function writeSave(){try{localStorage.setItem(SAVE_KEY,JSON.stringify({day,cash,owned:[...owned],served:lifetime,best:bestStreak}));}catch(_){}}
-const saved=loadSave();
-let day=saved?.day||1,cash=saved?.cash??10000,lifetime=saved?.served||0,bestStreak=saved?.best||0;
-const owned=new Set(saved?.owned||[]);
-let basket=[],sales=0,challenge=null,target=null,soundOn=true,grabTime=0,clock=0,activeCheckout=false,feedbackUntil=0;
-let order=null,orderCount=0,cust=null,leavers=[],nextSpawn=-1,tipJar=0,dayTips=0,dayEarn=0,firstTry=0,streak=0,dayBest=0,attempts=0,paused=false,dayDone=false;
-function dayGoal(){return Math.min(3+day,8);}
+// ---- Game state lives in the simulation (public/sim). This file only shows it. ----
+const params=new URLSearchParams(location.search);
+const memoryStore=(()=>{const d={};return {getItem:k=>k in d?d[k]:null,setItem:(k,v)=>{d[k]=String(v);},removeItem:k=>{delete d[k];}};})();
+const storage=(()=>{try{const s=window.localStorage;s.getItem('probe');return s;}catch(_){return memoryStore;}})();
+const loaded=loadProgress(storage);
+// An unreadable save is never overwritten without asking (see the save notice below).
+let saveAllowed=loaded.source!=='corrupt';
+const S=createState({seed:params.get('seed')??Date.now(),progress:loaded.progress});
+const simClock=createClock({step:.1,maxCatchUp:.5});
+let target=null,soundOn=true,grabTime=0,clock=0,feedbackUntil=0,cust=null,leavers=[],nextSpawn=-1,forcedPayment=null;
+const owned={has:id=>S.owned.includes(id)};
+function persist(){if(!saveAllowed)return;const r=saveProgress(storage,progressOf(S));if(!r.ok&&r.reason==='storage')toast('Your browser would not let us save the shop on this device.',2600);}
+// Runs a simulation command, then lets the view react to what happened.
+function run(name,...args){const r=Cmd[name](S,...args);if(r.ok)for(const e of r.events)onEvent(e);return r;}
 function applyUpgrades(){if(owned.has('bunting'))buildBunting();if(owned.has('aquarium'))buildAquarium();if(owned.has('freezer'))buildFreezer();if(owned.has('bell'))buildBell();}
-function unlocked(){return products.map((p,i)=>i).filter(i=>!products[i].locked);}
-function newOrder(){
-  orderCount++;
-  // The first two customers of a brand-new shop are always the same, as a gentle tutorial.
-  if(day===1&&orderCount===1)return {name:'Alex',items:[2]};
-  if(day===1&&orderCount===2)return {name:'Sam',items:[0,1]};
-  const pool=unlocked(),min=day<3?1:day<6?2:3,max=Math.min(5,1+Math.ceil(day/1.5));
-  const n=min+Math.floor(Math.random()*(max-min+1)),list=[];
-  for(let i=0;i<n;i++){let p=pick(pool);if(day<3)while(list.includes(p)&&list.length<pool.length)p=pick(pool);list.push(p);}
-  // New items show up more often right after they are unlocked.
-  if(owned.has('freezer')&&Math.random()<.35&&!list.includes(6))list[0]=6;
-  list.sort((a,b)=>a-b);
-  let name=pick(NAMES);if(name===order?.name)name=pick(NAMES);
-  return {name,items:list};
-}
-function patienceFor(o){return (38+13*o.items.length)*(owned.has('bunting')?1.3:1);}
 function tone(ok=true){if(!soundOn)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio ||=new AC();if(audio.state==='suspended')audio.resume().catch(()=>{});const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.setValueAtTime(ok?620:190,audio.currentTime);o.frequency.exponentialRampToValueAtTime(ok?900:130,audio.currentTime+.1);g.gain.setValueAtTime(.045,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.14);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.16);}catch(_){}}
 function chime(notes,type='triangle',len=.13){if(!soundOn)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio ||=new AC();if(audio.state==='suspended')audio.resume().catch(()=>{});
   notes.forEach((f,i)=>{const t=audio.currentTime+i*len*.85,o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.06,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+len*1.6);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+len*1.7);});}catch(_){}}
 $('sound').onclick=()=>{soundOn=!soundOn;$('sound').setAttribute('aria-pressed',String(soundOn));$('sound').textContent=soundOn?'♪':'×';if(soundOn)tone();};
-function currentOrder(){return order;}
-function count(list,p){return list.filter(x=>x===p).length;}
-function validOrder(){if(!order)return false;const wanted=order.items.map(i=>products[i]);return basket.length===wanted.length&&products.every(p=>count(basket.map(x=>x.p),p)===count(wanted,p));}
+const validOrder=()=>orderComplete(S);
 function updateOrder(){
-  const list=$('order-list');list.replaceChildren();
-  if(!order){$('customer-name').textContent=dayDone?'Shop closed':'Next customer…';return;}
+  const list=$('order-list');list.replaceChildren();const order=S.order;
+  if(!order){$('customer-name').textContent=S.dayDone?'Shop closed':'Next customer…';return;}
   $('customer-name').textContent=order.name+"'s order";
-  for(const p of products){const wanted=count(order.items.map(i=>products[i]),p);if(!wanted)continue;const got=count(basket.map(x=>x.p),p);const el=document.createElement('span');el.className='order-chip'+(got>=wanted?' done':'');el.textContent=p.emoji+' '+p.name+' '+Math.min(got,wanted)+'/'+wanted;list.append(el);}
+  const got=basketProducts(S);
+  products.forEach((p,i)=>{const wanted=countOf(order.items,i);if(!wanted)return;const have=countOf(got,i);const el=document.createElement('span');el.className='order-chip'+(have>=wanted?' done':'');el.textContent=p.emoji+' '+p.name+' '+Math.min(have,wanted)+'/'+wanted;list.append(el);});
 }
 function moodFace(f){return f>.6?'😀':f>.3?'🙂':f>0?'😐':'😴';}
 function updateMood(){
-  const f=order?Math.max(0,order.patience/order.maxPatience):1;
-  $('mood').textContent=order?moodFace(f):'';
+  const o=S.order,f=o?Math.max(0,o.patience/o.maxPatience):1;
+  $('mood').textContent=o?moodFace(f):'';
   const bar=$('patience-bar');bar.style.transform='scaleX('+f.toFixed(3)+')';bar.className=f>.6?'':f>.3?'mid':'low';
-  $('streak').hidden=streak<2;$('streak').textContent='🔥 '+streak+' in a row';
+  $('streak').hidden=S.today.streak<2;$('streak').textContent='🔥 '+S.today.streak+' in a row';
 }
+// Shelves show whatever is not in the basket. Called after anything that changes the basket.
+function syncShelves(){const inBasket=new Set(S.basket);for(const item of items)item.mesh.setEnabled(!inBasket.has(item.slot.id));}
 function refresh(){
-  $('money').textContent=money(cash);$('sales').textContent=String(sales);$('day').textContent=String(day);$('goal').textContent=String(dayGoal());$('tips').textContent=money(tipJar);
-  $('basket').textContent=basket.length?'Basket: '+basket.length+' item(s)':'Basket: empty';
-  $('undo').disabled=!basket.length||!!challenge;
-  updateOrder();updateMood();monitor('ITEMS: '+basket.length,validOrder()?'READY TO PAY':order?'COLLECT ORDER':'NEXT CUSTOMER');
+  $('money').textContent=money(S.cash);$('sales').textContent=String(S.today.sales);$('day').textContent=String(S.day);$('goal').textContent=String(dayGoal(S));$('tips').textContent=money(S.tipJar);
+  $('basket').textContent=S.basket.length?'Basket: '+S.basket.length+' item(s)':'Basket: empty';
+  $('undo').disabled=!S.basket.length||!!S.checkout?.open;
+  updateOrder();updateMood();syncShelves();monitor('ITEMS: '+S.basket.length,validOrder()?'READY TO PAY':S.order?'COLLECT ORDER':'NEXT CUSTOMER');
 }
 function clearBelt(){for(const child of beltRoot.getChildren())child.dispose();}
 function clearHeld(){for(const child of carried.getChildren())child.dispose();}
@@ -400,7 +365,7 @@ function nearest(){
   for(const item of items){
     if(!item.mesh.isEnabled())continue;
     const x=item.mesh.position.x,z=item.mesh.position.z,dx=x-cam.position.x,dz=z-cam.position.z,d=Math.hypot(dx,dz);
-    const front=item.axis==='z'?item.side*(cam.position.z-item.shelfZ):item.side*(cam.position.x-item.shelfX);
+    const s=item.slot,front=s.axis==='z'?s.side*(cam.position.z-s.shelf):s.side*(cam.position.x-s.shelf);
     if(d>1.75||front<.15)continue;
     const facing=d>.01?(dx*fx+dz*fz)/d:1;
     if(facing<-.3)continue; // Never offer something that is behind you.
@@ -423,118 +388,129 @@ function floatText(text,el){
   const fx=$('fx');let r=$(el).getBoundingClientRect();if(!r.width)r=$('money').getBoundingClientRect();const s=document.createElement('b');s.className='float';s.textContent=text;
   s.style.left=(r.left+r.width/2)+'px';s.style.top=(r.bottom+4)+'px';fx.append(s);s.addEventListener('animationend',()=>s.remove());setTimeout(()=>s.remove(),2500);
 }
-function undo(){if(!basket.length||modalOpen())return;const item=basket.pop();item.mesh.setEnabled(true);showHeld(basket.at(-1)?.p);refresh();toast('Returned '+item.p.name+' to its shelf.');tone();}
+function undo(){if(modalOpen())return;run('undo');}
 $('undo').onclick=undo;
 function interact(){
   if(modalOpen())return;
-  if(!order){toast(dayDone?'The shop is closed for today.':'Your next customer is on the way!');return;}
-  if(atCheckout()&&basket.length){
-    if(!validOrder()){toast('Check the customer order. Undo extra items or collect what is missing.');tone(false);return;}
-    openCheckout();return;
-  }
-  const item=nearest();
-  if(item){
-    if(basket.length>=10){toast('Your basket is full. Use Undo to put something back.');return;}
-    const wanted=count(order.items.map(i=>products[i]),item.p);
-    if(count(basket.map(x=>x.p),item.p)>=wanted){toast('This customer does not need more '+item.p.name+'.');tone(false);return;}
-    basket.push(item);item.mesh.setEnabled(false);showHeld(item.p);refresh();tone();toast('Added '+item.p.name+' • '+money(item.p.price));
-    if(validOrder()){chime([660,880],'sine',.1);toast('Order complete! Head to the checkout.',1800);}
+  if(!S.order){toast(S.dayDone?'The shop is closed for today.':'Your next customer is on the way!');return;}
+  if(atCheckout()&&S.basket.length){
+    const r=run('openCheckout',{payment:forcedPayment??undefined});
+    if(!r.ok){toast(r.reason);tone(false);}
     return;
   }
+  const item=nearest();
+  if(item){const r=run('collect',item.slot.id);if(!r.ok){toast(r.reason);if(!/full/.test(r.reason))tone(false);}return;}
   if(atCheckout()){toast('Collect the customer order from the shelves first.');return;}
   toast('Move closer to a grocery shelf or the checkout.');
 }
-function openCheckout(){
-  const total=basket.reduce((s,i)=>s+i.p.price,0);const card=Math.random()<.5;
-  // Early days use the next $5 note; later days sometimes hand over a bigger note.
-  let note=500;if(day>=3){const r=Math.random();note=r<.55?500:r<.85?1000:2000;}
-  const paid=Math.ceil((total+1)/note)*note;
-  challenge={total,expected:card?total:paid-total,card,paid};activeCheckout=true;attempts=0;
-  $('receipt').replaceChildren();for(const item of basket){const row=document.createElement('div');row.className='receipt-line';const label=document.createElement('span');label.textContent=item.p.emoji+' '+item.p.name;const price=document.createElement('strong');price.textContent=money(item.p.price);row.append(label,price);$('receipt').append(row);}
-  $('details').textContent=card?'Customer pays by card.':'Customer gives you '+money(paid)+'.';
-  $('question').textContent=card?'Enter the correct total ($):':'How much change should you give ($)?';
+function showCheckout(c){
+  $('receipt').replaceChildren();for(const p of basketProducts(S).map(i=>products[i])){const row=document.createElement('div');row.className='receipt-line';const label=document.createElement('span');label.textContent=p.emoji+' '+p.name;const price=document.createElement('strong');price.textContent=money(p.price);row.append(label,price);$('receipt').append(row);}
+  $('details').textContent=c.card?'Customer pays by card.':'Customer gives you '+money(c.paid)+'.';
+  $('question').textContent=c.card?'Enter the correct total ($):':'How much change should you give ($)?';
   $('answer').value='';$('feedback').textContent='';$('feedback').classList.remove('good');$('submit').disabled=false;$('close').disabled=false;
-  clearBelt();basket.slice(0,6).forEach((item,i)=>{const slot=node('belt item',4.43+(i%3)*.48,1.19,-4.12+Math.floor(i/3)*.42,beltRoot);productModel(item.p,slot,.80);});
-  monitor(card?'CARD PAYMENT':'CASH PAYMENT',card?'ENTER TOTAL':'PAID '+money(paid));
-  if(cust&&cust.state==='enter'){cust.state='wait';cust.x=COUNTER.x;cust.z=COUNTER.z;cust.root.position.set(cust.x,0,cust.z);cust.root.rotation.y=0;}
-  say(cust,card?'💳 Card, please!':'💵 Here you go!');
+  clearBelt();basketProducts(S).slice(0,6).forEach((p,i)=>{const slot=node('belt item',4.43+(i%3)*.48,1.19,-4.12+Math.floor(i/3)*.42,beltRoot);productModel(products[p],slot,.80);});
+  monitor(c.card?'CARD PAYMENT':'CASH PAYMENT',c.card?'ENTER TOTAL':'PAID '+money(c.paid));
+  if(cust&&cust.state==='enter'){cust.state='wait';cust.x=COUNTER.x;cust.z=COUNTER.z;cust.root.position.set(cust.x,0,cust.z);cust.root.rotation.y=0;if(!S.order.arrived)run('customerArrived');}
+  say(cust,c.card?'💳 Card, please!':'💵 Here you go!');
   $('panel').hidden=false;clearInput();$('undo').disabled=true;
   if(!matchMedia('(pointer: coarse)').matches)$('answer').focus({preventScroll:true});
 }
 function close(){
   if(successTimer){clearTimeout(successTimer);successTimer=null;}
-  const wasOpen=!!challenge;
-  $('panel').hidden=true;challenge=null;activeCheckout=false;clearBelt();clearInput();refresh();if(!touchMode.matches)canvas.focus({preventScroll:true});
-  if(wasOpen&&order)say(cust,orderBubble(order));
+  if(S.checkout?.open){run('closeCheckout');if(S.order)say(cust,orderBubble(S.order));}
+  $('panel').hidden=true;clearBelt();clearInput();refresh();if(!touchMode.matches)canvas.focus({preventScroll:true});
 }
 $('close').onclick=close;
-function submit(){
-  if(!challenge)return;
-  const a=$('answer').value.trim();const valid=/^\d+(?:[.,]\d{0,2})?$/.test(a)||/^[.,]\d{1,2}$/.test(a);
-  if(!valid||Math.round(Number(a.replace(',','.'))*100)!==challenge.expected){attempts++;streak=0;updateMood();$('feedback').textContent=attempts>=2?hintFor(challenge):'Not quite! Check the prices and try again.';$('feedback').classList.remove('good');tone(false);return;}
-  const total=challenge.total,first=attempts===0;
-  // Tips reward speed and getting it right first time. They go in the tip jar until closing time.
-  const frac=Math.max(0,order.patience/order.maxPatience);
-  let tip=(25+25*order.items.length)*frac*(first?1:.5);if(first&&streak+1>=3)tip*=1.5;if(owned.has('aquarium'))tip*=1.25;
-  tip=Math.round(tip/25)*25;
-  if(first){firstTry++;streak++;dayBest=Math.max(dayBest,streak);bestStreak=Math.max(bestStreak,streak);}
-  cash+=total;sales++;lifetime++;dayEarn+=total;tipJar+=tip;dayTips+=tip;
-  basket.forEach(i=>i.mesh.setEnabled(true));basket=[];clearHeld();clearBelt();
-  $('feedback').textContent='Correct! Sale complete. Your store earned '+money(total)+'.'+(tip?' Tip: '+money(tip)+' 🪙':'');$('feedback').classList.add('good');challenge=null;
-  $('submit').disabled=true;$('close').disabled=true;
-  const leaving=order;order=null;refresh();monitor('SALE COMPLETE',money(total));chime([523,659,784,1047]);confetti();floatText('+'+money(total),'money');if(tip)setTimeout(()=>floatText('+'+money(tip)+' tip','tips'),350);
-  if(cust){cust.state='leave';cust.target=1;cust.wave=1.2;say(cust,(streak>=3?'🔥 ':'')+'Thanks! 💛');leavers.push(cust);cust=null;}
-  successTimer=setTimeout(()=>{successTimer=null;close();if(sales>=dayGoal()){dayDone=true;refresh();toast('That was the last customer today!',2200);setTimeout(endDay,1600);}else{spawnCustomer();toast(streak>=3?'🔥 '+streak+' in a row! Next customer coming.':'Next customer! Find their order.');}},1500);
-}
-function hintFor(c){
-  if(c.card)return 'Try adding one price at a time. Write each running total on the receipt in your head!';
-  return 'Count up from '+money(c.total)+' to '+money(c.paid)+'. How much did you add?';
-}
+function submit(){if(S.checkout?.open)run('submitAnswer',$('answer').value);}
 $('submit').onclick=submit;
 $('answer').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submit();}});
 document.querySelectorAll('[data-digit]').forEach(b=>b.addEventListener('click',()=>{
-  if(!challenge)return;const digit=b.dataset.digit,a=$('answer');if(digit==='back')a.value=a.value.slice(0,-1);else if(a.value.length<7&&(digit!=='.'||!/[.,]/.test(a.value)))a.value+=digit;
+  if(!S.checkout?.open)return;const digit=b.dataset.digit,a=$('answer');if(digit==='back')a.value=a.value.slice(0,-1);else if(a.value.length<7&&(digit!=='.'||!/[.,]/.test(a.value)))a.value+=digit;
 }));
 function orderBubble(o){return o.items.length>3?'🛒 '+o.items.length+' things, please!':o.items.map(i=>products[i].emoji).join(' ')+' please!';}
-function spawnCustomer(){
-  if(cust)disposeCustomer(cust);order=newOrder();order.maxPatience=patienceFor(order);order.patience=order.maxPatience;
-  cust=makeCustomer(orderCount===1&&day===1?{skin:M.skin2,hair:M.hair,shirt:M.coral,pants:M.pants,hat:'sun'}:randomLook());
-  say(cust,orderBubble(order));if(owned.has('bell'))chime([1319,1568],'sine',.18);
+// Turns the order's look number into an outfit, so the same customer always looks the same.
+function lookFor(o){
+  if(S.day===1&&o.name==='Alex'&&S.orderCount===1)return {skin:M.skin2,hair:M.hair,shirt:M.coral,pants:M.pants,hat:'sun'};
+  const n=o.look>>>0,at=(list,shift)=>list[(n>>>shift)%list.length];
+  return {skin:at(SKINS,0),hair:at(HAIRS,4),shirt:at(SHIRTS,8),pants:at(PANTS,12),hat:at(HATS,16)};
+}
+let sleepy=false;
+// Everything the view does in response to the simulation.
+function onEvent(e){
+  switch(e.type){
+    case 'customer':
+      if(cust)disposeCustomer(cust);sleepy=false;
+      cust=makeCustomer(lookFor(e.order));say(cust,orderBubble(e.order));if(owned.has('bell'))chime([1319,1568],'sine',.18);
+      break;
+    case 'collected':{const p=products[e.product];showHeld(p);tone();toast('Added '+p.name+' • '+money(p.price));break;}
+    case 'orderReady':chime([660,880],'sine',.1);toast('Order complete! Head to the checkout.',1800);break;
+    case 'returned':{const p=products[e.product];const last=S.basket.at(-1);showHeld(last?products[slotById(S,last).product]:null);tone();toast('Returned '+p.name+' to its shelf.');break;}
+    case 'checkoutOpened':showCheckout(e.checkout);break;
+    case 'wrongAnswer':$('feedback').textContent=e.hint||'Not quite! Check the prices and try again.';$('feedback').classList.remove('good');tone(false);break;
+    case 'patienceOut':if(!sleepy){sleepy=true;say(cust,'😴 I can wait…');}break;
+    case 'sale':
+      clearHeld();clearBelt();
+      $('feedback').textContent='Correct! Sale complete. Your store earned '+money(e.total)+'.'+(e.tip?' Tip: '+money(e.tip)+' 🪙':'');$('feedback').classList.add('good');
+      $('submit').disabled=true;$('close').disabled=true;
+      monitor('SALE COMPLETE',money(e.total));chime([523,659,784,1047]);confetti();floatText('+'+money(e.total),'money');if(e.tip)setTimeout(()=>floatText('+'+money(e.tip)+' tip','tips'),350);
+      if(cust){cust.state='leave';cust.target=1;cust.wave=1.2;say(cust,(e.streak>=3?'🔥 ':'')+'Thanks! 💛');leavers.push(cust);cust=null;}
+      successTimer=setTimeout(()=>{successTimer=null;close();
+        if(S.dayDone){refresh();toast('That was the last customer today!',2200);setTimeout(endDay,1600);}
+        else{run('newCustomer');refresh();toast(S.today.streak>=3?'🔥 '+S.today.streak+' in a row! Next customer coming.':'Next customer! Find their order.');}
+      },1500);
+      break;
+    case 'upgradeBought':applyUpgrades();chime([784,988,1175]);break;
+  }
   refresh();
 }
 // ---- End of day: stars, the tip jar and the upgrade shop ----
-function stars(){const r=sales?firstTry/sales:0;return r>=.9?3:r>=.6?2:1;}
 function endDay(){
   if(!$('day-panel').hidden)return;
-  paused=true;clearInput();cash+=tipJar;const tipsToday=tipJar;tipJar=0;
-  const s=stars();$('day-title').textContent='Day '+day+' complete!';
-  $('day-stars').textContent='★'.repeat(s)+'☆'.repeat(3-s);$('day-stars').setAttribute('aria-label',s+' out of 3 stars');
+  const r=run('closeDay');if(!r.ok)return;
+  const s=r.events[0].summary;simClock.paused=true;clearInput();
+  $('day-title').textContent='Day '+s.day+' complete!';
+  $('day-stars').textContent='★'.repeat(s.stars)+'☆'.repeat(3-s.stars);$('day-stars').setAttribute('aria-label',s.stars+' out of 3 stars');
   $('day-stats').replaceChildren();
-  for(const [k,v] of [['Customers served',String(sales)],['Sales',money(dayEarn)],['Tips from the jar',money(tipsToday)],['Right first time',firstTry+' of '+sales],['Best streak',String(dayBest)],['Store money',money(cash)]]){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}
-  day++;writeSave();renderShop();$('next-day').textContent='Open Day '+day+' ▶';
+  for(const [k,v] of [['Customers served',String(s.sales)],['Sales',money(s.earn)],['Tips from the jar',money(s.tips)],['Right first time',s.firstTry+' of '+s.sales],['Best streak',String(s.best)],['Store money',money(S.cash)]]){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}
+  persist();renderShop();$('next-day').textContent='Open Day '+S.day+' ▶';
   $('day-panel').hidden=false;chime([523,659,784,659,1047],'triangle',.16);confetti(80);refresh();
 }
 function renderShop(){
   const list=$('shop-list');list.replaceChildren();
   for(const u of UPGRADES){
-    const row=document.createElement('div');row.className='shop-item'+(owned.has(u.id)?' owned':'');
+    const has=owned.has(u.id),row=document.createElement('div');row.className='shop-item'+(has?' owned':'');
     const icon=document.createElement('span');icon.className='shop-icon';icon.textContent=u.emoji;
     const text=document.createElement('div');const t=document.createElement('strong');t.textContent=u.name;const d=document.createElement('small');d.textContent=u.desc;text.append(t,d);
     const b=document.createElement('button');b.type='button';
-    if(owned.has(u.id)){b.textContent='Owned ✓';b.disabled=true;}
-    else{b.textContent='Buy '+money(u.cost);b.disabled=cash<u.cost;b.onclick=()=>buy(u);}
+    if(has){b.textContent='Owned ✓';b.disabled=true;}
+    else{b.textContent='Buy '+money(u.cost);b.disabled=S.cash<u.cost;b.onclick=()=>buy(u);}
     row.append(icon,text,b);list.append(row);
   }
-  $('shop-cash').textContent=money(cash);
+  $('shop-cash').textContent=money(S.cash);
 }
-function buy(u){if(owned.has(u.id)||cash<u.cost)return;cash-=u.cost;owned.add(u.id);applyUpgrades();writeSave();chime([784,988,1175]);renderShop();refresh();}
+function buy(u){if(run('buyUpgrade',u.id).ok){persist();renderShop();}}
 function startDay(){
-  $('day-panel').hidden=true;paused=false;dayDone=false;sales=0;dayEarn=0;dayTips=0;firstTry=0;dayBest=0;streak=0;orderCount=Math.max(orderCount,2);
-  disposeCustomer(cust);cust=null;for(const l of leavers)disposeCustomer(l);leavers=[];order=null;nextSpawn=clock+.6;cam.position.set(1,EYE,-5.8);cam.rotation.set(0,0,0);refresh();
-  toast('Day '+day+': serve '+dayGoal()+' customers!',2200);if(!touchMode.matches)canvas.focus({preventScroll:true});
+  if(!run('startDay').ok)return;
+  $('day-panel').hidden=true;simClock.paused=false;
+  disposeCustomer(cust);cust=null;for(const l of leavers)disposeCustomer(l);leavers=[];nextSpawn=clock+.6;cam.position.set(1,EYE,-5.8);cam.rotation.set(0,0,0);refresh();
+  toast('Day '+S.day+': serve '+dayGoal(S)+' customers!',2200);if(!touchMode.matches)canvas.focus({preventScroll:true});
 }
 $('next-day').onclick=startDay;
-function modalOpen(){return !$('panel').hidden||!$('day-panel').hidden;}
+function modalOpen(){return !$('panel').hidden||!$('day-panel').hidden||!$('save-notice').hidden;}
+// If the saved shop could not be read, ask before replacing it.
+if(!saveAllowed){
+  $('save-notice').hidden=false;
+  $('save-new').onclick=()=>{resetProgress(storage);saveAllowed=true;$('save-notice').hidden=true;};
+  $('save-keep').onclick=()=>{$('save-notice').hidden=true;};
+}
+// Test fixture: only present when automated tests drive the browser, or with ?fixture=1.
+if(navigator.webdriver||params.has('fixture')){
+  window.seaside={
+    state:()=>JSON.parse(JSON.stringify(S)),
+    forcePayment:type=>{forcedPayment=type;},
+    place:(x,z,yaw)=>{cam.position.x=x;cam.position.z=z;if(yaw!==undefined)cam.rotation.y=yaw;},
+  };
+}
 function resetStick(){
   const old=joystick;joystick=null;joyX=0;joyY=0;
   stickBase.classList.remove('active');stickBase.style.transform='';knob.style.transform='translate(-50%,-50%)';
@@ -609,12 +585,13 @@ function animCustomer(c,dt){
   c.body.position.y=reduceMotion?0:walking?Math.abs(Math.sin(c.phase))*.04:Math.sin(c.phase)*.012;
   if(c.wave>0){c.wave-=dt;c.arms[1].rotation.z=2.5+Math.sin(clock*14)*.35;}else c.arms[1].rotation.z=.15;
 }
-let moodTimer=0,sleepy=false;
+let moodTimer=0;
 function tick(){
   const dt=Math.min(engine.getDeltaTime()/1000,.10);clock+=dt;
   // Customers, doors and decorations keep moving even while a panel is open.
   if(cust)animCustomer(cust,dt);
   for(const l of leavers)animCustomer(l,dt);
+  if(cust&&cust.state==='wait'&&S.order&&!S.order.arrived)run('customerArrived');
   for(const l of leavers.filter(l=>l.state==='gone')){disposeCustomer(l);}
   leavers=leavers.filter(l=>l.state!=='gone');
   const near=[cust,...leavers].some(c=>c&&Math.hypot(c.x-DOOR.x,c.z-DOOR.z)<1.5)||(cam.position.z<-5.9&&Math.abs(cam.position.x)<1.6);
@@ -626,15 +603,12 @@ function tick(){
     if(decor.bunting){const k=.75+Math.sin(clock*3)*.25;decor.bunting.bulbMat.emissiveColor.set(k,k*.88,k*.45);}
   }
   if(decor.bell){decor.bell.rotation.z=near&&!reduceMotion?Math.sin(clock*18)*.3:decor.bell.rotation.z*.9;}
-  if(paused)return;
-  if(nextSpawn>=0&&clock>=nextSpawn){nextSpawn=-1;spawnCustomer();}
-  if(order&&cust&&cust.state==='wait'&&!activeCheckout){
-    order.patience=Math.max(0,order.patience-dt);
-    if(order.patience===0&&!sleepy){sleepy=true;say(cust,'😴 I can wait…');}
-  }
-  if(order&&order.patience>0)sleepy=false;
+  if(simClock.paused)return;
+  if(nextSpawn>=0&&clock>=nextSpawn){nextSpawn=-1;run('newCustomer');}
+  // The simulation advances in fixed steps, whatever the frame rate.
+  advanceClock(simClock,dt,step=>{for(const e of Cmd.tick(S,step).events)onEvent(e);});
   moodTimer-=dt;if(moodTimer<=0){moodTimer=.25;updateMood();}
-  if(!activeCheckout){
+  if(!S.checkout?.open){
     const f=Number(held('w')||held('arrowup'))-Number(held('s')||held('arrowdown'))+joyY;
     const r=Number(held('d')||held('arrowright'))-Number(held('a')||held('arrowleft'))+joyX;
     const boost=owned.has('sneakers')?1.3:1;
@@ -651,22 +625,22 @@ function tick(){
     hand.position.y=-.30+(reduceMotion?0:Math.sin(clock*10+.7)*.012*moving)+grabTime*.38;
     hand.position.z=.54+grabTime*.40;hand.rotation.x=-grabTime*.35;
     target=nearest();
-    const checking=atCheckout()&&basket.length>0;
+    const checking=atCheckout()&&S.basket.length>0;
     reticle.setEnabled(!!target&&!checking);
     if(target&&!checking){reticle.position.set(target.mesh.position.x,target.mesh.position.y+.015,target.mesh.position.z);reticle.scaling.setAll(1+Math.sin(clock*6)*.08);}
     if(performance.now()>feedbackUntil||(checking&&validOrder())){
-      if(!order){hint(dayDone?'Shop closed! Great work today.':'Your next customer is on the way…');$('action-text').textContent='Interact';}
+      if(!S.order){hint(S.dayDone?'Shop closed! Great work today.':'Your next customer is on the way…');$('action-text').textContent='Interact';}
       else if(checking){hint(validOrder()?'Checkout ready! Interact to pay.':'Order incomplete · collect the missing items',validOrder());$('action-text').textContent='Checkout';}
       else if(target){hint(target.p.name+' · '+money(target.p.price)+' · Interact to collect',true);$('action-text').textContent='Pick up';}
       else if(validOrder()){hint('Order complete! Head to the checkout near the front.');$('action-text').textContent='Interact';}
-      else{hint('Find the items on '+order.name+"'s order · drag to look");$('action-text').textContent='Interact';}
+      else{hint('Find the items on '+S.order.name+"'s order · drag to look");$('action-text').textContent='Interact';}
     }
   }
 }
 function resize(){const dpr=touchMode.matches?1:Math.max(1,Math.min(1.4,window.devicePixelRatio||1));engine.setHardwareScalingLevel(1/dpr);engine.resize();cam.fov=canvas.clientWidth<canvas.clientHeight?(touchMode.matches?1.48:1.24):1.12;}
 window.addEventListener('resize',resize);resize();
-applyUpgrades();spawnCustomer();refresh();
-if(day>1)toast('Welcome back! Day '+day+': serve '+dayGoal()+' customers.',2600);
+applyUpgrades();run('newCustomer');refresh();
+if(S.day>1)toast('Welcome back! Day '+S.day+': serve '+dayGoal(S)+' customers.',2600);
 scene.onBeforeRenderObservable.add(tick);
 scene.executeWhenReady(()=>{$('loading').hidden=true;});
 engine.runRenderLoop(()=>scene.render());

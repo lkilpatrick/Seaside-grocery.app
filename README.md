@@ -7,5 +7,11 @@ Version 0.3.0 (Seaside Days): customers walk in through sliding doors with their
 
 Future milestones: polished character animation, autonomous customers, stock clerks and cashiers, payroll, inventory purchasing, wall expansion buttons, equipment upgrades and self-checkouts. All money is fictional.
 
+## Development
+The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) and the 3D view in `public/game.js`. See `docs/architecture.md`.
+
+- `npm run test:unit` runs the fast simulation tests with Node's built-in test runner.
+- `npm test` runs the Playwright browser tests (desktop and mobile).
+
 ## Deployment
 Connect this repository to Cloudflare Workers Builds. Production branch: `main`. Root: repository root. Build command: blank. Deploy command: `npx wrangler deploy`. Only `public/` is published. For local preview, run `python3 -m http.server 8000 --directory public`.
