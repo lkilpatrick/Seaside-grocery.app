@@ -3,6 +3,7 @@
 // when it cannot be read: the player is asked first.
 import { STATE_VERSION } from './state.js';
 import { UPGRADES } from './catalog.js';
+import { ROLES, TRAITS, STAFF_LIMIT } from './staff.js';
 
 export const KEY_V1 = 'seaside-groceries-save-v1';
 export const KEY = 'seaside-groceries-save-v2';
@@ -21,6 +22,12 @@ export function validateProgress(p) {
     served: isInt(p.served) ? p.served : 0,
     best: isInt(p.best) ? p.best : 0,
     rng: isInt(p.rng, 1) && p.rng <= 0xffffffff ? p.rng : undefined,
+    // Staff (v0.6): older saves have none; they get Pip on their next load.
+    staff: Array.isArray(p.staff) ? p.staff.filter(w => w && typeof w.id === 'string' && ROLES[w.role] && TRAITS[w.trait])
+      .slice(0, STAFF_LIMIT + 1)
+      .map(w => ({ id: w.id, name: String(w.name ?? 'Helper').slice(0, 14) || 'Helper', role: w.role, trait: w.trait, station: w.station === 'register' && w.role === 'cashier' ? 'register' : null, starter: !!w.starter, look: isInt(w.look) ? w.look : 0 })) : undefined,
+    staffGranted: p.staffGranted === true,
+    nextStaffId: isInt(p.nextStaffId, 1) ? p.nextStaffId : undefined,
   };
 }
 

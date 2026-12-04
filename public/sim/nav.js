@@ -127,7 +127,7 @@ export function stepWalker(w, dt, grid, others) {
     return 'waiting';
   }
   w.blockedBy = null; w.wait = 0;
-  const step = WALK_SPEED * dt;
+  const step = WALK_SPEED * (w.speed || 1) * dt;
   w.heading = Math.atan2(dx, dz);
   if (d <= step) { w.x = t.x; w.z = t.z; w.route.shift(); return w.route.length ? 'moving' : 'arrived'; }
   w.x += ux * step; w.z += uz * step;

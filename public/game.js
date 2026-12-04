@@ -1,4 +1,4 @@
-import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress } from './sim/index.js';
+import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress } from './sim/index.js';
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -269,17 +269,34 @@ function say(c,text){
   ctx.font='bold '+(text.length>16?44:58)+'px sans-serif';ctx.fillText(text,256,80);t.update();
 }
 function disposeCustomer(c){if(!c)return;c.bubbleTex.dispose();c.bubbleMat.dispose();c.root.dispose(false,false);}
-// Pip, the starter helper (issue #7): stands behind the register while Auto serve is on.
-let helper=null;
-function showHelper(on){
-  if(on&&!helper){
-    helper=makeCustomer({skin:M.skin,hair:M.hair,shirt:M.teal,pants:M.pants,hat:'captain'});
-    helper.root.position.set(6.05,0,-2.95);helper.root.rotation.y=Math.PI;helper.x=6.05;helper.z=-2.95;
-    box('helper apron',0,1.0,.165,.42,.5,.02,M.gold,helper.body);
-    for(const pm of helper.root.getChildMeshes())if(pm.metadata?.pick)pm.metadata={pick:{kind:'register'}};
-    say(helper,"Hi! I'm Pip.");
+// ---- Staff in the shop (issue #8) ----
+// Staff wear the shop's teal shirt and a gold apron; cashiers wear a captain's cap, clerks a bucket hat.
+function staffLook(worker){
+  if(worker.starter)return {skin:M.skin,hair:M.hair,shirt:M.teal,pants:M.pants,hat:'captain'};
+  const n=worker.look>>>0,at=(list,shift)=>list[(n>>>shift)%list.length];
+  return {skin:at(SKINS,0),hair:at(HAIRS,4),shirt:M.teal,pants:at(PANTS,12),hat:worker.role==='cashier'?'captain':'bucket'};
+}
+function staffTag(worker){
+  const sv=S.register.serving;
+  if(worker.status==='leaving')return '👋 '+worker.name;
+  if(sv?.worker===worker.id)return '🧾 '+worker.name+': serving';
+  if(worker.status==='arriving')return '🚶 '+worker.name;
+  return (worker.cheerUntil>S.time?'✨ ':ROLES[worker.role].emoji+' ')+worker.name;
+}
+// Staff appear without an event (they are already at work when the day starts), so the view checks for them.
+function syncStaffMeshes(){
+  for(const worker of S.staff){
+    let m=people.get(worker.walker);
+    if(!m){
+      m=makeCustomer(staffLook(worker));m.walkerId=worker.walker;m.staffId=worker.id;people.set(worker.walker,m);
+      box('staff apron',0,1.0,.165,.42,.5,.02,M.gold,m.body);
+      const w=S.walkers.find(x=>x.id===worker.walker);if(w){m.x=w.x;m.z=w.z;m.root.position.set(w.x,0,w.z);m.root.rotation.y=w.heading||0;}
+    }
+    const tag=staffTag(worker);if(m.tag!==tag){m.tag=tag;say(m,tag);}
+    // Tapping a cashier who stands at the register opens the register card (they are in front of it).
+    const kind=worker.station==='register'?'register':'staff';
+    if(m.pickKind!==kind){m.pickKind=kind;for(const pm of m.root.getChildMeshes())if(pm.metadata?.pick)pm.metadata={pick:{kind,staff:worker.id,id:worker.id}};}
   }
-  if(helper)helper.root.setEnabled(on);
 }
 // Upgrades are built when bought, so a new shop starts simple and grows.
 const decor={};
@@ -384,6 +401,7 @@ function refresh(){
   const fb=F()?.basket??[],waiting=S.queue.length;
   $('basket').textContent=fb.length?'Basket: '+fb.length+' item(s)':'Basket: empty';
   $('queue-count').textContent=waiting?waiting+' in line':'';
+  $('staff-btn').textContent='👥 Staff ('+S.staff.filter(w=>w.status!=='leaving').length+')';
   $('undo').disabled=!canUndo()||!!S.checkout?.open;
   updateOrder();updateMood();syncShelves();if(selected)renderSelection();monitor('IN LINE: '+waiting,validOrder()?'READY TO PAY':S.shoppers.length?'SHOPPING…':'NEXT CUSTOMER');
 }
@@ -500,8 +518,7 @@ function onEvent(e){
       if(e.auto){
         // Pip finished a sale: no checkout panel, a smaller celebration.
         monitor('SALE COMPLETE',money(e.total));chime([659,880],'triangle',.1);floatText('+'+money(e.total),'money');if(e.tip)setTimeout(()=>floatText('+'+money(e.tip)+' tip','tips'),350);
-        say(helper,'Beep! '+money(e.total));
-        {const m=meshOf(e.shopper);if(m){m.wave=1.2;say(m,'Thanks, Pip! 💛');}}
+        {const m=meshOf(e.shopper);if(m){m.wave=1.2;say(m,'Thanks, '+(e.worker||'friend')+'! 💛');}}
         if(S.dayDone){refresh();toast('That was the last customer today!',2200);setTimeout(endDay,1600);}
         break;
       }
@@ -516,8 +533,16 @@ function onEvent(e){
       },1500);
       break;
     case 'upgradeBought':applyUpgrades();chime([784,988,1175]);break;
-    case 'autoServe':showHelper(e.on);toast(e.on?'Auto serve is on: Pip will serve the line (smaller tips).':'Auto serve is off: you serve the line.',2200);break;
-    case 'autoServeStarted':say(helper,'Hello, '+e.shopper.name+'!');say(meshOf(e.shopper),'💳 Pip is helping me');monitor('PIP SERVING',e.shopper.name.toUpperCase());break;
+    case 'autoServe':{const c=registerWorker(S);toast(e.on?(c?'Auto serve is on: '+c.name+' will serve the line (smaller tips).':'Auto serve is on, but nobody is on the register. Hire a cashier or put one there.'):'Auto serve is off: you serve the line.',2600);break;}
+    case 'autoServeStarted':say(meshOf(e.shopper),'💳 '+e.worker.name+' is helping me');monitor(e.worker.name.toUpperCase()+' SERVING',e.shopper.name.toUpperCase());break;
+    case 'staffHired':chime([784,988,1319]);toast(e.worker.name+' is walking in to start work!',2200);persist();break;
+    case 'staffArrived':toast(e.worker.name+(e.worker.station==='register'?' is at the register.':' is ready to help.'));break;
+    case 'staffAssigned':case 'workerDropped':toast(e.worker.name+(e.station==='register'?' is on the register now.':' is free now.'));persist();break;
+    case 'staffLeaving':toast(e.afterTask?e.worker.name+' will finish this customer, then wave goodbye.':e.worker.name+' waves goodbye. 👋',2200);{const m=people.get(e.worker.walker);if(m)m.wave=2;}persist();break;
+    case 'staffRenamed':persist();break;
+    case 'cheered':{const m=people.get(e.worker.walker);if(m)m.wave=.8;chime([988,1319,1568],'sine',.08);toast('Go, '+e.worker.name+'! ✨ Super speed for 10 seconds.');break;}
+    case 'staffAlert':toast(e.reason,2600);tone(false);break;
+    case 'serviceInterrupted':if(e.shopper)say(meshOf(e.shopper),'⏳ Ready to pay!');break;
   }
   refresh();
 }
@@ -554,7 +579,30 @@ function startDay(){
   toast('Day '+S.day+': serve '+dayGoal(S)+' customers!',2200);if(!touchMode.matches)canvas.focus({preventScroll:true});
 }
 $('next-day').onclick=startDay;
-function modalOpen(){return !$('panel').hidden||!$('day-panel').hidden||!$('save-notice').hidden;}
+function renderStaffPanel(){
+  const roster=$('staff-roster'),cands=$('staff-candidates');roster.replaceChildren();cands.replaceChildren();
+  const working=S.staff.filter(w=>w.status!=='leaving');
+  $('staff-count').textContent=working.length+' of '+STAFF_LIMIT;
+  for(const w of working){
+    const row=document.createElement('div');row.className='shop-item';
+    const icon=document.createElement('span');icon.className='shop-icon';icon.textContent=ROLES[w.role].emoji;
+    const text=document.createElement('div');const t=document.createElement('strong');t.textContent=w.name;const d=document.createElement('small');d.textContent=ROLES[w.role].name+' · '+TRAITS[w.trait].name+(w.station==='register'?' · on the register':'');text.append(t,d);
+    const b=document.createElement('button');b.type='button';b.textContent='Find';b.setAttribute('aria-label','Find '+w.name);b.onclick=()=>{closeStaff();select({kind:'staff',id:w.id});const m=people.get(w.walker);if(m){mgr.target.x=m.x;mgr.target.z=m.z;clampTarget();updateCutaway();}};
+    row.append(icon,text,b);roster.append(row);
+  }
+  if(!S.candidates.length){const p=document.createElement('p');p.className='staff-empty';p.textContent='Nobody else is looking for work today. Check again tomorrow!';cands.append(p);}
+  for(const c of S.candidates){
+    const row=document.createElement('div');row.className='shop-item';
+    const icon=document.createElement('span');icon.className='shop-icon';icon.textContent=ROLES[c.role].emoji;
+    const text=document.createElement('div');const t=document.createElement('strong');t.textContent=c.name+' · '+ROLES[c.role].name;const d=document.createElement('small');d.textContent=TRAITS[c.trait].name+': '+TRAITS[c.trait].desc+' Wage '+money(c.wage)+'/hr (payday comes later).';text.append(t,d);
+    const b=document.createElement('button');b.type='button';b.textContent='Hire';b.setAttribute('aria-label','Hire '+c.name);b.disabled=working.length>=STAFF_LIMIT;b.onclick=()=>{const r=run('hire',c.id);if(!r.ok)toast(r.reason);renderStaffPanel();};
+    row.append(icon,text,b);cands.append(row);
+  }
+}
+function openStaff(){clearInput();renderStaffPanel();$('staff-panel').hidden=false;simClock.paused=true;}
+function closeStaff(){$('staff-panel').hidden=true;if($('day-panel').hidden)simClock.paused=false;refresh();}
+$('staff-btn').onclick=openStaff;$('staff-close').onclick=closeStaff;
+function modalOpen(){return !$('panel').hidden||!$('day-panel').hidden||!$('save-notice').hidden||!$('staff-panel').hidden;}
 // If the saved shop could not be read, ask before replacing it.
 if(!saveAllowed){
   $('save-notice').hidden=false;
@@ -576,6 +624,7 @@ function drawNavDebug(){
 if(navigator.webdriver||params.has('fixture')){
   window.seaside={
     state:()=>JSON.parse(JSON.stringify(S)),
+    staffMesh:id=>{const w=workerById(S,id);const m=w&&people.get(w.walker);return m?{x:m.x,z:m.z}:null;},
     customerMesh:()=>{const m=meshOf(S.shoppers[0]);return m?{x:m.x,z:m.z}:null;},
     forcePayment:type=>{forcedPayment=type;},
     place:(x,z,yaw)=>{cam.position.x=x;cam.position.z=z;if(yaw!==undefined)cam.rotation.y=yaw;},
@@ -583,7 +632,7 @@ if(navigator.webdriver||params.has('fixture')){
     setMode:m=>setMode(m),
     managerCamera:()=>({x:mgr.target.x,z:mgr.target.z,radius:mgr.radius,alpha:mgr.alpha,beta:mgr.beta}),
     // Screen position (CSS px) of a shelf, the register or the customer, for real taps in tests.
-    screenOf:(kind,product)=>{const pos=kind==='register'?{x:checkout.x,z:checkout.z,y:1}:kind==='customer'?(m=>({x:m.x,z:m.z,y:1}))(meshOf(S.shoppers.find(x=>x.walker===product)??S.shoppers[0])):product===6?{x:FREEZER.x,z:FREEZER.z,y:.8}:{...SHELVES.find(s=>s.product===product),y:1.2};
+    screenOf:(kind,product)=>{const pos=kind==='register'?{x:checkout.x,z:checkout.z,y:1}:kind==='customer'?(m=>({x:m.x,z:m.z,y:1}))(meshOf(S.shoppers.find(x=>x.walker===product)??S.shoppers[0])):kind==='staff'?(m=>({x:m.x,z:m.z,y:1}))(people.get(workerById(S,product).walker)):kind==='floor'?{x:product.x,z:product.z,y:0}:product===6?{x:FREEZER.x,z:FREEZER.z,y:.8}:{...SHELVES.find(s=>s.product===product),y:1.2};
       const r=canvas.getBoundingClientRect(),w=engine.getRenderWidth(),h=engine.getRenderHeight();
       const v=V.Project(new V(pos.x,pos.y,pos.z),B.Matrix.Identity(),scene.getTransformMatrix(),mgr.viewport.toGlobal(w,h));
       return {x:r.left+v.x*r.width/w,y:r.top+v.y*r.height/h};},
@@ -646,7 +695,7 @@ $('action').addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!moda
 $('action').addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preventDefault();lastTouchAction=performance.now();interact();}});
 $('action').onclick=e=>{if(e.pointerType!=='touch'&&(e.detail===0||performance.now()-lastTouchAction>500))interact();};
 // ---- Manager view (issue #4): an angled overhead camera over the same shop ----
-let mode='manager',userPaused=false,selected=null;
+let mode='manager',userPaused=false,selected=null,renaming=null,byeConfirm=null;
 const mgr=new B.ArcRotateCamera('manager',-Math.PI/2,.95,17,new V(.4,0,-.6),scene);
 mgr.inputs.clear();mgr.minZ=.1;mgr.maxZ=120;mgr.fov=.9;
 mgr.lowerBetaLimit=.55;mgr.upperBetaLimit=1.15;mgr.lowerRadiusLimit=8;mgr.upperRadiusLimit=26;
@@ -681,10 +730,11 @@ function selectedPosition(sel){
   if(!sel)return null;
   if(sel.kind==='register')return {x:checkout.x,z:checkout.z,w:3.2,d:1.9};
   if(sel.kind==='customer'){const m=people.get(sel.walker);return m?{x:m.x,z:m.z,w:.9,d:.9}:null;}
+  if(sel.kind==='staff'){const w=workerById(S,sel.id);const m=w&&people.get(w.walker);return m?{x:m.x,z:m.z,w:.9,d:.9}:null;}
   if(sel.product===6)return {x:FREEZER.x,z:FREEZER.z,w:2.8,d:1.3};
   const s=SHELVES.find(s=>s.product===sel.product);return s?{x:s.x,z:s.z,w:2.3,d:3.3}:null;
 }
-function select(sel){selected=sel;renderSelection();if(sel)tone();}
+function select(sel){selected=sel;renaming=null;byeConfirm=null;renderSelection();if(sel)tone();}
 function freeSlotFor(product){const used=takenSlots(S);return items.find(i=>i.slot.product===product&&!used.has(i.slot.id))?.slot;}
 function cardButton(label,onClick,enabled=true,primary=false){const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=!enabled;if(primary)b.className='primary';b.onclick=onClick;return b;}
 // The contextual card for whatever is selected. Re-rendered after every change.
@@ -702,12 +752,27 @@ function renderSelection(){
     note='Shoppers fill their own baskets. Lend a hand to make them faster!';
   }else if(selected.kind==='register'){
     const h=head(),sv=S.register.serving,svName=sv&&shopperById(S,sv.shopper)?.name;title='🧾 Register';
-    text=sv?'Pip is serving '+svName+'…':h?h.name+"'s order is ready to pay."+(S.queue.length>1?' '+(S.queue.length-1)+' more in line.':''):S.dayDone?'The shop is closed for today.':S.shoppers.length?'Nobody is ready to pay yet.':'Waiting for the next customer.';
+    const cashier=registerWorker(S);
+    text=sv?(workerById(S,sv.worker)?.name??'Pip')+' is serving '+svName+'…':h?h.name+"'s order is ready to pay."+(S.queue.length>1?' '+(S.queue.length-1)+' more in line.':''):S.dayDone?'The shop is closed for today.':S.shoppers.length?'Nobody is ready to pay yet.':'Waiting for the next customer.';
     if(sv){const bar=document.createElement('div');bar.className='serve-progress';const fill=document.createElement('i');fill.style.transform='scaleX('+(1-sv.remaining/sv.duration).toFixed(3)+')';bar.append(fill);actions.append(bar);}
     actions.append(cardButton('Serve customer',()=>{const r=run('openCheckout',{payment:forcedPayment??undefined});if(!r.ok){toast(r.reason);tone(false);}},!!h&&!sv,true));
     const auto=cardButton(S.register.auto?'Auto serve: On':'Auto serve: Off',()=>run('setAutoServe',!S.register.auto));auto.setAttribute('aria-pressed',String(S.register.auto));auto.classList.toggle('on',S.register.auto);actions.append(auto);
     if(canUndo())actions.append(cardButton('Undo last item',undo));
-    note=S.register.auto?'Pip, your starter helper, serves the line for smaller tips. Serve yourself to practise the math and earn full tips.':'Do the checkout math yourself for full tips, or turn on Auto serve and let Pip, your starter helper, do it.';
+    if(cashier)actions.append(cardButton(ROLES.cashier.emoji+' '+cashier.name,()=>select({kind:'staff',id:cashier.id})));
+    note=!cashier?'No cashier on the register. Hire one from Staff, or drop a cashier here. You can always serve by hand.':S.register.auto?cashier.name+' serves the line for smaller tips. Serve yourself to practise the math and earn full tips.':'Do the checkout math yourself for full tips, or turn on Auto serve and let '+cashier.name+' do it.';
+  }else if(selected.kind==='staff'){
+    const worker=workerById(S,selected.id);
+    if(!worker||worker.status==='leaving'){select(null);return;}
+    const role=ROLES[worker.role],trait=TRAITS[worker.trait],sv=S.register.serving;
+    title=role.emoji+' '+worker.name;
+    const doing=sv?.worker===worker.id?'Serving '+(shopperById(S,sv.shopper)?.name??'a customer'):worker.status==='arriving'?'Walking in':worker.station==='register'?'At the register':worker.role==='clerk'?'Ready to stock shelves (coming soon)':'Free to help';
+    text=role.name+' · '+trait.name+': '+trait.desc+' · '+doing;
+    actions.append(cardButton('✨ Cheer',()=>{const r=run('cheer',worker.id);if(!r.ok)toast(r.reason);},S.time>=worker.cheerReadyAt,true));
+    if(worker.role==='cashier')actions.append(cardButton(worker.station==='register'?'Take off register':'Put on register',()=>{const r=run('assignStation',worker.id,worker.station==='register'?null:'register');if(!r.ok){toast(r.reason);tone(false);}}));
+    actions.append(cardButton('Rename',()=>{renaming=renaming===worker.id?null:worker.id;renderSelection();}));
+    const bye=cardButton(byeConfirm===worker.id?'Tap again to say goodbye':'Say goodbye',()=>{if(byeConfirm!==worker.id){byeConfirm=worker.id;renderSelection();return;}byeConfirm=null;run('dismiss',worker.id);select(null);});bye.classList.add('bye');actions.append(bye);
+    if(renaming===worker.id){const f=document.createElement('form');f.className='rename';const i=document.createElement('input');i.value=worker.name;i.maxLength=14;i.setAttribute('aria-label','New name for '+worker.name);const b=document.createElement('button');b.type='submit';b.textContent='Save';f.append(i,b);f.onsubmit=ev=>{ev.preventDefault();const r=run('renameWorker',worker.id,i.value);if(!r.ok)toast(r.reason);renaming=null;renderSelection();};actions.prepend(f);setTimeout(()=>i.focus(),0);}
+    note=worker.starter?'Pip is your free starter helper.':'Wage '+money(role.wage)+' an hour. Payday arrives in a later update.';
   }else if(selected.kind==='customer'){
     const sh=S.shoppers.find(x=>x.walker===selected.walker);
     if(!sh||sh.state==='leaving'){select(null);return;}
@@ -735,10 +800,27 @@ $('pause').onclick=()=>{userPaused=!userPaused;$('pause').textContent=userPaused
 // Touch and mouse gestures for the manager camera. A small movement threshold separates taps from drags.
 const touches=new Map();let gesture=null;
 const TAP_SLOP=9;
+// The Helping Hand: press and hold a worker for half a second to pick them up, then drag and drop.
+const HOLD_MS=450;let holdTimer=null,carrying=null;
+function floorPoint(clientX,clientY){const r=canvas.getBoundingClientRect();const ray=scene.createPickingRay(clientX-r.left,clientY-r.top,B.Matrix.Identity(),mgr);if(Math.abs(ray.direction.y)<1e-4)return null;const t=-ray.origin.y/ray.direction.y;return t>0?{x:ray.origin.x+ray.direction.x*t,z:ray.origin.z+ray.direction.z*t}:null;}
+function staffAt(clientX,clientY){const r=canvas.getBoundingClientRect();const hit=scene.pick(clientX-r.left,clientY-r.top,m=>!!m.metadata?.pick?.staff&&m.isEnabled(),false,mgr);return hit?.hit?workerById(S,hit.pickedMesh.metadata.pick.staff):null;}
+function startCarry(worker){
+  const m=people.get(worker.walker);if(!m||worker.status==='leaving')return;
+  carrying={worker,mesh:m};m.carried=true;gesture={kind:'carry'};clearTimeout(holdTimer);holdTimer=null;
+  say(m,'Wheee! 🙌');chime([660,990],'sine',.08);select({kind:'staff',id:worker.id});
+}
+function endCarry(clientX,clientY){
+  const {worker,mesh}=carrying;carrying=null;mesh.carried=false;
+  const p=floorPoint(clientX,clientY)||{x:mesh.x,z:mesh.z};
+  const r=run('dropWorker',worker.id,p.x,p.z);if(!r.ok){toast(r.reason);tone(false);}
+  const w=S.walkers.find(x=>x.id===worker.walker);if(w){mesh.x=w.x;mesh.z=w.z;}mesh.tag=null;
+}
 canvas.addEventListener('pointerdown',e=>{
   if(mode!=='manager'||modalOpen())return;
   e.preventDefault();canvas.setPointerCapture(e.pointerId);
   touches.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,t:performance.now(),button:e.button,shift:e.shiftKey});
+  if(touches.size===1&&e.button===0){const worker=staffAt(e.clientX,e.clientY);if(worker)holdTimer=setTimeout(()=>{if(gesture?.kind==='one'&&!gesture.moved)startCarry(worker);},HOLD_MS);}
+  else{clearTimeout(holdTimer);holdTimer=null;}
   if(touches.size===1)gesture={kind:'one',moved:false};
   else if(touches.size===2){const [a,b]=[...touches.values()];gesture={kind:'two',d:Math.hypot(a.x-b.x,a.y-b.y)||1,ang:Math.atan2(b.y-a.y,b.x-a.x),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};}
   else gesture=null;
@@ -746,8 +828,9 @@ canvas.addEventListener('pointerdown',e=>{
 canvas.addEventListener('pointermove',e=>{
   if(mode!=='manager'||!touches.has(e.pointerId))return;
   const t=touches.get(e.pointerId),dx=e.clientX-t.x,dy=e.clientY-t.y;t.x=e.clientX;t.y=e.clientY;
+  if(gesture?.kind==='carry'&&carrying){const p=floorPoint(e.clientX,e.clientY);if(p){carrying.mesh.x=Math.max(-7.5,Math.min(7.5,p.x));carrying.mesh.z=Math.max(-7,Math.min(7,p.z));}return;}
   if(gesture?.kind==='one'){
-    if(!gesture.moved&&Math.hypot(t.x-t.sx,t.y-t.sy)>TAP_SLOP)gesture.moved=true;
+    if(!gesture.moved&&Math.hypot(t.x-t.sx,t.y-t.sy)>TAP_SLOP){gesture.moved=true;clearTimeout(holdTimer);holdTimer=null;}
     if(!gesture.moved)return;
     // Right or middle mouse button (or shift-drag) orbits; everything else pans.
     if(t.button===2||t.button===1||t.shift){mgr.alpha-=dx*.006;mgr.beta=Math.max(mgr.lowerBetaLimit,Math.min(mgr.upperBetaLimit,mgr.beta-dy*.004));}
@@ -761,7 +844,8 @@ canvas.addEventListener('pointermove',e=>{
 });
 function endTouch(e){
   if(!touches.has(e.pointerId))return;
-  const t=touches.get(e.pointerId);touches.delete(e.pointerId);
+  const t=touches.get(e.pointerId);touches.delete(e.pointerId);clearTimeout(holdTimer);holdTimer=null;
+  if(gesture?.kind==='carry'&&carrying){endCarry(e.clientX,e.clientY);if(touches.size===0)gesture=null;return;}
   if(e.type==='pointerup'&&gesture?.kind==='one'&&!gesture.moved&&performance.now()-t.t<600&&t.button===0)pickAt(e.clientX,e.clientY);
   // Lifting one finger of a pinch must not turn the other finger into a tap.
   if(touches.size===0)gesture=null;else if(gesture)gesture={kind:'one',moved:true};
@@ -787,6 +871,8 @@ function animCustomerIdle(c,dt){c.phase=(c.phase||0)+dt*1.8;c.body.position.y=re
 // gliding to smooth the motion. After the walker leaves through the door, the mesh
 // takes a few more steps outside and disappears.
 function animCustomer(c,dt,realDt=dt){
+  // Picked up by the Helping Hand: dangle above the floor and wiggle.
+  if(c.carried){c.root.position.set(c.x,.75,c.z);c.phase=(c.phase||0)+dt*14;c.legs[0].rotation.x=Math.sin(c.phase)*.6;c.legs[1].rotation.x=-Math.sin(c.phase)*.6;return;}
   const w=S.walkers.find(x=>x.id===c.walkerId);
   let tx,tz,state;
   if(w){tx=w.x;tz=w.z;state=w.state;c.simState=state;}
@@ -794,7 +880,7 @@ function animCustomer(c,dt,realDt=dt){
   const dx=tx-c.x,dz=tz-c.z,d=Math.hypot(dx,dz),max=2.4*realDt,walking=d>.015;
   if(d>max){c.x+=dx/d*max;c.z+=dz/d*max;}else{c.x=tx;c.z=tz;}
   c.root.position.set(c.x,0,c.z);
-  const want=walking?Math.atan2(dx,dz):state==='wait'?0:c.root.rotation.y;
+  const want=walking?Math.atan2(dx,dz):w?(w.heading??c.root.rotation.y):c.root.rotation.y;
   let diff=want-c.root.rotation.y;diff=Math.atan2(Math.sin(diff),Math.cos(diff));c.root.rotation.y+=diff*Math.min(1,dt*(walking?9:6));
   c.phase=(c.phase||0)+dt*(walking?9:1.8);
   const swing=walking&&!reduceMotion?Math.sin(c.phase)*.55:0;
@@ -813,7 +899,8 @@ function tick(){
   for(const [id,m] of people){animCustomer(m,dt,realDt);if(m.state==='gone'){disposeCustomer(m);people.delete(id);}}
   if(selected?.kind==='customer'){const m=people.get(selected.walker);if(m)selRing.position.set(m.x,.04,m.z);}
   if(selected?.kind==='register'&&S.register.serving&&mode==='manager'){const f=document.querySelector('.serve-progress i');if(f)f.style.transform='scaleX('+(1-S.register.serving.remaining/S.register.serving.duration).toFixed(3)+')';}
-  if(helper&&helper.root.isEnabled())animCustomerIdle(helper,dt);
+  syncStaffMeshes();
+  if(selected?.kind==='staff'){const w=workerById(S,selected.id);const m=w&&people.get(w.walker);if(m)selRing.position.set(m.x,.04,m.z);}
   const near=[...people.values()].some(c=>Math.hypot(c.x-DOOR.x,c.z-DOOR.z)<1.5)||(cam.position.z<-5.9&&Math.abs(cam.position.x)<1.6);
   for(const d of doors){d.open+=((near?1:0)-d.open)*Math.min(1,dt*6);d.mesh.position.x=d.side*(.55+.98*d.open);}
   if(!reduceMotion){

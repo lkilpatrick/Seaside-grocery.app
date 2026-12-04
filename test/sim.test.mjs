@@ -140,7 +140,8 @@ test('closing time pays the tip jar once and starts the next day', () => {
   assert.equal(s.cash, cash + jar);
   assert.ok(C.startDay(s).ok);
   assert.equal(dayGoal(s), 5);
-  assert.deepEqual([s.shoppers.length, s.queue.length, s.walkers.length, s.assisted.length], [0, 0, 0, 0], 'a fresh shop floor');
+  assert.deepEqual([s.shoppers.length, s.queue.length, s.walkers.filter(w => w.role !== 'staff').length, s.assisted.length], [0, 0, 0, 0], 'a fresh shop floor');
+  assert.equal(s.staff.length, 1, 'Pip is back at work');
   C.newCustomer(s);
   assert.equal(s.shoppers[0].tutorial, false, 'tutorial does not repeat');
 });

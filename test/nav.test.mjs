@@ -96,7 +96,7 @@ test('two shoppers swapping ends of one aisle both get through without overlappi
 test('a customer walks in, waits at the counter, then walks out through the door', () => {
   const s = createState({ seed: 1 });
   C.newCustomer(s);
-  const w = s.walkers[0], sh = s.shoppers[0];
+  const sh = s.shoppers[0], w = s.walkers.find(x => x.id === sh.walker);
   C.collect(s, 'shelf2-l0-e0');
   let t = 0;
   while (!sh.atCounter && t < 20) { C.tick(s, 0.1); t += 0.1; }

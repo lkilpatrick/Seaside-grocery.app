@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.5.1 · Auto serve')).toBeVisible();
+  await expect(page.getByText('Version 0.6.0 · Hire your team')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -331,6 +331,13 @@ async function tapUntil(page: Page, info: any, kind: string, id: number, text: s
     await expect(page.locator('#select-card')).toContainText(text, {timeout: 1500});
   }).toPass({timeout: 20000});
 }
+// Shoppers in line can stand in front of the register, so tap again until its card shows.
+async function openRegister(page: Page, info: any) {
+  await expect(async () => {
+    await tapScreen(page, info, 'register');
+    await expect(page.getByRole('button',{name:/Serve customer|Auto serve/}).first()).toBeVisible({timeout: 1500});
+  }).toPass({timeout: 20000});
+}
 const cameraOf = (page: Page) => page.evaluate(() => (window as any).seaside.managerCamera());
 
 test('fresh game opens in manager view and serves Alex without walking', async ({page},info) => {
@@ -430,8 +437,8 @@ test('customers walk in by themselves, wait at the counter, then walk out', asyn
   await page.locator('#answer').fill('3.50');
   await page.getByRole('button',{name:'Confirm'}).click();
   await expect.poll(() => page.evaluate(() => (window as any).seaside.state().walkers.map((w: any) => w.state).join(',')), {timeout:10000}).toContain('leave');
-  // Alex (walker 1) reaches the door and is gone; Sam is already walking in.
-  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().walkers.every((w: any) => w.id !== 1)), {timeout:20000}).toBe(true);
+  // Alex reaches the door and is gone; Sam is already walking in.
+  await expect.poll(() => page.evaluate(() => !(window as any).seaside.state().shoppers.some((x: any) => x.name === 'Alex')), {timeout:30000}).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -505,7 +512,7 @@ test('Day 1 can be finished from the manager view without walking, using auto se
   }).toPass({timeout:240000, intervals:[2000]});
   await expect(page.locator('#day-stats')).toContainText('by Pip');
   // Closing time sends everyone home: anyone still inside is on their way out.
-  expect(await page.evaluate(() => (window as any).seaside.state().walkers.every((w: any) => w.state === 'leave'))).toBe(true);
+  expect(await page.evaluate(() => (window as any).seaside.state().walkers.filter((w: any) => w.role !== 'staff').every((w: any) => w.state === 'leave'))).toBe(true);
   await page.locator('.shop-item',{hasText:'Shop bell'}).getByRole('button').click();
   await page.getByRole('button',{name:'Open Day 2 ▶'}).click();
   await page.reload();
@@ -519,7 +526,7 @@ test('Back keeps the same payment, and Pip cannot serve while you are', async ({
   await expect.poll(() => page.evaluate(() => (window as any).seaside.state().shoppers[0]?.state), {timeout:30000}).toBe('waiting-help');
   await tapScreen(page,info,'shelf',2);
   await page.getByRole('button',{name:/^Pick 1 for/}).click();
-  await tapScreen(page,info,'register');
+  await openRegister(page,info);
   await page.getByRole('button',{name:'Serve customer'}).click();
   const details = await page.locator('#details').innerText();
   await page.locator('#answer').fill('0.01');
@@ -527,16 +534,87 @@ test('Back keeps the same payment, and Pip cannot serve while you are', async ({
   await expect(page.locator('#feedback')).toContainText('Not quite');
   await page.getByRole('button',{name:'Back'}).click();
   await expect(page.locator('#panel')).toBeHidden();
-  await tapScreen(page,info,'register');
+  await openRegister(page,info);
   await page.getByRole('button',{name:'Serve customer'}).click();
   await expect(page.locator('#details')).toHaveText(details);
   // While the register is open, switching on auto serve does not start a second service.
   await page.getByRole('button',{name:'Back'}).click();
-  await tapScreen(page,info,'register');
+  await openRegister(page,info);
   await page.getByRole('button',{name:'Auto serve: Off'}).click();
   await expect.poll(() => page.evaluate(() => !!(window as any).seaside.state().register.serving), {timeout:20000}).toBe(true);
   await expect(page.getByRole('button',{name:'Serve customer'})).toBeDisabled();
   await expect(page.locator('#select-card')).toContainText('Pip is serving Alex');
   await expect(page.locator('#sales')).toHaveText('1',{timeout:30000});
   expect(await page.evaluate(() => (window as any).seaside.state().today.auto)).toBe(1);
+});
+
+// ---- Staff (issue #8) ----
+// Press and hold for longer than the pick-up delay, drag, and release: on a phone with real touch events.
+async function holdAndDrag(page: Page, info: any, from: {x:number,y:number}, to: {x:number,y:number}) {
+  if (info.project.name === 'mobile-chromium') {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:from.x,y:from.y,id:1}]});
+    await page.waitForTimeout(800);
+    for (let i=1;i<=10;i++) await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:from.x+(to.x-from.x)*i/10,y:from.y+(to.y-from.y)*i/10,id:1}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await cdp.detach();
+  } else {
+    await page.mouse.move(from.x,from.y); await page.mouse.down(); await page.waitForTimeout(800);
+    await page.mouse.move(to.x,to.y,{steps:10}); await page.mouse.up();
+  }
+}
+const screenOf = (page: Page, kind: string, arg?: any) => page.evaluate(([k,a]) => (window as any).seaside.screenOf(k,a), [kind,arg] as const);
+
+test('hire a cashier, drop them on the register, cheer them, and say goodbye', async ({page},info) => {
+  test.setTimeout(150000);
+  const errors = await ready(page,'manager');
+  await page.getByRole('button',{name:'👥 Staff (1)'}).click();
+  await expect(page.locator('#staff-panel')).toContainText('Pip');
+  const t1 = await page.evaluate(() => (window as any).seaside.state().time);
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(() => (window as any).seaside.state().time)).toBe(t1);
+  // Make sure there is a cashier to hire (candidates are random per shop).
+  const cand = await page.evaluate(() => (window as any).seaside.state().candidates.find((c: any) => c.role==='cashier'));
+  test.skip(!cand, 'no cashier among this seed\'s candidates');
+  await page.getByRole('button',{name:'Hire '+cand.name}).click();
+  await page.getByRole('button',{name:'Back to the shop'}).click();
+  await expect(page.getByRole('button',{name:'👥 Staff (2)'})).toBeVisible();
+  const id = await page.evaluate(n => (window as any).seaside.state().staff.find((w: any) => w.name===n).id, cand.name);
+  await expect.poll(() => page.evaluate(i => (window as any).seaside.state().staff.find((w: any) => w.id===i).status, id), {timeout:30000}).toBe('idle');
+  // Take Pip off the register, then pick the new cashier up and drop them on it.
+  await tapUntil(page,info,'register',undefined as any,'Register');
+  await page.getByRole('button',{name:'🧾 Pip'}).click();
+  await page.getByRole('button',{name:'Take off register'}).click();
+  await expect(async () => {
+    await holdAndDrag(page,info,await screenOf(page,'staff',id),await screenOf(page,'floor',{x:6.05,z:-2.95}));
+    expect(await page.evaluate(i => (window as any).seaside.state().staff.find((w: any) => w.id===i).station, id)).toBe('register');
+  }).toPass({timeout:30000});
+  await tapUntil(page,info,'register',undefined as any,'Register');
+  await page.getByRole('button',{name:'🧾 '+cand.name}).click();
+  await expect(page.locator('#select-card')).toContainText('At the register');
+  await page.getByRole('button',{name:'✨ Cheer'}).click();
+  await expect(page.getByRole('button',{name:'✨ Cheer'})).toBeDisabled();
+  await page.getByRole('button',{name:'Say goodbye'}).click();
+  await page.getByRole('button',{name:'Tap again to say goodbye'}).click();
+  await expect.poll(() => page.evaluate(i => (window as any).seaside.state().staff.some((w: any) => w.id===i), id), {timeout:40000}).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('your team is saved: hire, rename, reload', async ({page},info) => {
+  await ready(page,'manager');
+  await page.getByRole('button',{name:'👥 Staff (1)'}).click();
+  const cand = await page.evaluate(() => (window as any).seaside.state().candidates[0]);
+  await page.getByRole('button',{name:'Hire '+cand.name}).click();
+  await page.getByRole('button',{name:'Back to the shop'}).click();
+  await tapUntil(page,info,'register',undefined as any,'Register');
+  await page.getByRole('button',{name:'🧾 Pip'}).click();
+  await page.getByRole('button',{name:'Rename'}).click();
+  await page.getByRole('textbox',{name:'New name for Pip'}).fill('Captain Pip');
+  await page.getByRole('button',{name:'Save'}).click();
+  await expect(page.locator('#sel-title')).toContainText('Captain Pip');
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  const names = await page.evaluate(() => (window as any).seaside.state().staff.map((w: any) => w.name));
+  expect(names).toEqual(['Captain Pip', cand.name]);
+  expect(await page.evaluate(() => (window as any).seaside.state().cash)).toBe(10000);
 });

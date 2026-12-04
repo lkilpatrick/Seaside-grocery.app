@@ -3,12 +3,13 @@
 import { PRODUCTS, START_CASH } from './catalog.js';
 import { allSlots } from './layout.js';
 import { seedFrom } from './rng.js';
+import { CASHIER_SPOT, IDLE_SPOTS, candidatesFor } from './staff.js';
 
 export const STATE_VERSION = 2;
 
 export function createState({ seed = Date.now(), progress = null } = {}) {
   const rngSeed = seedFrom(seed);
-  return {
+  const s = {
     version: STATE_VERSION,
     seed: rngSeed,
     rng: progress?.rng ?? rngSeed,
@@ -39,7 +40,32 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     walkers: [],
     nextWalker: 1,
     booked: [],
+    // Staff (issue #8). Money is only saved as it stood at the start of the day ("banked"),
+    // so reloading mid-day can never be used to earn the same sales twice.
+    staff: [],
+    tasks: [],
+    nextTask: 1,
+    nextStaffId: progress?.nextStaffId ?? 1,
+    staffGranted: !!progress?.staffGranted,
+    banked: progress?.cash ?? START_CASH,
+    candidates: [],
   };
+  // Pip, the free starter cashier, is given once per shop. The grant is saved, so reloading cannot farm it.
+  const roster = progress?.staff ? progress.staff.map(w => ({ ...w })) : [];
+  if (!s.staffGranted) { roster.push({ id: 's0', name: 'Pip', role: 'cashier', trait: 'starter', station: 'register', starter: true, look: 0 }); s.staffGranted = true; }
+  for (const r of roster) addStaffToFloor(s, r);
+  s.candidates = candidatesFor(rngSeed, s.day, s.staff.map(w => w.name));
+  return s;
+}
+// Puts a worker in the shop at their station (start of day), without walking in.
+export function addStaffToFloor(s, r) {
+  const idleIndex = s.staff.filter(w => w.station !== 'register').length;
+  const spot = r.station === 'register' ? CASHIER_SPOT : IDLE_SPOTS[idleIndex % IDLE_SPOTS.length];
+  const w = { id: s.nextWalker++, role: 'staff', state: 'walk', x: spot.x, z: spot.z, heading: r.station === 'register' ? Math.PI : 0, route: [], speed: 1 };
+  s.walkers.push(w);
+  const worker = { id: r.id, name: r.name, role: r.role, trait: r.trait, station: r.station ?? null, starter: !!r.starter, look: r.look ?? 0, walker: w.id, status: 'idle', task: null, cheerUntil: -1, cheerReadyAt: 0 };
+  s.staff.push(worker);
+  return worker;
 }
 
 export const dayGoal = s => Math.min(3 + s.day, 8);
@@ -87,5 +113,9 @@ export function stars(s) {
 }
 // The part of the state that is kept between sessions.
 export function progressOf(s) {
-  return { day: s.day, cash: s.cash, owned: [...s.owned], served: s.served, best: s.best, rng: s.rng };
+  return {
+    day: s.day, cash: s.banked, owned: [...s.owned], served: s.served, best: s.best, rng: s.rng,
+    staff: s.staff.filter(w => w.status !== 'leaving').map(w => ({ id: w.id, name: w.name, role: w.role, trait: w.trait, station: w.station, starter: w.starter, look: w.look })),
+    staffGranted: s.staffGranted, nextStaffId: s.nextStaffId,
+  };
 }

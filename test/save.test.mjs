@@ -21,7 +21,9 @@ test('a v0.3.0 save migrates with day, cash, upgrades, served and best streak', 
   const store = memoryStorage({ [KEY_V1]: JSON.stringify({ day: 3, cash: 12345, owned: ['freezer', 'bell'], served: 9, best: 4 }) });
   const { progress, source } = loadProgress(store);
   assert.equal(source, 'v1');
-  assert.deepEqual({ ...progress, rng: undefined }, { day: 3, cash: 12345, owned: ['freezer', 'bell'], served: 9, best: 4, rng: undefined });
+  assert.deepEqual({ day: progress.day, cash: progress.cash, owned: progress.owned, served: progress.served, best: progress.best }, { day: 3, cash: 12345, owned: ['freezer', 'bell'], served: 9, best: 4 });
+  assert.equal(progress.staff, undefined, 'v1 saves had no staff');
+  assert.equal(progress.staffGranted, false);
   const s = createState({ seed: 1, progress });
   assert.equal(s.day, 3);
   assert.ok(s.owned.includes('freezer'));
