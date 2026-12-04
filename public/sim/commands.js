@@ -3,6 +3,8 @@
 // and leaves the state exactly as it was.
 import { PRODUCTS, UPGRADES, NAMES, TUTORIAL_ORDERS, BASKET_LIMIT, money } from './catalog.js';
 import { nextRandom, pickRandom } from './rng.js';
+import { DOOR, COUNTER_SPOT } from './layout.js';
+import { gridFor, routeTo, stepWalker } from './nav.js';
 import {
   dayGoal, owns, unlockedProducts, patienceFor, slotById, basketProducts, countOf,
   basketTotal, orderComplete, stars,
@@ -40,7 +42,12 @@ export function newCustomer(s) {
   s.orderCount++;
   s.lastName = base.name;
   s.order = { id: 'o' + s.orderCount + '-d' + s.day, ...base, maxPatience, patience: maxPatience, arrived: false, look: Math.floor(nextRandom(s) * 4294967296) };
-  return ok([{ type: 'customer', order: s.order }]);
+  // The customer walks in from the front door to the counter along the navigation grid.
+  const w = { id: s.nextWalker++, orderId: s.order.id, role: 'customer', state: 'enter', x: DOOR.x, z: DOOR.z, heading: 0, route: [] };
+  const route = routeTo(gridFor(s.owned), w, COUNTER_SPOT);
+  s.walkers.push(w);
+  s.order.walker = w.id;
+  return ok([{ type: 'customer', order: s.order, walker: w }, ...(route.ok ? [] : [{ type: 'noRoute', walker: w.id, reason: route.reason }])]);
 }
 
 export function customerArrived(s) {
@@ -135,20 +142,34 @@ export function finalizeSale(s) {
   s.cash += c.total; s.served++; t.sales++; t.earn += c.total; t.tips += tip; s.tipJar += tip;
   s.booked = [...s.booked.slice(-49), c.txId];
   const sale = { type: 'sale', txId: c.txId, total: c.total, tip, first, streak: t.streak, order: o, slots: [...s.basket] };
+  const w = s.walkers.find(x => x.id === o.walker);
+  if (w) { w.state = 'leave'; routeTo(gridFor(s.owned), w, DOOR); }
   s.basket = []; s.checkout = null; s.order = null;
   const events = [sale];
   if (t.sales >= dayGoal(s)) { s.dayDone = true; events.push({ type: 'dayComplete' }); }
   return ok(events);
 }
 
-export function tick(s, dt) {
+// people: extra bodies to walk around (for example the player when walking in the shop).
+export function tick(s, dt, { people = [] } = {}) {
   s.time += dt;
+  const events = [];
+  const grid = gridFor(s.owned), everyone = [...s.walkers, ...people];
+  for (const w of s.walkers) {
+    const result = stepWalker(w, dt, grid, everyone);
+    if (result !== 'arrived') continue;
+    if (w.state === 'enter') {
+      w.state = 'wait'; w.heading = 0;
+      if (s.order && s.order.walker === w.id && !s.order.arrived) { s.order.arrived = true; events.push({ type: 'arrived', order: s.order }); }
+    } else if (w.state === 'leave') { w.state = 'gone'; events.push({ type: 'walkerGone', walker: w.id }); }
+  }
+  s.walkers = s.walkers.filter(w => w.state !== 'gone');
   const o = s.order;
   if (o && o.arrived && !s.checkout?.open && o.patience > 0) {
     o.patience = Math.max(0, o.patience - dt);
-    if (o.patience === 0) return ok([{ type: 'patienceOut', order: o }]);
+    if (o.patience === 0) events.push({ type: 'patienceOut', order: o });
   }
-  return ok();
+  return ok(events);
 }
 
 // Closing time: empty the tip jar into the store money, exactly once.
@@ -166,7 +187,7 @@ export function closeDay(s) {
 
 export function startDay(s) {
   if (!s.closed) return no('Close the shop first.');
-  s.closed = false; s.dayDone = false; s.order = null; s.basket = []; s.checkout = null;
+  s.closed = false; s.dayDone = false; s.order = null; s.basket = []; s.checkout = null; s.walkers = [];
   s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0 };
   s.orderCount = Math.max(s.orderCount, TUTORIAL_ORDERS.length);
   return ok([{ type: 'dayStarted', day: s.day, goal: dayGoal(s) }]);

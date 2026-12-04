@@ -1,4 +1,4 @@
-import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress } from './sim/index.js';
+import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress } from './sim/index.js';
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -56,8 +56,9 @@ function box(n,x,y,z,w,h,d,m,p=null){return mesh(n,'CreateBox',{width:w,height:h
 function sphere(n,x,y,z,sx,sy,sz,m,p=null){const o=mesh(n,'CreateSphere',{diameter:1,segments:10},x,y,z,m,p);o.scaling.set(sx,sy,sz);return o;}
 function cylinder(n,x,y,z,top,bottom,h,m,p=null,tess=14){return mesh(n,'CreateCylinder',{diameterTop:top,diameterBottom:bottom,height:h,tessellation:tess},x,y,z,m,p);}
 function node(n,x=0,y=0,z=0,parent=null){const o=new B.TransformNode(n,scene);if(parent)o.parent=parent;o.position.set(x,y,z);return o;}
-const obstacles=[];
-function obstacle(x,z,w,d){obstacles.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2});}
+// Blocking footprints come from the shared layout (public/sim/layout.js), so the player,
+// the navigation grid and future build mode always agree. Scene code only draws.
+function obstacle(){}
 function shadow(x,z,w,d,y=.015){const o=cylinder('soft contact',x,y,z,1,1,.006,M.shadow,null,24);o.scaling.set(w,1,d);return o;}
 function texMaterial(name,w,h,draw,emissive=false){
   const texture=new B.DynamicTexture(name,{width:w,height:h},scene,false);const ctx=texture.getContext();draw(ctx,w,h);texture.update();
@@ -231,12 +232,8 @@ const PANTS=[M.pants,material('khaki','#C9AE7C'),material('shorts teal','#2F7F7A
 const HATS=['none','sun','captain','bucket','none','sun'];
 const pick=list=>list[Math.floor(Math.random()*list.length)];
 function randomLook(){return {skin:pick(SKINS),hair:pick(HAIRS),shirt:pick(SHIRTS),pants:pick(PANTS),hat:pick(HATS)};}
-const DOOR={x:0,z:-7.05},COUNTER={x:5.4,z:-5.32};
-const PATH=[{x:0,z:-7.7},{x:0,z:-6.6},{x:1.8,z:-5.9},{x:4.3,z:-5.45},COUNTER];
-// Leaving shoppers keep to the shelf side, so they pass the next shopper instead of bumping into them.
-const LEAVE=[COUNTER,{x:3.9,z:-4.95},{x:1.6,z:-5.1},{x:.55,z:-6.5},{x:.55,z:-7.7}];
 function makeCustomer(look){
-  const root=node('customer',PATH[0].x,0,PATH[0].z);
+  const root=node('customer',DOOR.x,0,-7.7);
   const body=node('customer body',0,0,0,root);
   box('customer shirt',0,1.03,0,.48,.59,.31,look.shirt,body);
   sphere('customer head',0,1.55,0,.41,.44,.39,look.skin,body);
@@ -259,7 +256,7 @@ function makeCustomer(look){
   const bubble=mesh('speech bubble','CreatePlane',{width:1.15,height:.45},0,2.32,0,bubbleMat,root);bubble.billboardMode=B.Mesh.BILLBOARDMODE_ALL;
   const ground=shadow(0,0,.75,.55);ground.parent=root;ground.position.y=.016;
   pickProxy('customer pick',0,.95,0,.8,1.9,.8,{kind:'customer'},root);
-  return {root,body,legs,arms:armsList,bubbleTex,bubbleMat,bubble,path:0,state:'enter',x:PATH[0].x,z:PATH[0].z,wave:0};
+  return {root,body,legs,arms:armsList,bubbleTex,bubbleMat,bubble,state:'active',x:DOOR.x,z:-7.7,wave:0};
 }
 function say(c,text){
   if(!c)return;const t=c.bubbleTex,ctx=t.getContext();ctx.clearRect(0,0,512,200);
@@ -371,8 +368,8 @@ function refresh(){
 function clearBelt(){for(const child of beltRoot.getChildren())child.dispose();}
 function clearHeld(){for(const child of carried.getChildren())child.dispose();}
 function showHeld(p){clearHeld();if(p)productModel(p,carried,.58);grabTime=.28;}
-const dynamicBlockers=()=>cust&&cust.state!=='gone'?[{x:cust.x,z:cust.z,r:.62}]:[];
-function isBlocked(x,z){const r=.31;if(x< -7.55||x>7.55||z< -7.05||z>7.05)return true;for(const o of obstacles){const cx=Math.max(o.minX,Math.min(x,o.maxX)),cz=Math.max(o.minZ,Math.min(z,o.maxZ));if((x-cx)**2+(z-cz)**2<r*r)return true;}for(const d of dynamicBlockers())if((x-d.x)**2+(z-d.z)**2<d.r*d.r)return true;return false;}
+const dynamicBlockers=()=>[cust,...leavers].filter(c=>c&&c.state!=='gone').map(c=>({x:c.x,z:c.z,r:.55}));
+function isBlocked(x,z){const r=.31;if(x< -7.55||x>7.55||z< -7.05||z>7.05)return true;for(const o of gridFor(S.owned).rects){const cx=Math.max(o.minX,Math.min(x,o.maxX)),cz=Math.max(o.minZ,Math.min(z,o.maxZ));if((x-cx)**2+(z-cz)**2<r*r)return true;}for(const d of dynamicBlockers())if((x-d.x)**2+(z-d.z)**2<d.r*d.r)return true;return false;}
 function move(dx,dz){const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.10));for(let i=0;i<steps;i++){const nx=cam.position.x+dx/steps,nz=cam.position.z+dz/steps;if(!isBlocked(nx,cam.position.z))cam.position.x=nx;if(!isBlocked(cam.position.x,nz))cam.position.z=nz;}}
 function nearest(){
   let best=null,bestScore=Infinity;const yaw=cam.rotation.y,fx=Math.sin(yaw),fz=Math.cos(yaw);
@@ -429,7 +426,6 @@ function showCheckout(c){
   $('answer').value='';$('feedback').textContent='';$('feedback').classList.remove('good');$('submit').disabled=false;$('close').disabled=false;
   clearBelt();basketProducts(S).slice(0,6).forEach((p,i)=>{const slot=node('belt item',4.43+(i%3)*.48,1.19,-4.12+Math.floor(i/3)*.42,beltRoot);productModel(products[p],slot,.80);});
   monitor(c.card?'CARD PAYMENT':'CASH PAYMENT',c.card?'ENTER TOTAL':'PAID '+money(c.paid));
-  if(cust&&cust.state==='enter'){cust.state='wait';cust.x=COUNTER.x;cust.z=COUNTER.z;cust.root.position.set(cust.x,0,cust.z);cust.root.rotation.y=0;if(!S.order.arrived)run('customerArrived');}
   say(cust,c.card?'💳 Card, please!':'💵 Here you go!');
   $('panel').hidden=false;clearInput();$('undo').disabled=true;
   if(!matchMedia('(pointer: coarse)').matches)$('answer').focus({preventScroll:true});
@@ -459,7 +455,7 @@ function onEvent(e){
   switch(e.type){
     case 'customer':
       if(cust)disposeCustomer(cust);sleepy=false;
-      cust=makeCustomer(lookFor(e.order));say(cust,orderBubble(e.order));if(owned.has('bell'))chime([1319,1568],'sine',.18);
+      cust=makeCustomer(lookFor(e.order));cust.walkerId=e.walker.id;say(cust,orderBubble(e.order));if(owned.has('bell'))chime([1319,1568],'sine',.18);
       break;
     case 'collected':{const p=products[e.product];showHeld(p);tone();toast('Added '+p.name+' • '+money(p.price));break;}
     case 'orderReady':chime([660,880],'sine',.1);toast('Order complete! Head to the checkout.',1800);break;
@@ -472,7 +468,7 @@ function onEvent(e){
       $('feedback').textContent='Correct! Sale complete. Your store earned '+money(e.total)+'.'+(e.tip?' Tip: '+money(e.tip)+' 🪙':'');$('feedback').classList.add('good');
       $('submit').disabled=true;$('close').disabled=true;
       monitor('SALE COMPLETE',money(e.total));chime([523,659,784,1047]);confetti();floatText('+'+money(e.total),'money');if(e.tip)setTimeout(()=>floatText('+'+money(e.tip)+' tip','tips'),350);
-      if(cust){cust.state='leave';cust.target=1;cust.wave=1.2;say(cust,(e.streak>=3?'🔥 ':'')+'Thanks! 💛');leavers.push(cust);cust=null;}
+      if(cust){cust.wave=1.2;say(cust,(e.streak>=3?'🔥 ':'')+'Thanks! 💛');leavers.push(cust);cust=null;}
       successTimer=setTimeout(()=>{successTimer=null;close();
         if(S.dayDone){refresh();toast('That was the last customer today!',2200);setTimeout(endDay,1600);}
         else{run('newCustomer');refresh();toast(S.today.streak>=3?'🔥 '+S.today.streak+' in a row! Next customer coming.':'Next customer! Find their order.');}
@@ -522,10 +518,22 @@ if(!saveAllowed){
   $('save-new').onclick=()=>{resetProgress(storage);saveAllowed=true;$('save-notice').hidden=true;};
   $('save-keep').onclick=()=>{$('save-notice').hidden=true;};
 }
+// Opt-in navigation overlay: add ?debug=nav to the game URL. Grey = blocked, dots = people, lines = routes.
+const navDebug=params.get('debug')==='nav'?(()=>{const c=document.createElement('canvas');c.id='nav-debug';c.width=COLS*8;c.height=ROWS*8;c.setAttribute('aria-hidden','true');document.body.append(c);return c;})():null;
+let navDebugAt=0;
+function drawNavDebug(){
+  if(clock-navDebugAt<.2)return;navDebugAt=clock;
+  const g=gridFor(S.owned),ctx=navDebug.getContext('2d'),k=8,px=(x,z)=>[(x+8)/.5*k,(7.5-z)/.5*k];
+  ctx.fillStyle='#fff9eb';ctx.fillRect(0,0,navDebug.width,navDebug.height);ctx.fillStyle='#6b8a8a';
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(g.blocked[r*COLS+c])ctx.fillRect(c*k,(ROWS-1-r)*k,k-1,k-1);
+  for(const w of S.walkers){ctx.strokeStyle=w.state==='leave'?'#e96b5d':'#226d70';ctx.beginPath();ctx.moveTo(...px(w.x,w.z));for(const p of w.route||[])ctx.lineTo(...px(p.x,p.z));ctx.stroke();ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.arc(...px(w.x,w.z),4,0,7);ctx.fill();}
+  if(mode==='walk'){ctx.fillStyle='#f2b632';ctx.beginPath();ctx.arc(...px(cam.position.x,cam.position.z),4,0,7);ctx.fill();}
+}
 // Test fixture: only present when automated tests drive the browser, or with ?fixture=1.
 if(navigator.webdriver||params.has('fixture')){
   window.seaside={
     state:()=>JSON.parse(JSON.stringify(S)),
+    customerMesh:()=>cust?{x:cust.x,z:cust.z}:null,
     forcePayment:type=>{forcedPayment=type;},
     place:(x,z,yaw)=>{cam.position.x=x;cam.position.z=z;if(yaw!==undefined)cam.rotation.y=yaw;},
     mode:()=>mode,
@@ -656,7 +664,7 @@ function renderSelection(){
   }else if(selected.kind==='customer'){
     if(!o){select(null);return;}
     const f=o.patience/o.maxPatience;title=moodFace(f)+' '+o.name;
-    text='Wants '+o.items.map(i=>products[i].emoji).join(' ')+' · '+(cust&&cust.state==='wait'?'waiting at the register':'walking in');
+    text='Wants '+o.items.map(i=>products[i].emoji).join(' ')+' · '+(cust&&cust.simState==='wait'?'waiting at the register':'walking in');
   }
   actions.append(cardButton('Close',()=>select(null)));
   $('sel-title').textContent=title;$('sel-text').textContent=text;$('sel-note').textContent=note;$('sel-note').hidden=!note;card.hidden=false;
@@ -721,17 +729,19 @@ function managerHint(){
 }
 
 function held(k){return keys.has(k)||[...pressedPointers.values()].includes(k);}
-function animCustomer(c,dt){
-  let walking=false;
-  if(c.state==='enter'||c.state==='leave'){
-    if(c.target===undefined)c.target=1;
-    const route=c.state==='enter'?PATH:LEAVE,t=route[c.target],dx=t.x-c.x,dz=t.z-c.z,d=Math.hypot(dx,dz),step=1.55*dt;
-    if(d<=step){c.x=t.x;c.z=t.z;
-      c.target++;if(c.target>=route.length)c.state=c.state==='enter'?'wait':'gone';
-    }else{c.x+=dx/d*step;c.z+=dz/d*step;walking=true;const want=Math.atan2(dx,dz);let diff=want-c.root.rotation.y;diff=Math.atan2(Math.sin(diff),Math.cos(diff));c.root.rotation.y+=diff*Math.min(1,dt*9);}
-    c.root.position.set(c.x,0,c.z);
-  }
-  if(c.state==='wait'){let diff=-c.root.rotation.y;diff=Math.atan2(Math.sin(diff),Math.cos(diff));c.root.rotation.y+=diff*Math.min(1,dt*6);}
+// Each customer mesh follows its walker in the simulation (which moves in 0.1 s steps),
+// gliding to smooth the motion. After the walker leaves through the door, the mesh
+// takes a few more steps outside and disappears.
+function animCustomer(c,dt,realDt=dt){
+  const w=S.walkers.find(x=>x.id===c.walkerId);
+  let tx,tz,state;
+  if(w){tx=w.x;tz=w.z;state=w.state;c.simState=state;}
+  else{tx=DOOR.x;tz=-7.9;state='leave';c.simState='gone';if(Math.hypot(c.x-tx,c.z-tz)<.05){c.state='gone';return;}}
+  const dx=tx-c.x,dz=tz-c.z,d=Math.hypot(dx,dz),max=2.4*realDt,walking=d>.015;
+  if(d>max){c.x+=dx/d*max;c.z+=dz/d*max;}else{c.x=tx;c.z=tz;}
+  c.root.position.set(c.x,0,c.z);
+  const want=walking?Math.atan2(dx,dz):state==='wait'?0:c.root.rotation.y;
+  let diff=want-c.root.rotation.y;diff=Math.atan2(Math.sin(diff),Math.cos(diff));c.root.rotation.y+=diff*Math.min(1,dt*(walking?9:6));
   c.phase=(c.phase||0)+dt*(walking?9:1.8);
   const swing=walking&&!reduceMotion?Math.sin(c.phase)*.55:0;
   c.legs[0].rotation.x=swing;c.legs[1].rotation.x=-swing;
@@ -741,13 +751,14 @@ function animCustomer(c,dt){
 }
 let moodTimer=0;
 function tick(){
-  const dt=Math.min(engine.getDeltaTime()/1000,.10);clock+=dt;
+  // dt drives animation (capped so nothing jumps); realDt lets the simulation and the
+  // people following it keep real-time pace on slow devices (the clock caps catch-up).
+  const realDt=Math.min(engine.getDeltaTime()/1000,.5),dt=Math.min(realDt,.10);clock+=dt;
   // Customers, doors and decorations keep moving even while a panel is open.
   if(userPaused){if(mode==='manager')hint(managerHint());return;}
-  if(cust)animCustomer(cust,dt);
-  for(const l of leavers)animCustomer(l,dt);
+  if(cust)animCustomer(cust,dt,realDt);
+  for(const l of leavers)animCustomer(l,dt,realDt);
   if(selected?.kind==='customer'&&cust){selRing.position.set(cust.x,.04,cust.z);}
-  if(cust&&cust.state==='wait'&&S.order&&!S.order.arrived)run('customerArrived');
   for(const l of leavers.filter(l=>l.state==='gone')){disposeCustomer(l);}
   leavers=leavers.filter(l=>l.state!=='gone');
   const near=[cust,...leavers].some(c=>c&&Math.hypot(c.x-DOOR.x,c.z-DOOR.z)<1.5)||(cam.position.z<-5.9&&Math.abs(cam.position.x)<1.6);
@@ -762,7 +773,10 @@ function tick(){
   if(simClock.paused)return;
   if(nextSpawn>=0&&clock>=nextSpawn){nextSpawn=-1;run('newCustomer');}
   // The simulation advances in fixed steps, whatever the frame rate.
-  advanceClock(simClock,dt,step=>{for(const e of Cmd.tick(S,step).events)onEvent(e);});
+  // In first person the player is a body in the shop too: customers walk around them.
+  const people=mode==='walk'?[{id:'player',x:cam.position.x,z:cam.position.z}]:[];
+  advanceClock(simClock,realDt,step=>{for(const e of Cmd.tick(S,step,{people}).events)onEvent(e);});
+  if(navDebug)drawNavDebug();
   moodTimer-=dt;if(moodTimer<=0){moodTimer=.25;updateMood();}
   if(mode==='manager'){
     // Arrow keys and WASD pan the overhead camera.

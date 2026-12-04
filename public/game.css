@@ -93,3 +93,4 @@ body[data-mode=manager] #hint{bottom:calc(max(14px,env(safe-area-inset-bottom)) 
 body[data-mode=manager] #select-card:not([hidden])~#hint,body[data-mode=manager]:has(#select-card:not([hidden])) #hint{display:none}
 @media(max-width:700px){#view-toggle{top:calc(max(10px,env(safe-area-inset-top)) + 58px);font-size:13px;padding:8px 10px}}
 @media(pointer:coarse){body[data-mode=manager] #mobile-move,body[data-mode=manager] #mobile-look-label,body[data-mode=manager] #look-speed,body[data-mode=manager] #action{display:none}}
+#nav-debug{position:fixed;z-index:8;inset:auto 12px 90px auto;width:192px;height:180px;border:2px solid #163d46;border-radius:8px;pointer-events:none;opacity:.92}
