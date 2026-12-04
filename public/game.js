@@ -11,7 +11,7 @@ catch (e) { fail('This browser could not start 3D graphics. Try a newer browser 
 const scene = new B.Scene(engine);
 scene.clearColor = new B.Color4(.69,.86,.87,1);
 scene.ambientColor = new C(.55,.58,.60);
-const cam = new B.UniversalCamera('player',new V(0,1.65,-5.8),scene);
+const cam = new B.UniversalCamera('player',new V(1,1.65,-5.8),scene);
 cam.rotation.set(0,0,0); cam.minZ=.04; cam.maxZ=70; cam.fov=1.12; cam.inertia=0; cam.inputs.clear();
 scene.activeCamera=cam;
 const sky = new B.HemisphericLight('soft skylight',new V(0,1,0),scene);
