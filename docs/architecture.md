@@ -68,3 +68,11 @@ entering -> shopping -> queued -> paying -> leaving
 - **Arrivals:** new shoppers arrive every `spawnGap` seconds (or within 2 s if the shop is empty), up to `shopperCap`, and only until today's sales plus the shoppers inside reach the day's goal. On Day 1 the two tutorial shoppers come one at a time.
 - **Focus:** `focusShopper()` decides who the order card shows: the one paying, else the first in line, else the first shopper who still needs something.
 - Items go back on the shelf when a shopper pays (real stock arrives in #10).
+
+## The register (v0.5.1, issue #7)
+
+- `state.register` is a station: `{ auto, serving }`. One customer is served at a time, always the first in line.
+- **Serve customer** (`openCheckout`) is the manual path: the receipt, keypad, card total or cash change, and counting-up hints. While it is open, only that customer's patience pauses; everyone else keeps shopping. **Back** (`closeCheckout`) keeps the same payment for next time.
+- **Auto serve** (`setAutoServe`) switches on Pip, a starter helper (until hiring arrives in #8). When the first in line reaches the counter and the register isn't open, Pip serves them over `AUTO_SERVE_TIME` (6 s of game time). If the manager had opened that customer's checkout and gone Back, Pip takes over the same transaction.
+- **One booking path:** `finalizeSale` books manual and helper sales alike, once per transaction id. Helper sales tip 60% of a first-try manual sale, never build or break the math streak, and are counted in `today.auto`. Stars count right-first-time answers plus helper sales made before the customer lost half their patience.
+- **Closing time:** when today's sales reach the goal, `dayDone` stops arrivals; anyone left in the shop is already walking out. `closeDay` pays the tip jar exactly once, and `startDay` clears the floor.

@@ -14,6 +14,9 @@ const ok = (events = []) => ({ ok: true, events });
 const no = reason => ({ ok: false, reason, events: [] });
 export const BROWSE_TIME = 1.2;
 export const HELP_WAIT = 20;
+// The starter helper is slower than a quick manager, so doing the math yourself is worth it.
+export const AUTO_SERVE_TIME = 6;
+export const HELPER_NAME = 'Pip';
 
 function makeOrder(s) {
   const index = s.orderCount;
@@ -127,6 +130,7 @@ export function undo(s) {
 // same payment, so a child cannot reroll an awkward cash amount.
 export function openCheckout(s, { payment } = {}) {
   if (s.checkout?.open) return no('The register is already open.');
+  if (s.register.serving) return no(HELPER_NAME + ' is already serving ' + (shopperById(s, s.register.serving.shopper)?.name ?? 'someone') + '. One at a time!');
   if (s.checkout) { s.checkout.open = true; shopperById(s, s.checkout.shopper).state = 'paying'; return ok([{ type: 'checkoutOpened', checkout: s.checkout }]); }
   const sh = shopperById(s, s.queue[0]);
   if (!sh) return no(s.shoppers.some(isHelpable) ? 'Nobody is ready to pay yet. Help a shopper finish their list!' : 'There is no customer to serve.');
@@ -148,6 +152,13 @@ export function closeCheckout(s) {
   const sh = shopperById(s, s.checkout.shopper);
   if (sh) sh.state = 'queued';
   return ok([{ type: 'checkoutClosed' }]);
+}
+
+// Turns the starter helper on or off. Someone already being served is finished first.
+export function setAutoServe(s, on) {
+  if (s.register.auto === !!on) return no(on ? 'Auto serve is already on.' : 'Auto serve is already off.');
+  s.register.auto = !!on;
+  return ok([{ type: 'autoServe', on: !!on }]);
 }
 
 export function parseAmount(text) {
@@ -174,21 +185,25 @@ export function submitAnswer(s, text) {
 
 // The one place money from a sale is booked. A transaction id can only ever be booked once.
 export function finalizeSale(s) {
-  const c = s.checkout, sh = c && shopperById(s, c.shopper);
+  const auto = !s.checkout && !!s.register.serving;
+  const c = s.checkout ?? s.register.serving, sh = c && shopperById(s, c.shopper);
   if (!c || !sh) return no('No sale to finish.');
   if (s.booked.includes(c.txId)) return no('This sale was already completed.');
-  const first = c.attempts === 0;
+  const first = !auto && c.attempts === 0;
   // Tips reward speed and getting it right first time. They go in the tip jar until closing time.
+  // The helper earns smaller tips and never builds (or breaks) the math streak.
   const frac = Math.max(0, sh.patience / sh.maxPatience);
-  let tip = (25 + 25 * sh.items.length) * frac * (first ? 1 : 0.5);
+  let tip = (25 + 25 * sh.items.length) * frac * (auto ? 0.6 : first ? 1 : 0.5);
   if (first && s.today.streak + 1 >= 3) tip *= 1.5;
   if (owns(s, 'aquarium')) tip *= 1.25;
   tip = Math.round(tip / 25) * 25;
   const t = s.today;
   if (first) { t.firstTry++; t.streak++; t.best = Math.max(t.best, t.streak); s.best = Math.max(s.best, t.streak); }
+  if (auto) { t.auto++; if (frac >= 0.5) t.autoGood++; }
   s.cash += c.total; s.served++; t.sales++; t.earn += c.total; t.tips += tip; s.tipJar += tip;
   s.booked = [...s.booked.slice(-49), c.txId];
-  const sale = { type: 'sale', txId: c.txId, total: c.total, tip, first, streak: t.streak, shopper: sh, slots: [...sh.basket] };
+  const sale = { type: 'sale', txId: c.txId, total: c.total, tip, first, auto, streak: t.streak, shopper: sh, slots: [...sh.basket] };
+  s.register.serving = null;
   // The shopper takes their shopping home; the shelves are topped up (real stock comes in #10).
   sh.basket = []; sh.state = 'leaving'; sh.atCounter = false;
   s.checkout = null;
@@ -286,6 +301,24 @@ export function tick(s, dt, { people = [] } = {}) {
   for (const sh of s.shoppers) stepShopper(s, sh, dt, grid, events);
   s.walkers = s.walkers.filter(w => w.state !== 'gone');
   s.shoppers = s.shoppers.filter(sh => sh.state !== 'leaving' || s.walkers.some(w => w.id === sh.walker));
+  // The starter helper serves whoever is at the counter, one at a time.
+  const reg = s.register;
+  if (reg.auto && !reg.serving && !s.checkout?.open) {
+    const head = shopperById(s, s.queue[0]);
+    if (head && head.atCounter && head.state === 'queued') {
+      // If the manager opened this customer's checkout and went Back, the helper takes over the same sale.
+      const pending = s.checkout?.shopper === head.id ? s.checkout : null;
+      const total = pending ? pending.total : head.basket.reduce((sum, id) => sum + PRODUCTS[slotById(s, id).product].price, 0);
+      reg.serving = { txId: pending ? pending.txId : 'tx' + s.nextTx++, shopper: head.id, total, remaining: AUTO_SERVE_TIME, duration: AUTO_SERVE_TIME };
+      s.checkout = null;
+      head.state = 'paying';
+      events.push({ type: 'autoServeStarted', shopper: head, serving: reg.serving });
+    }
+  }
+  if (reg.serving) {
+    reg.serving.remaining = Math.max(0, reg.serving.remaining - dt);
+    if (reg.serving.remaining === 0) events.push(...finalizeSale(s).events);
+  }
   // Waiting in line uses up patience (paused while their checkout is open).
   for (const id of s.queue) {
     const sh = shopperById(s, id);
@@ -303,7 +336,7 @@ export function closeDay(s) {
   const tips = s.tipJar;
   const summary = {
     day: s.day, sales: s.today.sales, earn: s.today.earn, tips, firstTry: s.today.firstTry,
-    best: s.today.best, stars: stars(s), cashAfter: s.cash + tips,
+    best: s.today.best, auto: s.today.auto, stars: stars(s), cashAfter: s.cash + tips,
   };
   s.cash += tips; s.tipJar = 0; s.closed = true; s.day++;
   return ok([{ type: 'dayClosed', summary }]);
@@ -312,7 +345,8 @@ export function closeDay(s) {
 export function startDay(s) {
   if (!s.closed) return no('Close the shop first.');
   s.closed = false; s.dayDone = false; s.checkout = null; s.walkers = []; s.shoppers = []; s.queue = []; s.assisted = [];
-  s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0 };
+  s.register.serving = null;
+  s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0 };
   s.orderCount = Math.max(s.orderCount, TUTORIAL_ORDERS.length);
   s.spawnedToday = 0; s.nextSpawnAt = s.time;
   return ok([{ type: 'dayStarted', day: s.day, goal: dayGoal(s) }]);

@@ -96,3 +96,6 @@ body[data-mode=manager] #select-card:not([hidden])~#hint,body[data-mode=manager]
 #nav-debug{position:fixed;z-index:8;inset:auto 12px 90px auto;width:192px;height:180px;border:2px solid #163d46;border-radius:8px;pointer-events:none;opacity:.92}
 #queue-count{font-size:11px;font-weight:800;color:#ffe2b3;margin-left:auto;margin-right:6px}
 #queue-count:empty{display:none}
+.serve-progress{flex-basis:100%;height:8px;background:#e3eee6;border-radius:99px;overflow:hidden}
+.serve-progress i{display:block;height:100%;background:linear-gradient(90deg,#68d2bc,#226d70);transform-origin:left;transition:transform .2s linear}
+#sel-actions button.on{background:#f7d67f;color:var(--ink)}

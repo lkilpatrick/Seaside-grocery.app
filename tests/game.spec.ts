@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.5.0 · Shoppers shop by themselves')).toBeVisible();
+  await expect(page.getByText('Version 0.5.1 · Auto serve')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -481,4 +481,62 @@ test('Alex asks for help, and shops by himself if nobody helps', async ({page},i
   await tapUntil(page,info,'customer',1,'Needs help finding');
   await expect.poll(() => page.evaluate(() => (window as any).seaside.state().queue.length), {timeout:90000}).toBe(1);
   await expect(page.locator('#hint')).toContainText('Alex is ready to pay');
+});
+
+// ---- The register as a station (issue #7) ----
+test('Day 1 can be finished from the manager view without walking, using auto serve', async ({page},info) => {
+  test.skip(info.project.name==='mobile-chromium','One full-day run is enough');
+  test.setTimeout(300000);
+  const errors = await ready(page,'manager');
+  const helpTutorial = async () => {
+    const st = await page.evaluate(() => (window as any).seaside.state());
+    const waiting = st.shoppers.find((x: any) => x.tutorial && x.state === 'waiting-help');
+    if (!waiting) return;
+    for (const p of waiting.todo) { await tapScreen(page,info,'shelf',p); await page.getByRole('button',{name:/^Pick 1 for/}).click(); }
+  };
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().shoppers[0]?.state), {timeout:30000}).toBe('waiting-help');
+  await helpTutorial();
+  await tapScreen(page,info,'register');
+  await page.getByRole('button',{name:'Auto serve: Off'}).click();
+  await expect(page.getByRole('button',{name:'Auto serve: On'})).toHaveAttribute('aria-pressed','true');
+  await expect(async () => {
+    await helpTutorial();
+    expect(await page.locator('#day-panel').isVisible()).toBe(true);
+  }).toPass({timeout:240000, intervals:[2000]});
+  await expect(page.locator('#day-stats')).toContainText('by Pip');
+  // Closing time sends everyone home: anyone still inside is on their way out.
+  expect(await page.evaluate(() => (window as any).seaside.state().walkers.every((w: any) => w.state === 'leave'))).toBe(true);
+  await page.locator('.shop-item',{hasText:'Shop bell'}).getByRole('button').click();
+  await page.getByRole('button',{name:'Open Day 2 ▶'}).click();
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  await expect(page.locator('#day')).toHaveText('2');
+  expect(errors).toEqual([]);
+});
+
+test('Back keeps the same payment, and Pip cannot serve while you are', async ({page},info) => {
+  await ready(page,'manager');
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().shoppers[0]?.state), {timeout:30000}).toBe('waiting-help');
+  await tapScreen(page,info,'shelf',2);
+  await page.getByRole('button',{name:/^Pick 1 for/}).click();
+  await tapScreen(page,info,'register');
+  await page.getByRole('button',{name:'Serve customer'}).click();
+  const details = await page.locator('#details').innerText();
+  await page.locator('#answer').fill('0.01');
+  await page.getByRole('button',{name:'Confirm'}).click();
+  await expect(page.locator('#feedback')).toContainText('Not quite');
+  await page.getByRole('button',{name:'Back'}).click();
+  await expect(page.locator('#panel')).toBeHidden();
+  await tapScreen(page,info,'register');
+  await page.getByRole('button',{name:'Serve customer'}).click();
+  await expect(page.locator('#details')).toHaveText(details);
+  // While the register is open, switching on auto serve does not start a second service.
+  await page.getByRole('button',{name:'Back'}).click();
+  await tapScreen(page,info,'register');
+  await page.getByRole('button',{name:'Auto serve: Off'}).click();
+  await expect.poll(() => page.evaluate(() => !!(window as any).seaside.state().register.serving), {timeout:20000}).toBe(true);
+  await expect(page.getByRole('button',{name:'Serve customer'})).toBeDisabled();
+  await expect(page.locator('#select-card')).toContainText('Pip is serving Alex');
+  await expect(page.locator('#sales')).toHaveText('1',{timeout:30000});
+  expect(await page.evaluate(() => (window as any).seaside.state().today.auto)).toBe(1);
 });

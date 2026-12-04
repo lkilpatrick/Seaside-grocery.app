@@ -13,6 +13,9 @@ The game opens looking down into the shop (an angled overhead camera, with the c
 ## Shoppers (v0.5.0)
 Shoppers walk in, browse the shelves and fill their own baskets, then line up at the register, first come first served. Your first two shoppers ask for help (tap the shelf with what they need). Several people shop at once, each with a thought bubble showing what they're looking for. Serve the first in line from the register to do the checkout math.
 
+## The register (v0.5.1)
+Tap the register to **Serve customer** (do the checkout math for full tips and streaks) or switch on **Auto serve** so Pip, your starter helper, serves the line for smaller tips. A whole day can now be run from the manager view without walking.
+
 ## Development
 The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) and the 3D view in `public/game.js`. See `docs/architecture.md`.
 
