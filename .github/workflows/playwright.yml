@@ -4,6 +4,9 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+concurrency:
+  group: playwright-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -39,9 +42,14 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Wait for current production release
         run: |
+          release=$(grep -o 'Release: [a-zA-Z0-9._-]*' public/index.html | head -1)
+          test -n "$release"
           for attempt in $(seq 1 24); do
-            if curl --fail --silent --show-error --max-time 15 "https://seaside-grocery.app/?release=seaside-v0.2.0&attempt=$attempt" -o /tmp/seaside-home.html && grep -Fq 'Release: seaside-v0.2.0' /tmp/seaside-home.html; then
-              echo "Expected release is live"
+            if curl --fail --silent --show-error --max-time 15 "https://seaside-grocery.app/?commit=$GITHUB_SHA&attempt=$attempt" -o /tmp/seaside-home.html &&
+              grep -Fq "$release" /tmp/seaside-home.html &&
+              curl --fail --silent --show-error --max-time 15 "https://seaside-grocery.app/game.js?commit=$GITHUB_SHA&attempt=$attempt" -o /tmp/seaside-game.js &&
+              cmp -s public/game.js /tmp/seaside-game.js; then
+              echo "Expected homepage release and exact game script are live"
               exit 0
             fi
             echo "Waiting for Cloudflare release ($attempt/24)"
