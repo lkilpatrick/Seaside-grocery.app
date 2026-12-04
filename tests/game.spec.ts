@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.7.0 · Be one of your team')).toBeVisible();
+  await expect(page.getByText('Version 0.8.0 · Stock the shelves')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -585,6 +585,9 @@ test('hire a cashier, drop them on the register, cheer them, and say goodbye', a
   await tapUntil(page,info,'register',undefined as any,'Register');
   await page.getByRole('button',{name:'🧾 Pip'}).click();
   await page.getByRole('button',{name:'Take off register'}).click();
+  // Close the card first: on a phone it covers the bottom of the shop, where the new cashier may be standing.
+  await page.getByRole('button',{name:'Close'}).click();
+  await expect(page.locator('#select-card')).toBeHidden();
   await expect(async () => {
     await holdAndDrag(page,info,await screenOf(page,'staff',id),await screenOf(page,'floor',{x:6.05,z:-2.95}));
     expect(await page.evaluate(i => (window as any).seaside.state().staff.find((w: any) => w.id===i).station, id)).toBe('register');
@@ -691,5 +694,92 @@ test('switching in and out of a worker ten times leaks nothing, and Escape retur
   expect(st.walkers.filter((w: any) => w.role === 'staff').length).toBe(1);
   // No extra render hooks (duplicated camera input) and still exactly one visible Pip.
   expect(await page.evaluate(() => (window as any).seaside.leaks())).toEqual({...before, hidden:0});
+  expect(errors).toEqual([]);
+});
+
+// ---- Stock and restocking (issue #10) ----
+// A day-2 shop with Ravi the stock clerk, and the milk shelf down to `milk` cartons.
+async function seedStock(page: Page, milk: number, clerk = true) {
+  const empty: string[] = [];
+  for (const l of [0,1,2]) for (const side of ['w','e']) for (const j of [0,1,2]) empty.push(`shelf2-l${l}-${side}${j}`);
+  const save = { version: 2, day: 2, cash: 12000, owned: [], served: 4, best: 2, staffGranted: true, nextStaffId: 2,
+    staff: [{id:'s0',name:'Pip',role:'cashier',trait:'starter',station:'register',starter:true}, ...(clerk ? [{id:'s1',name:'Ravi',role:'clerk',trait:'steady',station:null,look:7}] : [])],
+    stock: { empty: empty.slice(0, 18 - milk), storeroom: {apples:30,bread:30,milk:30,bananas:30,peas:30,tshirt:30}, sold: 18 - milk, deliveryDay: 2 } };
+  await page.addInitScript(json => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('seaside-groceries-save-v2', json); sessionStorage.setItem('seeded','1'); } }, JSON.stringify(save));
+}
+const milkStock = (page: Page) => page.evaluate(() => { const s = (window as any).seaside; return s.stock(s.fixtureFor(2)); });
+
+test('select a shelf, ask for a restock, and watch the clerk carry a box and fill it', async ({page},info) => {
+  test.setTimeout(150000);
+  await seedStock(page, 10);
+  const errors = await ready(page,'manager');
+  const before = await milkStock(page);
+  expect(before.onShelf).toBeLessThanOrEqual(10);
+  await tapUntil(page,info,'shelf',2,'Milk');
+  await expect(page.locator('#sel-text')).toContainText(/of 18 on the shelf · 30 in the storeroom/);
+  await expect(page.getByRole('img',{name:/of 18 on the shelf/})).toBeVisible();
+  await page.getByRole('button',{name:'📦 Restock now'}).click();
+  await expect(page.getByRole('button',{name:/Restock asked|Restocking/})).toBeDisabled();
+  // Ravi takes the job: the task updates while he fetches and carries the box.
+  await expect.poll(async () => (await S(page)).staff.find((w: any) => w.id === 's1').task, {timeout:20000}).not.toBe(null);
+  await expect.poll(async () => !!(await S(page)).staff.find((w: any) => w.id === 's1').carrying, {timeout:30000}).toBe(true);
+  await expect(page.locator('#sel-text')).toContainText('📦 6 on the way');
+  await expect.poll(async () => (await milkStock(page)).onShelf + (await milkStock(page)).carried, {timeout:40000}).toBeGreaterThanOrEqual(before.onShelf + 6);
+  await expect.poll(async () => (await milkStock(page)).storeroom).toBeLessThanOrEqual(24);
+  await expect(page.locator('#sel-text')).not.toContainText('on the way', {timeout:20000});
+  expect(errors).toEqual([]);
+});
+
+test('with no clerk, you can be the stock clerk: grab a box at the storeroom and fill the shelf', async ({page},info) => {
+  test.setTimeout(150000);
+  await seedStock(page, 2, false);
+  const errors = await ready(page,'manager');
+  await tapUntil(page,info,'shelf',2,'Milk');
+  await expect(page.locator('#sel-note')).toContainText('No stock clerk yet');
+  await expect(page.locator('#sel-text')).toContainText('2 of 18');
+  await page.getByRole('button',{name:'Close'}).click();
+  // Walk in, stand at the Staff only door and grab a box.
+  await page.getByRole('button',{name:'Walk in'}).click();
+  await page.evaluate(() => (window as any).seaside.place(-7.2,1.8,Math.PI/2));
+  await expect(page.locator('#hint')).toContainText('Storeroom');
+  await page.locator('#action').click();
+  await expect.poll(async () => (await S(page)).hands?.qty).toBe(6);
+  await expect(page.locator('#hint')).toContainText('Carrying 6 Milk');
+  // The wrong shelf says so; the milk shelf takes the box.
+  await page.evaluate(() => (window as any).seaside.place(-3.65,0,Math.PI/2));
+  await page.locator('#action').click();
+  await expect(page.locator('#hint')).toContainText('This box has Milk');
+  await page.evaluate(() => (window as any).seaside.place(0.35,0,-Math.PI/2));
+  await expect(page.locator('#hint')).toContainText('put 6 Milk on the shelf');
+  await page.locator('#action').click();
+  await expect.poll(async () => (await milkStock(page)).onShelf + (await milkStock(page)).carried).toBeGreaterThanOrEqual(8);
+  expect((await S(page)).hands).toBe(null);
+  // Grab another box, then go back to the manager view: it goes back to the storeroom.
+  await page.evaluate(() => (window as any).seaside.place(-7.2,1.8,Math.PI/2));
+  await page.locator('#action').click();
+  await expect.poll(async () => (await S(page)).hands?.qty ?? 0).toBeGreaterThan(0);
+  const store = (await milkStock(page)).storeroom;
+  await page.getByRole('button',{name:'Switch to manager view'}).click();
+  await expect.poll(async () => (await S(page)).hands).toBe(null);
+  expect((await milkStock(page)).storeroom).toBeGreaterThan(store);
+  expect(errors).toEqual([]);
+});
+
+test('a possessed stock clerk completes a restock by hand', async ({page}) => {
+  test.setTimeout(150000);
+  await seedStock(page, 1);
+  const errors = await ready(page,'manager');
+  await page.evaluate(() => (window as any).seaside.possess('s1'));
+  await expect(page.locator('#possess-chip')).toContainText('You are Ravi');
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.busy())).toBe(false);
+  await page.evaluate(() => (window as any).seaside.place(-7.2,1.8,Math.PI/2));
+  await page.locator('#action').click();
+  await expect.poll(async () => (await S(page)).hands?.product).toBe(2);
+  await page.evaluate(() => (window as any).seaside.place(0.35,0,-Math.PI/2));
+  const before = (await milkStock(page)).onShelf;
+  await page.locator('#action').click();
+  await expect.poll(async () => (await milkStock(page)).onShelf).toBeGreaterThan(before);
+  await page.getByRole('button',{name:'Return to manager view'}).click();
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.mode())).toBe('manager');
   expect(errors).toEqual([]);
 });

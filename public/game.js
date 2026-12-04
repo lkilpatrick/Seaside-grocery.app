@@ -1,4 +1,4 @@
-import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST} from './sim/index.js';
+import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts} from './sim/index.js';
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -187,6 +187,11 @@ for(const z of [-1.6,2.9]){
   const ring=mesh('life ring','CreateTorus',{diameter:.62,thickness:.15,tessellation:24},-7.86,2.35,z,lifeRing);ring.rotation.z=Math.PI/2;
   for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4;box('life ring band',-7.84,2.35+Math.sin(a)*.31,z+Math.cos(a)*.31,.17,.13,.13,M.red).rotation.x=-a;}
 }
+// The storeroom (issue #10): a Staff only door on the left wall. Boxes come from behind it.
+box('staff door frame',STAFF_DOOR.x+.03,1.08,STAFF_DOOR.z,.1,2.2,1.28,M.wood);
+box('staff door',STAFF_DOOR.x+.07,1.03,STAFF_DOOR.z,.06,2.06,1.08,M.deep);
+box('staff door',STAFF_DOOR.x+.11,1.0,STAFF_DOOR.z-.38,.05,.1,.16,M.metal);
+sign('staff only sign','STAFF ONLY','STOREROOM',STAFF_DOOR.x+.12,2.4,STAFF_DOOR.z,1.05,.27,-Math.PI/2,'#9b4b3e');
 const waveTex=new B.DynamicTexture('rolling waves',{width:512,height:128},scene,false);
 {const c=waveTex.getContext();c.clearRect(0,0,512,128);c.strokeStyle='rgba(255,255,255,.75)';c.lineWidth=4;c.lineCap='round';
  for(let r=0;r<4;r++){c.beginPath();for(let x=0;x<=512;x+=8){const y=18+r*30+Math.sin((x/512)*Math.PI*6+r*1.7)*6;x?c.lineTo(x,y):c.moveTo(x,y);}c.globalAlpha=.9-r*.18;c.stroke();}
@@ -206,7 +211,7 @@ const whale=node('whale mobile',0,3.05,1.8);
 // Batch static furniture by material to reduce draw calls on phones and tablets.
 // Walls are batched per side, so the manager view can hide the side facing the camera.
 const CEILING_PARTS=new Set(['ceiling','ceiling beam','diffuse ceiling light']);
-const WALL_PARTS=new Set(['back wall','front wall','left wall','right wall','wall skirting','wood dado','window frame','window sea view','window mullion','window sill','side window frame','side sea view','side window sill','window waves','side window waves','main brand','entry sign','door opening','door frame top','door frame side','sliding door','life ring','life ring band']);
+const WALL_PARTS=new Set(['back wall','front wall','left wall','right wall','wall skirting','wood dado','window frame','window sea view','window mullion','window sill','side window frame','side sea view','side window sill','window waves','side window waves','main brand','entry sign','door opening','door frame top','door frame side','sliding door','life ring','life ring band','staff door','staff door frame','staff only sign']);
 const wallGroups={front:[],back:[],left:[],right:[]};
 function wallSide(m){const p=m.position;return p.z>7?'back':p.z< -7?'front':p.x>7.5?'right':p.x< -7.5?'left':null;}
 function groupOf(m){if(CEILING_PARTS.has(m.name))return 'ceiling';if(WALL_PARTS.has(m.name)){const side=wallSide(m);if(side)return 'wall-'+side;}return '';}
@@ -281,6 +286,7 @@ function staffTag(worker){
   if(worker.status==='leaving')return '👋 '+worker.name;
   if(sv?.worker===worker.id)return '🧾 '+worker.name+': serving';
   if(worker.status==='arriving')return '🚶 '+worker.name;
+  if(worker.carrying)return '📦 '+worker.name;
   return (worker.cheerUntil>S.time?'✨ ':ROLES[worker.role].emoji+' ')+worker.name;
 }
 // Staff appear without an event (they are already at work when the day starts), so the view checks for them.
@@ -293,6 +299,7 @@ function syncStaffMeshes(){
       const w=S.walkers.find(x=>x.id===worker.walker);if(w){m.x=w.x;m.z=w.z;m.root.position.set(w.x,0,w.z);m.root.rotation.y=w.heading||0;}
     }
     const tag=staffTag(worker);if(m.tag!==tag){m.tag=tag;say(m,tag);}
+    if(!!worker.carrying!==!!m.box){if(m.box){m.box.dispose();m.box=null;}else m.box=cardboardBox(m.body,0,1.12,.38);}
     // Your own body is hidden while you are this worker (you see your hands and sneakers instead).
     const hide=mode==='walk'&&S.possessed===worker.id;if(m.root.isEnabled()===hide)m.root.setEnabled(!hide);
     // Tapping a cashier who stands at the register opens the register card (they are in front of it).
@@ -397,7 +404,42 @@ function updateMood(){
   $('streak').hidden=S.today.streak<2;$('streak').textContent='🔥 '+S.today.streak+' in a row';
 }
 // Shelves show whatever is not in the basket. Called after anything that changes the basket.
-function syncShelves(){const inBasket=new Set(S.shoppers.flatMap(x=>x.basket));for(const item of items)item.mesh.setEnabled(!inBasket.has(item.slot.id));}
+function syncShelves(){
+  const inBasket=new Set(S.shoppers.flatMap(x=>x.basket)),empty=new Set(S.stock.empty);
+  for(const item of items){const on=!inBasket.has(item.slot.id)&&!empty.has(item.slot.id);if(item.mesh.isEnabled()!==on)item.mesh.setEnabled(on);}
+  syncStockTags();syncHandBox();
+}
+// ---- Stock signs (issue #10): ⚠️ when a shelf is down to 3, "Out of stock" at 0, 📦 when a box is coming ----
+const stockTags=new Map();
+function fixturePos(f){return f.id==='freezer'?{x:FREEZER.x,y:1.75,z:FREEZER.z}:{...SHELVES[+f.id.slice(5)],y:2.78};}
+function stockTag(f){
+  let t=stockTags.get(f.id);if(t)return t;
+  const tex=new B.DynamicTexture('stock tag',{width:512,height:128},scene,false);tex.hasAlpha=true;tex.update();
+  const mat=new B.StandardMaterial('stock tag mat',scene);mat.diffuseTexture=tex;mat.useAlphaFromDiffuseTexture=true;mat.emissiveColor=C.White();mat.disableLighting=true;
+  const p=fixturePos(f),plane=mesh('stock tag','CreatePlane',{width:1.5,height:.375},p.x,p.y,p.z,mat);plane.billboardMode=B.Mesh.BILLBOARDMODE_ALL;plane.isPickable=false;plane.setEnabled(false);
+  t={tex,mat,plane,text:null};stockTags.set(f.id,t);return t;
+}
+function syncStockTags(){
+  for(const f of fixtures(S)){
+    const st=stockOf(S,f.id),t=stockTag(f);
+    const text=st.onShelf===0?(st.incoming?'📦 More coming!':'Out of stock'):st.onShelf<=ALERT_AT?(st.incoming?'📦 More coming!':'⚠️ Running low'):'';
+    t.low=!!text&&!st.incoming;
+    if(t.text===text)continue;t.text=text;
+    if(!text){t.plane.setEnabled(false);continue;}
+    const ctx=t.tex.getContext();ctx.clearRect(0,0,512,128);ctx.fillStyle=st.onShelf===0&&!st.incoming?'#e96b5d':st.incoming?'#fff9e9':'#f9d05d';ctx.strokeStyle='#163d46';ctx.lineWidth=7;
+    ctx.beginPath();ctx.roundRect(6,6,500,116,30);ctx.fill();ctx.stroke();ctx.fillStyle=st.onShelf===0&&!st.incoming?'#fff9e9':'#163d46';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 56px sans-serif';ctx.fillText(text,256,66);t.tex.update();
+    t.plane.setEnabled(true);
+  }
+}
+// A cardboard box: carried by a clerk, or held by you when walking in.
+const M_BOX=material('cardboard','#C99A5B');
+function cardboardBox(parent,x,y,z,sc=1){const b=box('box',x,y,z,.46*sc,.32*sc,.36*sc,M_BOX,parent);box('box tape',0,.165*sc,0,.47*sc,.012,.08*sc,M.cream,b);b.isPickable=false;return b;}
+let handBox=null;
+function syncHandBox(){
+  const want=mode==='walk'&&!!S.hands;
+  if(want&&!handBox){handBox=cardboardBox(arms,0,-.36,.62,.9);}
+  if(!want&&handBox){handBox.dispose();handBox=null;}
+}
 function refresh(){
   $('money').textContent=money(S.cash);$('sales').textContent=String(S.today.sales);$('day').textContent=String(S.day);$('goal').textContent=String(dayGoal(S));$('tips').textContent=money(S.tipJar);
   const fb=F()?.basket??[],waiting=S.queue.length;
@@ -430,6 +472,9 @@ function nearest(){
 // A possessed stock clerk can't run the register; the manager or a cashier can.
 function me(){return S.possessed?workerById(S,S.possessed):null;}
 function canRegister(){const w=me();return !w||w.role==='cashier';}
+function atStoreroom(){return Math.hypot(cam.position.x-STORE_SPOT.x,cam.position.z-STORE_SPOT.z)<=STORE_REACH;}
+// The shelf you are standing at (within reach of one of its sides).
+function nearShelf(){let best=null,bd=1.4;for(const pt of shelfPorts(S.owned)){const d=Math.hypot(cam.position.x-pt.x,cam.position.z-pt.z);if(d<bd){bd=d;best=fixtureForProduct(S,pt.product);}}return best;}
 function atCheckout(){return Math.hypot(cam.position.x-checkout.x,cam.position.z-checkout.z)<2.6;}
 function hint(message,ready=false){if($('hint').textContent!==message)$('hint').textContent=message;$('cross').classList.toggle('ready',ready);$('action').classList.toggle('ready',ready);}
 function toast(message,ms=1300){feedbackUntil=performance.now()+ms;hint(message);}
@@ -460,6 +505,9 @@ function interact(){
     if(!r.ok){toast(r.reason);tone(false);}
     return;
   }
+  // Stock by hand: fetch a box at the storeroom door, fill its shelf.
+  if(S.hands){const f=nearShelf();if(f){const r=run('stockShelf',f.id);if(!r.ok){toast(r.reason);tone(false);}return;}}
+  else if(atStoreroom()){const r=run('grabBox',{x:cam.position.x,z:cam.position.z});if(!r.ok){toast(r.reason);tone(false);}return;}
   const item=nearest();
   if(item){const r=run('collect',item.slot.id);if(!r.ok){toast(r.reason);if(!/full/.test(r.reason))tone(false);}return;}
   if(atCheckout()){toast('Collect the customer order from the shelves first.');return;}
@@ -510,7 +558,19 @@ function onEvent(e){
       else if(e.product!==undefined)say(meshOf(e.shopper),products[e.product].emoji+' ?');
       break;
     case 'picked':say(meshOf(e.shopper),products[e.product].emoji+' ✓');break;
-    case 'skipped':say(meshOf(e.shopper),'🤔 No '+products[e.product].emoji);break;
+    case 'skipped':say(meshOf(e.shopper),(e.reason==='outOfStock'?'😞 Sold out of ':'🤔 No ')+products[e.product].emoji);break;
+    case 'outOfStock':say(meshOf(e.shopper),'😟 No '+products[e.product].emoji+' left?');break;
+    case 'restockStarted':break;
+    case 'boxPicked':break;
+    case 'restocked':{const w=e.worker&&people.get(e.worker.walker);if(w&&!e.byHand)say(w,'✅ '+products[e.product].emoji+' +'+e.qty);
+      if(e.byHand){toast('Shelf stocked! +'+e.qty+' '+products[e.product].name+(e.extra?' ('+e.extra+' went back to the storeroom)':''),2000);tone();}
+      syncShelves();if(selected)renderSelection();break;}
+    case 'boxGrabbed':toast('You grabbed '+e.qty+' '+products[e.product].name+'. Take them to the '+products[e.product].name+' shelf!',2400);tone();break;
+    case 'boxReturned':if(!e.worker)toast('The box went back to the storeroom.');break;
+    case 'restockRequested':toast(e.clerk?'A stock clerk will fetch a box of '+products[e.product].name+'.':'No stock clerk yet! Hire one in Staff, or walk in and fetch a box from the storeroom.',2600);break;
+    case 'restockFailed':toast(e.worker.name+" couldn't get to the "+(fixtureById(S,e.fixture)?products[fixtureById(S,e.fixture).product].name:'')+' shelf. The box went back.',2400);tone(false);break;
+    case 'storeroomEmpty':toast('The storeroom is out of '+products[e.product].name+'! A delivery comes every morning.',2600);break;
+    case 'delivery':toast('🚚 Morning delivery: '+e.units+' things in the storeroom.',2400);break;
     case 'leftEmpty':say(meshOf(e.shopper),'😕 Maybe next time');break;
     case 'arrived':say(meshOf(e.shopper),'⏳ Ready to pay!');break;
     case 'collected':{const p=products[e.product];showHeld(p);tone();toast('Gave '+e.shopper.name+' '+p.name+' • '+money(p.price));say(meshOf(e.shopper),p.emoji+' Thank you!');break;}
@@ -638,13 +698,15 @@ if(navigator.webdriver||params.has('fixture')){
     mode:()=>mode,
     setMode:m=>setMode(m),
     possess:id=>takeControl(id),
+    stock:fx=>stockOf(S,fx),
+    fixtureFor:p=>fixtureForProduct(S,p)?.id,
     unpossess:()=>returnToManager(),
     busy:()=>!!tween,
     leaks:()=>({observers:scene.onBeforeRenderObservable.observers.length,staffBodies:[...people.values()].filter(m=>m.staffId).length,hidden:[...people.values()].filter(m=>m.staffId&&!m.root.isEnabled()).length}),
     camera:()=>({x:cam.position.x,z:cam.position.z,yaw:cam.rotation.y}),
     managerCamera:()=>({x:mgr.target.x,z:mgr.target.z,radius:mgr.radius,alpha:mgr.alpha,beta:mgr.beta}),
     // Screen position (CSS px) of a shelf, the register or the customer, for real taps in tests.
-    screenOf:(kind,product)=>{const pos=kind==='register'?{x:checkout.x,z:checkout.z,y:1}:kind==='customer'?(m=>({x:m.x,z:m.z,y:1}))(meshOf(S.shoppers.find(x=>x.walker===product)??S.shoppers[0])):kind==='staff'?(m=>({x:m.x,z:m.z,y:1}))(people.get(workerById(S,product).walker)):kind==='floor'?{x:product.x,z:product.z,y:0}:product===6?{x:FREEZER.x,z:FREEZER.z,y:.8}:{...SHELVES.find(s=>s.product===product),y:1.2};
+    screenOf:(kind,product)=>{const pos=kind==='register'?{x:checkout.x,z:checkout.z,y:1}:kind==='customer'?(m=>({x:m.x,z:m.z,y:1}))(meshOf(S.shoppers.find(x=>x.walker===product)??S.shoppers[0])):kind==='staff'?(m=>({x:m.x,z:m.z,y:1}))(people.get(workerById(S,product).walker)):kind==='floor'?{x:product.x,z:product.z,y:0}:kind==='storeroom'?{x:STAFF_DOOR.x+.3,z:STAFF_DOOR.z,y:1.1}:product===6?{x:FREEZER.x,z:FREEZER.z,y:.8}:{...SHELVES.find(s=>s.product===product),y:1.2};
       const r=canvas.getBoundingClientRect(),w=engine.getRenderWidth(),h=engine.getRenderHeight();
       const v=V.Project(new V(pos.x,pos.y,pos.z),B.Matrix.Identity(),scene.getTransformMatrix(),mgr.viewport.toGlobal(w,h));
       return {x:r.left+v.x*r.width/w,y:r.top+v.y*r.height/h};},
@@ -732,6 +794,7 @@ function zoomBy(f){mgr.radius=Math.max(mgr.lowerRadiusLimit,Math.min(mgr.upperRa
 // Invisible pick boxes: tapping anywhere on a shelf selects the whole shelf, not a tiny apple.
 function pickProxy(name,x,y,z,w,h,d,meta,parent=null){const o=B.MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);if(parent)o.parent=parent;o.position.set(x,y,z);o.isVisible=false;o.isPickable=true;o.metadata={pick:meta};return o;}
 for(const s of SHELVES)pickProxy('shelf pick',s.x,1,s.z,1.95,2.1,2.9,{kind:'shelf',product:s.product});
+pickProxy('storeroom pick',STAFF_DOOR.x+.3,1.1,STAFF_DOOR.z,.6,2.2,1.4,{kind:'storeroom'});
 pickProxy('register pick',checkout.x,.7,checkout.z,2.7,1.5,1.5,{kind:'register'});
 const selRing=mesh('selection ring','CreateTorus',{diameter:1,thickness:.06,tessellation:40},0,.04,0,material('selection gold','#F9D05D',{emissive:'#C9952E'}));selRing.setEnabled(false);
 function pickAt(clientX,clientY){
@@ -744,11 +807,18 @@ function selectedPosition(sel){
   if(sel.kind==='register')return {x:checkout.x,z:checkout.z,w:3.2,d:1.9};
   if(sel.kind==='customer'){const m=people.get(sel.walker);return m?{x:m.x,z:m.z,w:.9,d:.9}:null;}
   if(sel.kind==='staff'){const w=workerById(S,sel.id);const m=w&&people.get(w.walker);return m?{x:m.x,z:m.z,w:.9,d:.9}:null;}
+  if(sel.kind==='storeroom')return {x:STAFF_DOOR.x+.5,z:STAFF_DOOR.z,w:1.1,d:1.6};
   if(sel.product===6)return {x:FREEZER.x,z:FREEZER.z,w:2.8,d:1.3};
   const s=SHELVES.find(s=>s.product===sel.product);return s?{x:s.x,z:s.z,w:2.3,d:3.3}:null;
 }
 function select(sel){selected=sel;renaming=null;byeConfirm=null;renderSelection();if(sel)tone();}
-function freeSlotFor(product){const used=takenSlots(S);return items.find(i=>i.slot.product===product&&!used.has(i.slot.id))?.slot;}
+function freeSlotFor(product){const used=takenSlots(S),empty=new Set(S.stock.empty);return items.find(i=>i.slot.product===product&&!used.has(i.slot.id)&&!empty.has(i.slot.id))?.slot;}
+function clerkDoing(worker){
+  const t=S.tasks.find(x=>x.id===worker.task),f=t&&fixtureById(S,t.target),name=f&&products[f.product].name;
+  if(worker.carrying)return 'Carrying '+worker.carrying.qty+' '+products[worker.carrying.product].name+' to the shelf';
+  if(t)return 'Fetching a box of '+name+' from the storeroom';
+  return 'Watching the shelves';
+}
 function cardButton(label,onClick,enabled=true,primary=false){const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=!enabled;if(primary)b.className='primary';b.onclick=onClick;return b;}
 // The contextual card for whatever is selected. Re-rendered after every change.
 function renderSelection(){
@@ -757,12 +827,24 @@ function renderSelection(){
   selRing.setEnabled(true);selRing.position.set(pos.x,.04,pos.z);selRing.scaling.set(pos.w,1,pos.d);
   const actions=$('sel-actions');actions.replaceChildren();let title='',text='',note='';
   if(selected.kind==='shelf'){
-    const p=products[selected.product],free=items.filter(i=>i.slot.product===selected.product&&i.mesh.isEnabled()).length;
+    const p=products[selected.product],f=fixtureForProduct(S,selected.product),st=f&&stockOf(S,f.id);
+    if(!st){select(null);return;}
     const who=S.shoppers.find(x=>isHelpable(x)&&x.todo.includes(selected.product));
     const need=who?countOf(who.todo,selected.product):0;
-    title=p.emoji+' '+p.name;text=money(p.price)+' each · '+free+' on the shelf'+(who?' · '+who.name+' needs '+need+' more':S.shoppers.some(isHelpable)?' · nobody needs this right now':'');
-    actions.append(cardButton(who?'Pick 1 for '+who.name:'Pick 1',()=>{const slot=freeSlotFor(selected.product);const r=slot?run('collect',slot.id):{ok:false,reason:'That shelf is empty.'};if(!r.ok){toast(r.reason);tone(false);}},!!who,true));
-    note='Shoppers fill their own baskets. Lend a hand to make them faster!';
+    title=p.emoji+' '+p.name;text=money(p.price)+' each · '+st.onShelf+' of '+st.capacity+' on the shelf · '+st.storeroom+' in the storeroom'+(st.incoming?' · 📦 '+st.incoming+' on the way':'')+(who?' · '+who.name+' needs '+need+' more':'');
+    // A row of little squares: one per slot, filled when there is something in it.
+    const bar=document.createElement('div');bar.className='stock-bar';bar.setAttribute('role','img');bar.setAttribute('aria-label',st.onShelf+' of '+st.capacity+' on the shelf');
+    for(let i=0;i<st.capacity;i++){const c=document.createElement('i');c.className=i<st.onShelf?'full':i<st.onShelf+st.incoming?'coming':'';bar.append(c);}
+    actions.append(bar);
+    actions.append(cardButton(who?'Pick 1 for '+who.name:'Pick 1',()=>{const slot=freeSlotFor(selected.product);const r=slot?run('collect',slot.id):{ok:false,reason:'That shelf is empty.'};if(!r.ok){toast(r.reason);tone(false);}},!!who&&st.available>0,!!who));
+    const open=S.tasks.find(t=>t.type==='restock'&&t.target===f.id&&['queued','claimed','in-progress'].includes(t.state));
+    actions.append(cardButton(open?.state==='queued'&&open.priority>=3?'📦 Restock asked':open&&open.state!=='queued'?'📦 Restocking…':'📦 Restock now',()=>{const r=run('requestRestock',f.id);if(!r.ok){toast(r.reason);tone(false);}},st.empty>st.incoming&&st.storeroom>0&&!(open&&(open.state!=='queued'||open.priority>=3)),!who&&st.onShelf<=st.capacity/2));
+    const clerk=S.staff.some(w=>w.role==='clerk'&&w.status!=='leaving');
+    note=!clerk?'No stock clerk yet: hire one from Staff, or walk in and fetch a box from the storeroom.':st.storeroom===0?'The storeroom is out of '+p.name+'. A delivery comes every morning.':'Your clerk refills shelves when they are half empty.';
+  }else if(selected.kind==='storeroom'){
+    title='🚪 Storeroom';
+    text=fixtures(S).map(f=>products[f.product].emoji+' '+(S.stock.storeroom[products[f.product].id]??0)).join(' · ');
+    note='A starter delivery tops the storeroom up every morning (until you can order from suppliers). Clerks fetch boxes from here.';
   }else if(selected.kind==='register'){
     const h=head(),sv=S.register.serving,svName=sv&&shopperById(S,sv.shopper)?.name;title='🧾 Register';
     const cashier=registerWorker(S);
@@ -778,7 +860,7 @@ function renderSelection(){
     if(!worker||worker.status==='leaving'){select(null);return;}
     const role=ROLES[worker.role],trait=TRAITS[worker.trait],sv=S.register.serving;
     title=role.emoji+' '+worker.name;
-    const doing=sv?.worker===worker.id?'Serving '+(shopperById(S,sv.shopper)?.name??'a customer'):worker.status==='arriving'?'Walking in':worker.station==='register'?'At the register':worker.role==='clerk'?'Ready to stock shelves (coming soon)':'Free to help';
+    const doing=sv?.worker===worker.id?'Serving '+(shopperById(S,sv.shopper)?.name??'a customer'):worker.status==='arriving'?'Walking in':worker.station==='register'?'At the register':worker.role==='clerk'?clerkDoing(worker):'Free to help';
     text=role.name+' · '+trait.name+': '+trait.desc+' · '+doing;
     actions.append(cardButton('🎮 Take control',()=>takeControl(worker.id),worker.status!=='leaving'&&!S.checkout?.open,true));
     actions.append(cardButton('✨ Cheer',()=>{const r=run('cheer',worker.id);if(!r.ok)toast(r.reason);},S.time>=worker.cheerReadyAt));
@@ -805,6 +887,7 @@ function updateToggle(){
 }
 function setMode(next,quiet=false){
   if(next===mode)return;
+  if(next==='manager'&&S.hands)run('dropBox');
   clearInput();mode=next;document.body.dataset.mode=mode;
   scene.activeCamera=mode==='walk'?cam:mgr;
   arms.setEnabled(mode==='walk');avatarShoes.setEnabled(mode==='walk');reticle.setEnabled(false);
@@ -968,6 +1051,7 @@ function tick(){
   }
   if(decor.bell){decor.bell.rotation.z=near&&!reduceMotion?Math.sin(clock*18)*.3:decor.bell.rotation.z*.9;}
   stepTween(dt);
+  if(!reduceMotion)for(const t of stockTags.values())if(t.plane.isEnabled()){const k=t.low?1+Math.sin(performance.now()/260)*.07:1;t.plane.scaling.set(k,k,1);}
   if(!$('possess-chip').hidden!==(mode==='walk'&&!!S.possessed))updateToggle();
   if(simClock.paused)return;
   // The simulation advances in fixed steps, whatever the frame rate.
@@ -1006,7 +1090,10 @@ function tick(){
     reticle.setEnabled(!!target&&!checking);
     if(target&&!checking){reticle.position.set(target.mesh.position.x,target.mesh.position.y+.015,target.mesh.position.z);reticle.scaling.setAll(1+Math.sin(clock*6)*.08);}
     if(performance.now()>feedbackUntil||(checking&&validOrder())){
-      if(!S.shoppers.length){hint(S.dayDone?'Shop closed! Great work today.':'Your next customer is on the way…');$('action-text').textContent='Interact';}
+      const box=S.hands,shelf=box&&nearShelf();
+      if(box){const n=products[box.product].name;if(shelf&&shelf.product===box.product){hint('Interact to put '+box.qty+' '+n+' on the shelf',true);$('action-text').textContent='Stock';}else hint('Carrying '+box.qty+' '+n+'. Take the box to the '+n+' shelf.');}
+      else if(atStoreroom()){hint('Storeroom: interact to grab a box for the emptiest shelf',true);$('action-text').textContent='Grab box';}
+      else if(!S.shoppers.length){hint(S.dayDone?'Shop closed! Great work today.':'Your next customer is on the way…');$('action-text').textContent='Interact';}
       else if(checking){hint('Checkout ready! Serve '+head().name+': interact to pay.',true);$('action-text').textContent='Checkout';}
       else if(target){hint(target.p.name+' · '+money(target.p.price)+' · Interact to collect',true);$('action-text').textContent='Pick up';}
       else if(validOrder()){hint(head().name+' is ready to pay! Head to the checkout near the front.');$('action-text').textContent='Interact';}
