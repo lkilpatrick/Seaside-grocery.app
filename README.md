@@ -34,6 +34,14 @@ Tap **🔨 Build** to design your shop. Time stops while you build and a grid ap
 - **Change:** tap something already built to **Move** it (its stock moves with it), **Turn** it or **Sell** it. Anything built today sells for its full price, older things for three quarters, and a shelf's stock goes back to the storeroom.
 - **Undo** works for everything you did since opening Build mode. New shelves start empty, so a stock clerk (or you) needs to fill them. Decorations make shoppers a little more patient.
 
+## A bigger shop (v0.11.0)
+Plots for sale sit outside the walls, shown in manager view as dashed "For sale" outlines with a price. Tap one to see what it unlocks and when it's for sale, then tap Buy twice. The wall between opens up and the new floor is empty, ready for Build mode.
+- **Seaside annex** (right side, from day 3, $150): unlocks 🧴 sunscreen.
+- **Dock storage** (back, from day 4, $200): unlocks 🐟 fresh fish.
+- **Garden corner** (from day 5, $120): needs the annex and the dock storage first.
+
+Every product now belongs to a department (Produce, Bakery, Chilled, Pantry, Clothing, Freezer, Beach, Seafood), and shoppers only ask for things you have a shelf for.
+
 ## Development
 The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) and the 3D view in `public/game.js`. See `docs/architecture.md`.
 

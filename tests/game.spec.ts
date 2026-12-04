@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.10.0 · Build your shop')).toBeVisible();
+  await expect(page.getByText('Version 0.11.0 · A bigger shop')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -949,5 +949,42 @@ test('build mode: move a stocked shelf (stock goes with it) and sell a shelf for
   const ids = (await S(page)).layout.fixtures.map((f: any) => f.id);
   expect(ids).not.toContain('shelf1');
   expect((await S(page)).layout.fixtures.find((f: any) => f.id === 'shelf2').x).toBe(6);
+  expect(errors).toEqual([]);
+});
+
+// ---- Expanding the shop (issue #13) ----
+test('buy the seaside annex, build a sunscreen shelf in it, and it is still there after a reload', async ({page},info) => {
+  test.setTimeout(150000);
+  await page.addInitScript(json => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('seaside-groceries-save-v2', json); sessionStorage.setItem('seeded','1'); } },
+    JSON.stringify({ version: 2, day: 3, cash: 40000, owned: [], served: 4, best: 2 }));
+  const errors = await ready(page,'manager');
+  const tap = async (p: any) => { if (info.project.name === 'mobile-chromium') await page.touchscreen.tap(p.x, p.y); else await page.mouse.click(p.x, p.y); };
+  await expect(async () => {
+    await tap(await floorAt(page, 11, -2));
+    await expect(page.locator('#select-card')).toContainText('Seaside annex', {timeout: 1000});
+  }).toPass({timeout: 15000});
+  await expect(page.locator('#select-card')).toContainText('Unlocks 🧴 Sunscreen');
+  const before = await cash(page);
+  await page.getByRole('button',{name:'Buy for $150.00'}).click();
+  await page.getByRole('button',{name:'Tap again to buy for $150.00'}).click();
+  await expect.poll(async () => (await S(page)).layout.plots).toEqual(['base','annex']);
+  expect(await cash(page)).toBe(before - 15000);
+  // Build a sunscreen shelf in the annex.
+  await page.getByRole('button',{name:/Build$/}).click();
+  await page.getByRole('button',{name:/Build a shelf/}).click();
+  await page.getByRole('button',{name:'🧴 Sunscreen'}).click();
+  await aimAt(page, info, 11, 2);
+  await expect(page.locator('#build-status')).toHaveText('✓ Fits here · $30.00');
+  await placeHere(page, info, 11, 2);
+  await expect.poll(async () => (await S(page)).layout.fixtures.some((f: any) => f.product === 7 && f.x === 11)).toBe(true);
+  await page.getByRole('button',{name:'✓ Done'}).click();
+  // You can walk into the annex where the wall used to be.
+  await page.getByRole('button',{name:'Walk in'}).click();
+  await page.evaluate(() => (window as any).seaside.place(7.8, -1, Math.PI / 2));
+  if (info.project.name !== 'mobile-chromium') { await page.keyboard.down('w'); await page.waitForTimeout(1500); await page.keyboard.up('w'); expect((await page.evaluate(() => (window as any).seaside.camera())).x).toBeGreaterThan(8.2); }
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  expect((await S(page)).layout.plots).toEqual(['base','annex']);
+  expect((await S(page)).layout.fixtures.some((f: any) => f.product === 7 && f.x === 11)).toBe(true);
   expect(errors).toEqual([]);
 });

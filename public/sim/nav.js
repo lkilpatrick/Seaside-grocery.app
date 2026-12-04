@@ -1,15 +1,16 @@
 // Grid navigation shared by every walking person (issue #5).
 // The floor is split into 0.5 m cells. A cell is blocked if a person of
 // radius AGENT_RADIUS standing at its centre would touch a wall or fixture.
-import { FLOOR, DOOR, obstacleRects, asLayout } from './layout.js';
+import { WORLD, DOOR, obstacleRects, asLayout, onFloor } from './layout.js';
 
 export const CELL = 0.5;
 export const AGENT_RADIUS = 0.3;
-export const COLS = Math.round((FLOOR.maxX - FLOOR.minX) / CELL);
-export const ROWS = Math.round((FLOOR.maxZ - FLOOR.minZ) / CELL);
+// The grid spans every plot the shop could ever own (issue #13); cells off the owned floor are blocked.
+export const COLS = Math.round((WORLD.maxX - WORLD.minX) / CELL);
+export const ROWS = Math.round((WORLD.maxZ - WORLD.minZ) / CELL);
 
-export const toCell = (x, z) => ({ c: Math.min(COLS - 1, Math.max(0, Math.floor((x - FLOOR.minX) / CELL))), r: Math.min(ROWS - 1, Math.max(0, Math.floor((z - FLOOR.minZ) / CELL))) });
-export const cellCenter = (c, r) => ({ x: FLOOR.minX + (c + 0.5) * CELL, z: FLOOR.minZ + (r + 0.5) * CELL });
+export const toCell = (x, z) => ({ c: Math.min(COLS - 1, Math.max(0, Math.floor((x - WORLD.minX) / CELL))), r: Math.min(ROWS - 1, Math.max(0, Math.floor((z - WORLD.minZ) / CELL))) });
+export const cellCenter = (c, r) => ({ x: WORLD.minX + (c + 0.5) * CELL, z: WORLD.minZ + (r + 0.5) * CELL });
 const idx = (c, r) => r * COLS + c;
 
 function touches(x, z, o, radius) {
@@ -28,7 +29,7 @@ export function gridFor(x = []) {
   const blocked = new Uint8Array(COLS * ROWS);
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     const { x, z } = cellCenter(c, r);
-    const nearWall = x - FLOOR.minX < AGENT_RADIUS + 0.1 || FLOOR.maxX - x < AGENT_RADIUS + 0.1 || z - FLOOR.minZ < AGENT_RADIUS + 0.1 || FLOOR.maxZ - z < AGENT_RADIUS + 0.1;
+    const nearWall = !onFloor(x, z, AGENT_RADIUS + 0.1, layout);
     if (nearWall || rects.some(o => touches(x, z, o, AGENT_RADIUS))) blocked[idx(c, r)] = 1;
   }
   // The front door is a gap in the wall: keep the cells in front of it open.
@@ -70,7 +71,7 @@ export function findPath(grid, from, to, extraBlocked = null) {
   const start = idx(s.c, s.r), goal = idx(g.c, g.r);
   gScore[start] = 0; open.push({ i: start, f: h(s.c, s.r), h: h(s.c, s.r) });
   while (open.length) {
-    // Small grid (960 cells): a linear scan keeps the ordering obvious and deterministic.
+    // Small grid (under 2,000 cells): a linear scan keeps the ordering obvious and deterministic.
     let best = 0;
     for (let k = 1; k < open.length; k++) {
       const a = open[k], b = open[best];

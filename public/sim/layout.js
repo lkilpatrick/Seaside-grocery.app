@@ -15,6 +15,49 @@ export const FREEZER = { x: 0, z: 6.55 };
 // ---- Floor, walls and fixtures that block walking (issue #5) ----
 // The floor is 16 m by 15 m. Walls are at x = ±8 and z = ±7.5.
 export const FLOOR = { minX: -8, maxX: 8, minZ: -7.5, maxZ: 7.5 };
+// ---- Expansion plots (issue #13) ----
+// The shop can grow onto these plots. Each one adjoins the shop along a whole wall, which opens up
+// when it is bought. needs: other plots first; day: the earliest day it is for sale; unlocks: products.
+export const PLOTS = {
+  base: { name: 'Your shop', rect: FLOOR },
+  annex: { name: 'Seaside annex', emoji: '🏖️', rect: { minX: 8, maxX: 14, minZ: -7.5, maxZ: 7.5 }, cost: 15000, day: 3, needs: [], unlocks: [7], desc: 'A sunny room for beach things. Sells sunscreen.' },
+  dock: { name: 'Dock storage', emoji: '⚓', rect: { minX: -8, maxX: 8, minZ: 7.5, maxZ: 13.5 }, cost: 20000, day: 4, needs: [], unlocks: [8], desc: 'A big back room by the water. Sells fresh fish.' },
+  garden: { name: 'Garden corner', emoji: '🌿', rect: { minX: 8, maxX: 14, minZ: 7.5, maxZ: 13.5 }, cost: 12000, day: 5, needs: ['annex', 'dock'], unlocks: [], desc: 'A quiet corner for plants and benches.' },
+};
+export const PLOT_IDS = Object.keys(PLOTS).filter(id => id !== 'base');
+// Everything the shop could ever cover. The navigation grid always spans this, and cells
+// outside the floor the player owns are simply blocked.
+export const WORLD = { minX: -8, maxX: 14, minZ: -7.5, maxZ: 13.5 };
+export const floorRects = x => (asLayout(x).plots ?? ['base']).map(id => PLOTS[id].rect);
+// Is (x, z) on the floor, at least `margin` metres from every outside wall?
+export function onFloor(x, z, margin = 0, layout = null) {
+  const rects = floorRects(layout);
+  const inside = (px, pz) => rects.some(r => px >= r.minX && px <= r.maxX && pz >= r.minZ && pz <= r.maxZ);
+  if (!inside(x, z)) return false;
+  if (!margin) return true;
+  const d = margin * Math.SQRT1_2;
+  return inside(x + margin, z) && inside(x - margin, z) && inside(x, z + margin) && inside(x, z - margin)
+    && inside(x + d, z + d) && inside(x - d, z + d) && inside(x + d, z - d) && inside(x - d, z - d);
+}
+// Bounds of the floor the player owns (for the cameras).
+export function floorBounds(x) {
+  const rs = floorRects(x);
+  return { minX: Math.min(...rs.map(r => r.minX)), maxX: Math.max(...rs.map(r => r.maxX)), minZ: Math.min(...rs.map(r => r.minZ)), maxZ: Math.max(...rs.map(r => r.maxZ)) };
+}
+// Wall segments around the owned floor: a plot's side is a wall unless an owned plot is on the other side.
+// Each segment: { side: 'left'|'right'|'front'|'back', at, from, to, plot }.
+export function wallSegments(x) {
+  const owned = asLayout(x).plots ?? ['base'], segs = [];
+  const has = (pred) => owned.some(id => pred(PLOTS[id].rect));
+  for (const id of owned) {
+    const r = PLOTS[id].rect;
+    if (!has(o => o.maxX === r.minX && o.minZ <= r.minZ && o.maxZ >= r.maxZ)) segs.push({ side: 'left', at: r.minX, from: r.minZ, to: r.maxZ, plot: id });
+    if (!has(o => o.minX === r.maxX && o.minZ <= r.minZ && o.maxZ >= r.maxZ)) segs.push({ side: 'right', at: r.maxX, from: r.minZ, to: r.maxZ, plot: id });
+    if (!has(o => o.maxZ === r.minZ && o.minX <= r.minX && o.maxX >= r.maxX)) segs.push({ side: 'front', at: r.minZ, from: r.minX, to: r.maxX, plot: id });
+    if (!has(o => o.minZ === r.maxZ && o.minX <= r.minX && o.maxX >= r.maxX)) segs.push({ side: 'back', at: r.maxZ, from: r.minX, to: r.maxX, plot: id });
+  }
+  return segs;
+}
 export const AQUARIUM = { x: -7.35, z: -4.3 };
 export const PLANTS = [{ x: -7, z: 6.5 }, { x: 7, z: 6.5 }, { x: -7, z: -6.6 }];
 // Where customers come in, wait to pay, and where the player stands to serve.
@@ -53,7 +96,7 @@ export const RESERVED = [
 export function defaultLayout(owned = []) {
   const fixtures = SHELVES.map((s, b) => ({ id: 'shelf' + b, kind: 'shelf', x: s.x, z: s.z, rot: 0, product: s.product, day: 0 }));
   fixtures.push(...fixedFixtures(owned));
-  return { rev: 0, nextId: SHELVES.length, fixtures };
+  return { rev: 0, nextId: SHELVES.length, plots: ['base'], fixtures };
 }
 export function fixedFixtures(owned = []) {
   const list = [{ id: 'register0', kind: 'register', x: CHECKOUT.x, z: CHECKOUT.z, rot: 0, fixed: true, day: 0 }];

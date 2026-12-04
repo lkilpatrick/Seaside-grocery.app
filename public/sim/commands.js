@@ -3,7 +3,7 @@
 // and leaves the state exactly as it was.
 import { PRODUCTS, UPGRADES, NAMES, TUTORIAL_ORDERS, BASKET_LIMIT, money } from './catalog.js';
 import { nextRandom, pickRandom } from './rng.js';
-import { DOOR, HELP_SPOT, QUEUE_SPOTS, COUNTER_SPOT, REGISTER_SPOT, FLOOR, PLANTS, RESERVED, FIXTURE_KINDS, shelfPorts, fixtureRect, fixedFixtures, slotsOfFixture } from './layout.js';
+import { DOOR, HELP_SPOT, QUEUE_SPOTS, COUNTER_SPOT, REGISTER_SPOT, PLANTS, PLOTS, onFloor, RESERVED, FIXTURE_KINDS, shelfPorts, fixtureRect, fixedFixtures, slotsOfFixture } from './layout.js';
 import { gridFor, routeTo, stepWalker, toCell, cellCenter, walkable, reachableFrom, reaches, COLS, ROWS } from './nav.js';
 import {
   ROLES, TRAITS, STAFF_LIMIT, CASHIER_SPOT, IDLE_SPOTS, CHEER_TIME, CHEER_COOLDOWN, walkSpeedOf, serveSpeedOf, workerById,
@@ -17,7 +17,7 @@ import {
   STORE_SPOT, STORE_REACH, STOREROOM_CAP, FETCH_TIME, STOCK_TIME, OUT_WAIT, OUT_WAIT_INCOMING, fixtures, fixtureById, fixtureOfSlot, fixtureForProduct, fixturesForProduct,
   productKey, emptySet, isStocked, stockOf, isLow, transfer, toStoreroom, stockSnapshot,
 } from './stock.js';
-import { stepSupply } from './supply.js';
+import { stepSupply, unlockName } from './supply.js';
 // Supplier commands live in supply.js (issue #11).
 export { placeOrder, cancelOrder, setAutoOrder, setAutoReserve } from './supply.js';
 
@@ -32,7 +32,10 @@ export const HELPER_NAME = 'Pip';
 function makeOrder(s) {
   const index = s.orderCount;
   if (s.day === 1 && index < TUTORIAL_ORDERS.length) return { ...TUTORIAL_ORDERS[index], items: [...TUTORIAL_ORDERS[index].items], tutorial: true };
-  const pool = unlockedProducts(s);
+  // Shoppers only ask for things the shop has a shelf for (since Build mode, a product may have none).
+  const shelved = new Set(shelfPorts(s.layout).map(p => p.product));
+  const pool = unlockedProducts(s).filter(p => shelved.has(p));
+  if (!pool.length) pool.push(...unlockedProducts(s));
   const min = s.day < 3 ? 1 : s.day < 6 ? 2 : 3;
   const max = Math.min(5, 1 + Math.ceil(s.day / 1.5));
   const n = min + Math.floor(nextRandom(s) * (max - min + 1));
@@ -776,9 +779,11 @@ export function checkPlacement(s, cand, ignoreId = null) {
   if (cand.rot !== 0 && cand.rot !== 90) return { ok: false, reason: 'Turn it a quarter at a time.' };
   if (!Number.isFinite(cand.x) || !Number.isFinite(cand.z)) return { ok: false, reason: 'Choose a spot on the floor.' };
   if (kind.needsProduct && !(Number.isInteger(cand.product) && PRODUCTS[cand.product])) return { ok: false, reason: 'Choose what the shelf will sell.' };
-  if (kind.needsProduct && PRODUCTS[cand.product].unlockedBy && !owns(s, PRODUCTS[cand.product].unlockedBy)) return { ok: false, reason: PRODUCTS[cand.product].name + ' needs the ' + PRODUCTS[cand.product].unlockedBy + ' first.' };
+  if (kind.needsProduct && PRODUCTS[cand.product].unlockedBy && !owns(s, PRODUCTS[cand.product].unlockedBy)) return { ok: false, reason: PRODUCTS[cand.product].name + ' needs the ' + unlockName(PRODUCTS[cand.product].unlockedBy) + ' first.' };
   const r = fixtureRect(cand);
-  if (r.minX < FLOOR.minX + 0.3 || r.maxX > FLOOR.maxX - 0.3 || r.minZ < FLOOR.minZ + 0.3 || r.maxZ > FLOOR.maxZ - 0.3) return { ok: false, reason: 'That would go through a wall.' };
+  const pts = [];
+  for (let i = 0; i <= 4; i++) for (const t of [0, 1]) { const u = r.minX + (r.maxX - r.minX) * i / 4, v = r.minZ + (r.maxZ - r.minZ) * i / 4; pts.push([u, t ? r.maxZ : r.minZ], [t ? r.maxX : r.minX, v]); }
+  if (!pts.every(([px, pz]) => onFloor(px, pz, 0.29, s.layout))) return { ok: false, reason: 'That would go through a wall.' };
   for (const z of RESERVED) if (overlaps(r, z)) return { ok: false, reason: z.why };
   for (const f of s.layout.fixtures) if (f.id !== ignoreId && overlaps(r, fixtureRect(f))) return { ok: false, reason: 'Something is already there: ' + FIXTURE_KINDS[f.kind].name.toLowerCase() + '.' };
   for (const p of PLANTS) if (overlaps(r, { minX: p.x - 0.3, maxX: p.x + 0.3, minZ: p.z - 0.3, maxZ: p.z + 0.3 })) return { ok: false, reason: 'A plant is already there.' };
@@ -787,7 +792,7 @@ export function checkPlacement(s, cand, ignoreId = null) {
   // Try the new layout: every shelf, the register, the line and the storeroom must still be reachable,
   // and nobody may be shut in.
   const fixturesNext = s.layout.fixtures.filter(f => f.id !== ignoreId).concat({ ...cand, id: ignoreId ?? '__new' });
-  const next = { rev: -1, nextId: s.layout.nextId, fixtures: fixturesNext };
+  const next = { ...s.layout, rev: -1, fixtures: fixturesNext };
   const now = gridFor(s.layout), grid = gridFor(next), seen = reachableFrom(grid);
   for (const [spot, why] of MUST_REACH) if (!reaches(seen, spot.x, spot.z)) return { ok: false, reason: why };
   const ports = shelfPorts(next);
@@ -805,7 +810,7 @@ export function checkPlacement(s, cand, ignoreId = null) {
 }
 const spendableNow = s => Math.max(0, Math.min(s.cash, s.banked));
 const snapshotFor = s => JSON.parse(JSON.stringify({ layout: s.layout, cash: s.cash, banked: s.banked, stock: s.stock, bankedStock: s.bankedStock, building: s.today.building ?? 0 }));
-function setLayout(s, fixtures) { s.layout = { rev: s.layout.rev + 1, nextId: s.layout.nextId, fixtures }; }
+function setLayout(s, fixtures) { s.layout = { ...s.layout, rev: s.layout.rev + 1, fixtures }; }
 
 export function beginBuild(s) {
   if (s.building) return no('You are already building.');
@@ -849,7 +854,7 @@ export function placeFixture(s, kind, { x, z, rot = 0, product } = {}) {
   s.building.undo.push(snapshotFor(s));
   const id = (kind === 'shelf' ? 'shelf' : 'decor') + s.layout.nextId;
   const f = { id, ...cand, day: s.day };
-  s.layout = { rev: s.layout.rev + 1, nextId: s.layout.nextId + 1, fixtures: [...s.layout.fixtures, f] };
+  s.layout = { ...s.layout, rev: s.layout.rev + 1, nextId: s.layout.nextId + 1, fixtures: [...s.layout.fixtures, f] };
   s.cash -= c.cost; s.banked -= c.cost; s.today.building = (s.today.building ?? 0) + c.cost;
   // A new shelf's slots are empty (no stock appears from nowhere), now and in the saved snapshot.
   const slots = slotsOfFixture(f).map(x => x.id);
@@ -910,4 +915,29 @@ export function undoBuild(s) {
   s.cash = snap.cash; s.banked = snap.banked; s.stock = snap.stock; s.bankedStock = snap.bankedStock; s.today.building = snap.building;
   replan(s);
   return ok([{ type: 'buildUndone' }]);
+}
+
+// ---- Expanding the shop (issue #13) ----
+// Why a plot can't be bought yet, or null if it can. Nothing is changed.
+export function plotBlocker(s, id) {
+  const plot = PLOTS[id];
+  if (!plot || id === 'base') return 'That plot is not for sale.';
+  if (s.layout.plots.includes(id)) return 'You already own the ' + plot.name.toLowerCase() + '.';
+  const missing = plot.needs.filter(n => !s.layout.plots.includes(n));
+  if (missing.length) return 'Buy the ' + missing.map(n => PLOTS[n].name.toLowerCase()).join(' and the ') + ' first.';
+  if (s.day < plot.day) return 'For sale from day ' + plot.day + '.';
+  if (plot.cost > s.cash) return 'Not enough store money yet.';
+  if (plot.cost > Math.max(0, Math.min(s.cash, s.banked))) return "Today's sales can be spent after closing time.";
+  return null;
+}
+// Buy a plot: the wall between opens up and the new floor is empty and ready to build on.
+export function buyPlot(s, id) {
+  if (s.building) return no('Finish building first.');
+  const why = plotBlocker(s, id);
+  if (why) return no(why);
+  const plot = PLOTS[id];
+  s.cash -= plot.cost; s.banked -= plot.cost; s.today.building = (s.today.building ?? 0) + plot.cost;
+  s.layout = { ...s.layout, rev: s.layout.rev + 1, plots: [...s.layout.plots, id] };
+  replan(s);
+  return ok([{ type: 'plotBought', id, plot, cost: plot.cost }]);
 }
