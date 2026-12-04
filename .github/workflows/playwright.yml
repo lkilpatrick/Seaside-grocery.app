@@ -1,0 +1,52 @@
+name: Playwright
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gameplay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gameplay-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+  live-smoke:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Wait for public site
+        run: curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --max-time 20 https://seaside-grocery.app/ -o /dev/null
+      - run: npm run test:live
+        env:
+          TEST_URL: https://seaside-grocery.app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
