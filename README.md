@@ -2,8 +2,8 @@
 A first-person browser supermarket game designed with Mia.
 
 ## Prototype
-Open index.html through a local HTTP server (e.g. python3 -m http.server 8000). Requires internet to load Babylon.js.
-Walk with WASD or arrow keys, drag to look or click the scene to capture the mouse on desktop. Touch controls are included. Pick up groceries near shelves and scan them at the checkout. Enter the correct payment amount or change.
+Run `python3 -m http.server 8000 --directory public` and open http://localhost:8000/. Read the homepage tutorial and select Play game to enter the game. Requires internet to load Babylon.js.
+Walk with WASD or arrow keys, drag to look, and use E or Interact near shelves and checkout. Touch controls are included. Enter the correct payment total or change. Return Home or reload to start a fresh session; progress is not saved.
 
 Future milestones: cel-shaded characters with animated hands and feet, autonomous customers, stock clerks and cashiers, payroll, inventory purchasing, wall expansion buttons, equipment upgrades and self-checkouts. All money is fictional.
 
