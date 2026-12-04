@@ -169,6 +169,17 @@ sign('checkout reverse','CHECKOUT','PAY HERE',5.4,2.57,-3.98,2.6,.72);
 const marker=mesh('checkout mat','CreateGround',{width:2.8,height:.7},5.4,.021,-2.66,M.teal);
 const beltRoot=node('groceries on belt');
 function monitor(line1,line2){const c=screen.texture.getContext();c.fillStyle='#143d46';c.fillRect(0,0,512,320);c.fillStyle='#9ce0cc';c.font='bold 40px sans-serif';c.fillText('SEASIDE POS',24,65);c.fillStyle='#fff7d5';c.font='bold 45px sans-serif';c.fillText(line1,24,155);c.font='32px sans-serif';c.fillText(line2,24,235);screen.texture.update();}
+// Batch static furniture by material to reduce draw calls on phones and tablets.
+const batches=new Map();
+for(const m of scene.meshes){
+  if(m.parent||!m.material||m.material.alpha<1||m===floor||m===marker)continue;
+  const list=batches.get(m.material)||[];list.push(m);batches.set(m.material,list);
+}
+for(const list of batches.values()){
+  if(list.length<3){for(const m of list)m.freezeWorldMatrix();continue;}
+  const combined=B.Mesh.MergeMeshes(list,true,true,undefined,false,false);
+  if(combined){combined.isPickable=false;combined.freezeWorldMatrix();}
+}
 // A waiting customer; next order changes their outfit and name.
 const customer=node('customer',5.4,0,-5.32);
 const customerClothes=[M.coral,M.blue,M.green,M.gold];
@@ -331,8 +342,8 @@ function tick(){
     const checking=atCheckout()&&basket.length>0;
     reticle.setEnabled(!!target&&!checking);
     if(target&&!checking){reticle.position.set(target.mesh.position.x,target.mesh.position.y+.015,target.mesh.position.z);}
-    if(clock>feedbackUntil){
-      if(checking){hint(validOrder()?'Order complete! Interact to check out.':'Order incomplete · collect the missing items',validOrder());$('action-text').textContent='Checkout';}
+    if(clock>feedbackUntil||(checking&&validOrder())){
+      if(checking){hint(validOrder()?'Checkout ready! Interact to pay.':'Order incomplete · collect the missing items',validOrder());$('action-text').textContent='Checkout';}
       else if(target){hint(target.p.name+' · '+money(target.p.price)+' · Interact to collect',true);$('action-text').textContent='Pick up';}
       else if(validOrder()){hint('Order complete! Head to the checkout near the front.');$('action-text').textContent='Interact';}
       else{hint('Find the items on the customer order · drag to look');$('action-text').textContent='Interact';}
@@ -340,7 +351,7 @@ function tick(){
   }
   customer.position.y=reduceMotion?0:Math.sin(clock*1.8)*.008;
 }
-function resize(){const dpr=Math.max(1,Math.min(1.65,window.devicePixelRatio||1));engine.setHardwareScalingLevel(1/dpr);engine.resize();cam.fov=canvas.clientWidth<canvas.clientHeight?1.24:1.12;}
+function resize(){const dpr=Math.max(1,Math.min(1.4,window.devicePixelRatio||1));engine.setHardwareScalingLevel(1/dpr);engine.resize();cam.fov=canvas.clientWidth<canvas.clientHeight?1.24:1.12;}
 window.addEventListener('resize',resize);resize();refresh();
 scene.onBeforeRenderObservable.add(tick);
 scene.executeWhenReady(()=>{$('loading').hidden=true;});
