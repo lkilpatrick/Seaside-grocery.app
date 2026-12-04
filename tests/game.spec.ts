@@ -5,6 +5,9 @@ async function ready(page: Page) {
   page.on('pageerror', e => errors.push(e.message));
   const response = await page.goto('/', { waitUntil: 'load' });
   expect(response?.ok()).toBeTruthy();
+  await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
+  await expect(page.locator('#game')).toHaveCount(0);
+  await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
   await expect.poll(() => page.evaluate(() => {
@@ -89,3 +92,11 @@ for (const card of [true,false]) {
     expect(errors).toEqual([]);
   });
 }
+
+test('homepage tutorial and return navigation', async ({page}) => {
+  await ready(page);
+  await page.getByRole('link', {name:'Return to homepage (progress resets)'}).click();
+  await expect(page.getByRole('heading',{name:'How to play'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Checkout practice'})).toBeVisible();
+  await expect(page.locator('#game')).toHaveCount(0);
+});
