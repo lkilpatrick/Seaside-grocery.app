@@ -1,7 +1,7 @@
 // The authoritative game state: plain, serializable data with no Babylon or
 // DOM objects. Everything the shop knows lives here.
 import { PRODUCTS, START_CASH } from './catalog.js';
-import { allSlots } from './layout.js';
+import { allSlots, asLayout, defaultLayout, fixedFixtures, fixtureRect, FIXTURE_KINDS, FLOOR, decorCount } from './layout.js';
 import { seedFrom } from './rng.js';
 import { CASHIER_SPOT, IDLE_SPOTS, candidatesFor } from './staff.js';
 import { newStock, stockSnapshot, SAVE_MAX } from './stock.js';
@@ -20,11 +20,14 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     day: progress?.day ?? 1,
     cash: progress?.cash ?? START_CASH,
     owned: [...(progress?.owned ?? [])],
+    // The shop layout (issue #12): saved shelves and decorations, plus the fixed fixtures of owned upgrades.
+    layout: loadLayout(progress),
+    building: null,
     served: progress?.served ?? 0,
     best: progress?.best ?? 0,
     // Today only.
     tipJar: 0,
-    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, units: {} },
+    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, units: {} },
     // The register (issue #7): Auto serve uses the starter helper until you hire a cashier.
     register: { auto: false, serving: null },
     // Shoppers in the shop today, the line at the register, and items the player handed over.
@@ -54,9 +57,10 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     // Possession (issue #9) is a view of the same shop, so it is never saved.
     possessed: null,
     // Stock (issue #10). The player's box (walking in, or as a possessed worker) is never saved.
-    stock: progress?.stock ? loadStock(progress.stock, progress?.owned ?? []) : newStock(progress?.owned ?? []),
+    stock: null,
     hands: null,
   };
+  s.stock = progress?.stock ? loadStock(progress.stock, s.layout) : newStock(s.layout);
   // Like money, stock is saved as it stood at the start of the day (or at closing).
   s.bankedStock = stockSnapshot(s);
   // Supplier orders (issue #11). Buying is saved straight away, so an order is never lost or paid twice.
@@ -69,8 +73,8 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
   return s;
 }
 // Rebuilds saved stock. Unknown slots are dropped and "delivered" is recomputed, so totals always add up.
-function loadStock(saved, owned) {
-  const slots = allSlots(owned), valid = new Set(slots.map(x => x.id)), st = newStock(owned, false);
+function loadStock(saved, layout) {
+  const slots = allSlots(layout), valid = new Set(slots.map(x => x.id)), st = newStock(layout, false);
   const int = v => (Number.isInteger(v) && v >= 0 ? v : 0);
   st.empty = [...new Set((Array.isArray(saved.empty) ? saved.empty : []).filter(id => valid.has(id)))];
   for (const k of Object.keys(st.storeroom)) st.storeroom[k] = Math.min(SAVE_MAX, int(saved.storeroom?.[k]));
@@ -78,6 +82,23 @@ function loadStock(saved, owned) {
   st.delivered = Object.values(st.storeroom).reduce((a, b) => a + b, 0) + slots.length - st.empty.length + st.sold;
   return st;
 }
+// The saved layout holds only what the player built or moved; fixed fixtures come from owned upgrades.
+// A layout that doesn't fit (overlaps, outside the floor, unknown kinds) falls back to the original shop.
+export function loadLayout(progress) {
+  const owned = progress?.owned ?? [], saved = progress?.layout;
+  if (!saved || !Array.isArray(saved.fixtures)) return defaultLayout(owned);
+  const movable = saved.fixtures.filter(f => FIXTURE_KINDS[f.kind] && !FIXTURE_KINDS[f.kind].fixed).map(f => ({ ...f }));
+  const layout = { rev: 0, nextId: saved.nextId ?? 0, fixtures: [...movable, ...fixedFixtures(owned)] };
+  layout.nextId = Math.max(layout.nextId, ...movable.map(f => (+String(f.id).replace(/\D/g, '') || 0) + 1), 6);
+  const rects = layout.fixtures.map(fixtureRect);
+  const inside = r => r.minX >= FLOOR.minX + 0.3 && r.maxX <= FLOOR.maxX - 0.3 && r.minZ >= FLOOR.minZ + 0.3 && r.maxZ <= FLOOR.maxZ - 0.3;
+  const overlap = (a, b) => a.minX < b.maxX - 0.01 && b.minX < a.maxX - 0.01 && a.minZ < b.maxZ - 0.01 && b.minZ < a.maxZ - 0.01;
+  const ids = new Set(layout.fixtures.map(f => f.id));
+  if (ids.size !== layout.fixtures.length || !rects.every(inside) || rects.some((a, i) => rects.some((b, j) => j > i && overlap(a, b)))) return defaultLayout(owned);
+  return layout;
+}
+// The part of the layout that is saved.
+export const layoutForSave = layout => ({ nextId: layout.nextId, fixtures: layout.fixtures.filter(f => !f.fixed).map(({ id, kind, x, z, rot, product, day }) => ({ id, kind, x, z, rot, ...(product != null ? { product } : {}), day })) });
 // Puts a worker in the shop at their station (start of day), without walking in.
 export function addStaffToFloor(s, r) {
   const idleIndex = s.staff.filter(w => w.station !== 'register').length;
@@ -92,13 +113,15 @@ export function addStaffToFloor(s, r) {
 export const dayGoal = s => Math.min(3 + s.day, 8);
 export const owns = (s, id) => s.owned.includes(id);
 export const unlockedProducts = s => PRODUCTS.map((p, i) => i).filter(i => !PRODUCTS[i].unlockedBy || owns(s, PRODUCTS[i].unlockedBy));
-export const patienceFor = (s, items) => (38 + 13 * items.length) * (owns(s, 'bunting') ? 1.3 : 1);
+// Decorations make the shop nicer to wait in: +3% patience each, up to +15% (issue #12).
+export const decorBonus = s => 1 + Math.min(0.15, 0.03 * decorCount(s.layout ?? s.owned));
+export const patienceFor = (s, items) => Math.round((38 + 13 * items.length) * (owns(s, 'bunting') ? 1.3 : 1) * decorBonus(s) * 100) / 100;
 
-const slotCache = new Map();
+const slotCache = new WeakMap();
 export function slotsFor(s) {
-  const key = owns(s, 'freezer') ? 'freezer' : 'base';
-  if (!slotCache.has(key)) slotCache.set(key, new Map(allSlots(s.owned).map(slot => [slot.id, slot])));
-  return slotCache.get(key);
+  const layout = s.layout ?? asLayout(s.owned);
+  if (!slotCache.has(layout)) slotCache.set(layout, new Map(allSlots(layout).map(slot => [slot.id, slot])));
+  return slotCache.get(layout);
 }
 export const slotById = (s, id) => slotsFor(s).get(id);
 export const countOf = (list, p) => list.filter(x => x === p).length;
@@ -139,6 +162,7 @@ export function progressOf(s) {
     staff: s.staff.filter(w => w.status !== 'leaving').map(w => ({ id: w.id, name: w.name, role: w.role, trait: w.trait, station: w.station, starter: w.starter, look: w.look })),
     staffGranted: s.staffGranted, nextStaffId: s.nextStaffId,
     stock: s.bankedStock,
+    layout: layoutForSave(s.layout),
     ...ordersForSave(s),
   };
 }

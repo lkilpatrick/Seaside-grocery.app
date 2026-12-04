@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.9.0 · Order from the wholesaler')).toBeVisible();
+  await expect(page.getByText('Version 0.10.0 · Build your shop')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -845,5 +845,109 @@ test('cancel an order before it arrives for the money back; a reload keeps a pen
   await page.getByRole('button',{name:'Back to the shop'}).click();
   await expect.poll(async () => (await S(page)).orders.find((o: any) => o.id==='PO-002').status, {timeout:60000}).toBe('delivered');
   expect((await S(page)).stock.storeroom.milk).toBe(6);
+  expect(errors).toEqual([]);
+});
+
+// ---- Build mode (issue #12) ----
+const floorAt = (page: Page, x: number, z: number) => page.evaluate(([x, z]) => (window as any).seaside.screenOf('floor', {x, z}), [x, z]);
+async function aimAt(page: Page, info: any, x: number, z: number) {
+  const q = await floorAt(page, x, z);
+  if (info.project.name === 'mobile-chromium') await page.touchscreen.tap(q.x, q.y);
+  else await page.mouse.move(q.x, q.y, {steps: 4});
+}
+async function placeHere(page: Page, info: any, x: number, z: number) {
+  const q = await floorAt(page, x, z);
+  if (info.project.name === 'mobile-chromium') await page.getByRole('button',{name:'✓ Place'}).click();
+  else await page.mouse.click(q.x, q.y);
+}
+
+test('build mode: pause, place and turn a new milk shelf, refuse the entrance, undo, and shoppers use the new shelf', async ({page},info) => {
+  test.setTimeout(180000);
+  await seedStock(page, 18, true);
+  const errors = await ready(page,'manager');
+  await page.getByRole('button',{name:/Build$/}).click();
+  await expect(page.locator('#build-chip')).toHaveText('🔨 Building: time is paused');
+  const t0 = (await S(page)).time; await page.waitForTimeout(800);
+  expect((await S(page)).time).toBe(t0);
+  const cash0 = await cash(page);
+  await page.getByRole('button',{name:/Build a shelf/}).click();
+  await expect(page.locator('#build-status')).toContainText('What will this shelf sell?');
+  await page.getByRole('button',{name:'🥛 Milk'}).click();
+  // The entrance is refused, with a reason, and nothing changes.
+  await page.getByRole('button',{name:/Build a potted plant/}).click();
+  await aimAt(page, info, 6.5, -2.6);
+  await expect(page.locator('#build-status')).toHaveText('✕ The cashier stands behind the counter.');
+  await expect(page.getByRole('button',{name:'✓ Place'})).toBeDisabled();
+  await page.getByRole('button',{name:/Build a shelf/}).click();
+  await page.getByRole('button',{name:'🥛 Milk'}).click();
+  await aimAt(page, info, 6.0, 3.5);
+  await expect(page.locator('#build-status')).toHaveText('✓ Fits here · $30.00');
+  await page.getByRole('button',{name:'⟳ Turn'}).click();
+  await expect(page.locator('#build-status')).toContainText('Fits here');
+  await page.getByRole('button',{name:'⟳ Turn'}).click();
+  await placeHere(page, info, 6.0, 3.5);
+  await expect.poll(async () => (await S(page)).layout.fixtures.some((f: any) => f.id === 'shelf6')).toBe(true);
+  expect(await cash(page)).toBe(cash0 - 3000);
+  // Place a plant, then undo it: money and layout go back.
+  await page.getByRole('button',{name:/Build a potted plant/}).click();
+  await aimAt(page, info, 6.5, -0.5);
+  await placeHere(page, info, 6.5, -0.5);
+  await expect.poll(async () => (await S(page)).layout.fixtures.length).toBe(9);
+  await page.getByRole('button',{name:'↶ Undo'}).click();
+  await expect.poll(async () => (await S(page)).layout.fixtures.length).toBe(8);
+  expect(await cash(page)).toBe(cash0 - 3000);
+  await page.getByRole('button',{name:'✓ Done'}).click();
+  await expect(page.locator('#build-bar')).toBeHidden();
+  // The new shelf is empty; Ravi stocks it and the first-person walls match the layout.
+  await expect.poll(async () => (await page.evaluate(() => (window as any).seaside.stock('shelf6'))).onShelf, {timeout:15000}).toBe(0);
+  await page.evaluate(() => (window as any).seaside.state()); // keep the shop running
+  await expect.poll(async () => (await page.evaluate(() => (window as any).seaside.stock('shelf6'))).onShelf, {timeout:60000}).toBeGreaterThan(0);
+  await page.getByRole('button',{name:'Walk in'}).click();
+  await page.evaluate(() => (window as any).seaside.place(6.0, 3.5, 0));
+  await page.waitForTimeout(300);
+  const p = await page.evaluate(() => (window as any).seaside.camera());
+  expect(Math.hypot(p.x - 6.0, p.z - 3.5)).toBeLessThan(0.01); // place() teleports; walking is what collides:
+  await page.evaluate(() => (window as any).seaside.place(6.0, 1.2, 0));
+  if (info.project.name !== 'mobile-chromium') { await page.keyboard.down('w'); await page.waitForTimeout(1200); await page.keyboard.up('w'); }
+  const after = await page.evaluate(() => (window as any).seaside.camera());
+  expect(after.z).toBeLessThan(2.1 - 0.25); // stopped by the new shelf (its front edge is at z 2.1)
+  expect(errors).toEqual([]);
+});
+
+test('build mode: move a stocked shelf (stock goes with it) and sell a shelf for a refund', async ({page},info) => {
+  test.setTimeout(150000);
+  await seedStock(page, 12, false);
+  const errors = await ready(page,'manager');
+  await page.getByRole('button',{name:/Build$/}).click();
+  // Tap the milk shelf to select it.
+  const q = await page.evaluate(() => (window as any).seaside.screenOf('fixture','shelf2'));
+  if (info.project.name === 'mobile-chromium') await page.touchscreen.tap(q.x, q.y); else await page.mouse.click(q.x, q.y);
+  await expect(page.locator('#build-status')).toContainText('Shelf · Milk · 12 on it');
+  await page.getByRole('button',{name:'✥ Move'}).click();
+  await aimAt(page, info, 6.0, 3.5);
+  await expect(page.locator('#build-status')).toHaveText('✓ Fits here · moving is free');
+  if (info.project.name === 'mobile-chromium') await page.getByRole('button',{name:'✓ Move here'}).click();
+  else { const t = await floorAt(page, 6.0, 3.5); await page.mouse.click(t.x, t.y); }
+  await expect.poll(async () => { const f = (await S(page)).layout.fixtures.find((x: any) => x.id === 'shelf2'); return [f.x, f.z]; }).toEqual([6, 3.5]);
+  expect((await page.evaluate(() => (window as any).seaside.stock('shelf2'))).onShelf).toBe(12);
+  // Sell the bread shelf: 75% back for an old shelf, and its stock goes to the storeroom.
+  const cash0 = await cash(page), bread0 = (await S(page)).stock.storeroom.bread;
+  await expect(async () => {
+    const b = await page.evaluate(() => (window as any).seaside.screenOf('fixture','shelf1'));
+    if (info.project.name === 'mobile-chromium') await page.touchscreen.tap(b.x, b.y); else await page.mouse.click(b.x, b.y);
+    await expect(page.locator('#build-status')).toContainText('Bread', {timeout: 1000});
+  }).toPass({timeout: 15000});
+  await page.getByRole('button',{name:'Sell · $22.50 back'}).click();
+  await page.getByRole('button',{name:'Tap again: sell for $22.50'}).click();
+  await expect.poll(async () => (await S(page)).layout.fixtures.some((f: any) => f.id === 'shelf1')).toBe(false);
+  expect(await cash(page)).toBe(cash0 + 2250);
+  expect((await S(page)).stock.storeroom.bread).toBe(bread0 + 18);
+  await page.getByRole('button',{name:'✓ Done'}).click();
+  // The layout is saved.
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  const ids = (await S(page)).layout.fixtures.map((f: any) => f.id);
+  expect(ids).not.toContain('shelf1');
+  expect((await S(page)).layout.fixtures.find((f: any) => f.id === 'shelf2').x).toBe(6);
   expect(errors).toEqual([]);
 });

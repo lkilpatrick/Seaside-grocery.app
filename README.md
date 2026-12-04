@@ -28,6 +28,12 @@ Shelves really run out now. Every item you see on a shelf is one unit: shoppers 
 ## Ordering stock (v0.9.0)
 Tap **📦 Order** to buy boxes from **Harbor Wholesale**. Each row shows the price of a box, what one unit costs you, what you sell it for and what you keep. It also shows what's on the shelf, in the storeroom and on the way, and a 💡 suggestion when you're running low. Choose boxes with the + and − buttons, then tap the pay button twice to confirm. The van arrives about 30 seconds later, the boxes appear by the Staff only door, and your clerk carries them to the shelves. You can cancel an order before it arrives for your money back (only what hasn't been delivered). **Auto-order** is off unless you switch it on for a product, and it never spends below the amount you choose to keep. The closing-time summary shows what you spent on stock.
 
+## Build mode (v0.10.0)
+Tap **🔨 Build** to design your shop. Time stops while you build and a grid appears, with red areas you can't build on (the entrance, the line for the register, behind the counter and in front of the Staff only door).
+- **Build:** pick a shelf (and choose what it sells), a potted plant, a bench or a seashell display. Tap the floor to see it there: green means it fits, red tells you why not. Turn it, then press **Place**. With a mouse you can just hover and click.
+- **Change:** tap something already built to **Move** it (its stock moves with it), **Turn** it or **Sell** it. Anything built today sells for its full price, older things for three quarters, and a shelf's stock goes back to the storeroom.
+- **Undo** works for everything you did since opening Build mode. New shelves start empty, so a stock clerk (or you) needs to fill them. Decorations make shoppers a little more patient.
+
 ## Development
 The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) and the 3D view in `public/game.js`. See `docs/architecture.md`.
 

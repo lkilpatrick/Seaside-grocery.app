@@ -1,7 +1,7 @@
 // Grid navigation shared by every walking person (issue #5).
 // The floor is split into 0.5 m cells. A cell is blocked if a person of
 // radius AGENT_RADIUS standing at its centre would touch a wall or fixture.
-import { FLOOR, DOOR, obstacleRects } from './layout.js';
+import { FLOOR, DOOR, obstacleRects, asLayout } from './layout.js';
 
 export const CELL = 0.5;
 export const AGENT_RADIUS = 0.3;
@@ -17,13 +17,14 @@ function touches(x, z, o, radius) {
   return (x - cx) ** 2 + (z - cz) ** 2 < radius * radius;
 }
 
-const cache = new Map();
-// The grid only changes when the layout changes (an upgrade adds a fixture),
-// so it is built once per layout and reused.
-export function gridFor(owned = []) {
-  const key = [...owned].sort().join(',');
-  if (cache.has(key)) return cache.get(key);
-  const rects = obstacleRects(owned);
+const gridCache = new WeakMap();
+let builds = 0;
+// The grid only changes when the layout changes (Build mode, or an upgrade adds a fixture),
+// so it is built once per layout and reused. Accepts a layout or a list of owned upgrades.
+export function gridFor(x = []) {
+  const layout = asLayout(x);
+  if (gridCache.has(layout)) return gridCache.get(layout);
+  const rects = obstacleRects(layout);
   const blocked = new Uint8Array(COLS * ROWS);
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     const { x, z } = cellCenter(c, r);
@@ -33,10 +34,25 @@ export function gridFor(owned = []) {
   // The front door is a gap in the wall: keep the cells in front of it open.
   const door = toCell(DOOR.x, DOOR.z);
   for (let c = door.c - 1; c <= door.c; c++) for (let r = 0; r <= door.r; r++) blocked[idx(c, r)] = 0;
-  const grid = { key, revision: cache.size + 1, blocked, rects };
-  cache.set(key, grid);
+  const grid = { key: 'r' + layout.rev, revision: ++builds, blocked, rects };
+  gridCache.set(layout, grid);
   return grid;
 }
+// Every cell a person can walk to from the front door (used to check a new layout keeps everything reachable).
+export function reachableFrom(grid, from = DOOR) {
+  const seen = new Uint8Array(COLS * ROWS), s = toCell(from.x, from.z), stack = [];
+  if (!walkable(grid, s.c, s.r)) return seen;
+  seen[idx(s.c, s.r)] = 1; stack.push([s.c, s.r]);
+  while (stack.length) {
+    const [c, r] = stack.pop();
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nc = c + dc, nr = r + dr;
+      if (walkable(grid, nc, nr) && !seen[idx(nc, nr)]) { seen[idx(nc, nr)] = 1; stack.push([nc, nr]); }
+    }
+  }
+  return seen;
+}
+export const reaches = (seen, x, z) => { const c = toCell(x, z); return !!seen[idx(c.c, c.r)]; };
 export const walkable = (grid, c, r) => c >= 0 && r >= 0 && c < COLS && r < ROWS && !grid.blocked[idx(c, r)];
 
 const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];

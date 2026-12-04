@@ -3,6 +3,7 @@
 // when it cannot be read: the player is asked first.
 import { STATE_VERSION } from './state.js';
 import { UPGRADES, PRODUCTS } from './catalog.js';
+import { FIXTURE_KINDS } from './layout.js';
 import { SAVE_MAX } from './stock.js';
 import { validateOrders } from './supply.js';
 import { ROLES, TRAITS, STAFF_LIMIT } from './staff.js';
@@ -39,6 +40,14 @@ export function validateProgress(p) {
     } : undefined,
     // Supplier orders (v0.9).
     ...validateOrders(p),
+    // Layout (v0.10): only buildable fixtures, with sensible numbers. Overlaps are checked when the shop loads.
+    layout: p.layout && Array.isArray(p.layout.fixtures) ? {
+      nextId: isInt(p.layout.nextId) ? p.layout.nextId : 0,
+      fixtures: p.layout.fixtures.slice(0, 60).filter(f => f && typeof f.id === 'string' && /^[a-z]+[0-9]+$/.test(f.id) && FIXTURE_KINDS[f.kind] && !FIXTURE_KINDS[f.kind].fixed
+        && Number.isFinite(f.x) && Number.isFinite(f.z) && (f.rot === 0 || f.rot === 90)
+        && (!FIXTURE_KINDS[f.kind].needsProduct || (isInt(f.product) && f.product < PRODUCTS.length)))
+        .map(f => ({ id: f.id, kind: f.kind, x: f.x, z: f.z, rot: f.rot, ...(FIXTURE_KINDS[f.kind].needsProduct ? { product: f.product } : {}), day: isInt(f.day) ? f.day : 0 })),
+    } : undefined,
   };
 }
 
