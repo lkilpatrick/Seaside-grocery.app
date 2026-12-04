@@ -183,3 +183,16 @@ body[data-build] #mgr-bar,body[data-build] #view-toggle,body[data-build] #order-
 #mgr-bar button b{font-weight:400}
 .build-top button{white-space:nowrap}
 @media(max-width:460px){#build-bar{padding:9px;gap:6px}.build-top strong{font-size:15px}#build-cash{font-size:11px}#build-undo,#build-done{min-height:36px;padding:6px 9px;font-size:13px}.build-card{min-height:54px;padding:4px 2px;font-size:10.5px}.build-card b{font-size:19px}#build-products button{padding:5px 8px;font-size:12px;min-height:34px}#build-status{font-size:13px}#build-actions button{min-height:40px;padding:7px 10px}}
+
+/* Money (v0.12) */
+.price-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%}
+.price-row button{min-width:42px;min-height:40px;font-size:20px;padding:0}
+.price-tag{font-weight:900;font-size:17px;min-width:84px;text-align:center}
+.price-row small{flex-basis:100%;font-size:12px;color:#4b6b6b}
+.money-story{display:grid;gap:6px;margin:6px 0 8px}
+.money-row{display:flex;justify-content:space-between;align-items:center;border-radius:12px;padding:10px 12px;font-size:18px;font-weight:800}
+.money-row.in{background:#e1f2e8}.money-row.out{background:#f6e6e1}.money-row.good{background:#f7e7b5}.money-row.low{background:#ece7dc}
+.money-msg{margin:2px 0;font-weight:700;color:#17654f}
+.money-details summary{cursor:pointer;font-weight:800;padding:6px 0;color:#226d70}
+.money-why{display:block;font-size:11px;color:#527474;margin:-2px 0 4px}
+.money-check{font-weight:800;color:#17654f;margin:6px 0}

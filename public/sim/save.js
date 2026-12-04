@@ -38,6 +38,11 @@ export function validateProgress(p) {
       storeroom: Object.fromEntries(Object.entries(p.stock.storeroom ?? {}).filter(([k, v]) => PRODUCT_IDS.has(k) && isInt(v)).map(([k, v]) => [k, Math.min(v, SAVE_MAX)])),
       sold: isInt(p.stock.sold) ? p.stock.sold : 0,
     } : undefined,
+    // Economy (v0.12): prices are checked when the shop loads; other values are whole numbers.
+    prices: p.prices && typeof p.prices === 'object' ? Object.fromEntries(Object.entries(p.prices).filter(([k, v]) => PRODUCT_IDS.has(k) && isInt(v))) : undefined,
+    wagesDue: isInt(p.wagesDue) ? p.wagesDue : 0,
+    paidDays: Array.isArray(p.paidDays) ? p.paidDays.filter(d => isInt(d, 1)).slice(-10) : [],
+    lastRescueDay: Number.isInteger(p.lastRescueDay) ? p.lastRescueDay : undefined,
     plots: Array.isArray(p.plots) ? [...new Set(p.plots.filter(id => typeof id === 'string' && PLOTS[id] && id !== 'base'))] : [],
     // Supplier orders (v0.9).
     ...validateOrders(p),

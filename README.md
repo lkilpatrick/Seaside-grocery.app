@@ -42,6 +42,12 @@ Plots for sale sit outside the walls, shown in manager view as dashed "For sale"
 
 Every product now belongs to a department (Produce, Bakery, Chilled, Pantry, Clothing, Freezer, Beach, Seafood), and shoppers only ask for things you have a shelf for.
 
+## Payday and prices (v0.12.0)
+- **Prices:** tap a shelf and use − and + (25¢ steps, from half to double the suggested price). Shoppers show how they feel: 😍 bargain, 🙂 fair, 😬 pricey, and 🙅 for far too pricey, which they won't buy. A basket keeps the price each item was picked at.
+- **Wages:** helpers are paid per minute they spend in the shop (about $2 a day; Pip is free), never while paused or building. Payday is at closing time, once. If there isn't enough money, the rest waits for the next payday and cash never goes below zero.
+- **The day report:** Money in, Money out and Left over, with "Grown-up details" (cost of the things sold, gross and operating profit, wages, stock bought, building) and a check that it all adds up.
+- **Helping hand:** a shop with less than $10 and fewer than 12 things to sell gets a free box of its cheapest product at the start of a day (at most every 3 days).
+
 ## Development
 The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) and the 3D view in `public/game.js`. See `docs/architecture.md`.
 

@@ -1,4 +1,4 @@
-import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
+import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -602,7 +602,7 @@ function interact(){
   toast('Move closer to a grocery shelf or the checkout.');
 }
 function showCheckout(c){
-  $('receipt').replaceChildren();for(const p of basketProducts(S,shopperById(S,c.shopper)).map(i=>products[i])){const row=document.createElement('div');row.className='receipt-line';const label=document.createElement('span');label.textContent=p.emoji+' '+p.name;const price=document.createElement('strong');price.textContent=money(p.price);row.append(label,price);$('receipt').append(row);}
+  $('receipt').replaceChildren();const csh=shopperById(S,c.shopper);for(const [p,price] of csh.basket.map(id=>[products[slotById(S,id).product],itemPrice(S,csh,id)])){const row=document.createElement('div');row.className='receipt-line';const label=document.createElement('span');label.textContent=p.emoji+' '+p.name;const pr=document.createElement('strong');pr.textContent=money(price);row.append(label,pr);$('receipt').append(row);}
   $('details').textContent=c.card?'Customer pays by card.':'Customer gives you '+money(c.paid)+'.';
   $('question').textContent=c.card?'Enter the correct total ($):':'How much change should you give ($)?';
   $('answer').inputMode=touchMode.matches?'none':'decimal';$('answer').value='';$('feedback').textContent='';$('feedback').classList.remove('good');$('submit').disabled=false;$('close').disabled=false;
@@ -665,6 +665,9 @@ function onEvent(e){
     case 'autoOrderSkipped':toast('Auto-order skipped '+products[e.product].name+': it would go below the money you keep.',2600);break;
     case 'autoOrderSet':break;
     case 'buildStarted':case 'buildEnded':break;
+    case 'priceReaction':say(meshOf(e.shopper),REACTION[e.feel]+' '+products[e.product].emoji+(e.feel==='tooPricey'?' too pricey!':''));break;
+    case 'priceSet':persist();toast(products[e.product].name+' now '+money(e.price)+' '+REACTION[e.feel]+' '+{bargain:'Shoppers will love it!',fair:'A fair price.',pricey:'A bit pricey: shoppers grumble.',tooPricey:"Too pricey: shoppers won't buy it."}[e.feel],2200);if(selected)renderSelection();break;
+    case 'helpingHand':toast('🎁 Harbor Wholesale sent a free box of '+products[e.product].name+' to help you get going!',3200);break;
     case 'plotBought':syncPlots();persist();confetti();chime([523,659,784,1047]);
       toast('The '+e.plot.name.toLowerCase()+' is open!'+(e.plot.unlocks.length?' Build a shelf there for '+e.plot.unlocks.map(i=>products[i].emoji+' '+products[i].name).join(' and ')+'.':' Build something there!'),3200);refresh();break;
     case 'fixturePlaced':case 'fixtureMoved':case 'fixtureSold':case 'buildUndone':
@@ -722,10 +725,29 @@ function endDay(){
   const s=r.events[0].summary;simClock.paused=true;clearInput();
   $('day-title').textContent='Day '+s.day+' complete!';
   $('day-stars').textContent='★'.repeat(s.stars)+'☆'.repeat(3-s.stars);$('day-stars').setAttribute('aria-label',s.stars+' out of 3 stars');
-  $('day-stats').replaceChildren();
-  for(const [k,v] of [['Customers served',String(s.sales)+(s.auto?' ('+s.auto+' by Pip)':'')],['Sales',money(s.earn)],['Tips from the jar',money(s.tips)],['Spent on stock',money(s.supplies??0)],['Right first time',s.firstTry+' of '+s.sales],['Best streak',String(s.best)],['Store money',money(S.cash)]]){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}
+  $('day-stats').replaceChildren();renderMoneyStory(s);
+  // Payday: every helper gets their coins.
+  for(const ps of s.payslips||[]){const w=workerById(S,ps.id);const m=w&&people.get(w.walker);if(m)say(m,'💰 Payday!');}
+  for(const [k,v] of [['Customers served',String(s.sales)+(s.auto?' ('+s.auto+' by Pip)':'')],['Right first time',s.firstTry+' of '+s.sales],['Best streak',String(s.best)]]){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}
   persist();renderShop();$('next-day').textContent='Open Day '+S.day+' ▶';
   $('day-panel').hidden=false;chime([523,659,784,659,1047],'triangle',.16);confetti(80);refresh();
+}
+// The day's money story: three big rows for kids, the full report for grown-ups.
+function renderMoneyStory(s){
+  const box=$('day-stats'),moneyIn=s.earn+s.tips,moneyOut=s.supplies+s.wages+s.building+s.upgrades,left=moneyIn-moneyOut;
+  const story=document.createElement('div');story.className='money-story';
+  for(const [icon,label,v,cls] of [['🪙','Money in',moneyIn,'in'],['🧾','Money out',moneyOut,'out'],[left>=0?'😊':'🌱','Left over',left,left>=0?'good':'low']]){
+    const row=document.createElement('div');row.className='money-row '+cls;const a=document.createElement('span');a.textContent=icon+' '+label;const b=document.createElement('strong');b.textContent=(v&&(cls==='out'||(cls==='low'&&left<0))?'−':'')+money(Math.abs(v));row.append(a,b);story.append(row);}
+  const msg=document.createElement('p');msg.className='money-msg';
+  msg.textContent=s.operating>0?'The shop made '+money(s.operating)+' profit today. Great work!':"Let's try to sell more tomorrow.";
+  if(s.wagesDue>0)msg.textContent+=' There wasn\'t enough to pay everyone: '+money(s.wagesDue)+' is waiting for the next payday.';
+  story.append(msg);
+  const det=document.createElement('details');det.className='money-details';const sum=document.createElement('summary');sum.textContent='Grown-up details';det.append(sum);
+  const rows=[['Money at the start of the day',s.startCash,'start'],['Sales','+'+money(s.earn),'Money customers paid'],['Cost of the things we sold',(s.cogs?'−':'')+money(s.cogs),'What those things cost us from Harbor Wholesale'],['Gross profit',s.gross,'Sales minus what the things cost'],['Tips','+'+money(s.tips),'Thank-yous from happy customers'],['Wages',(s.todayWages?'−':'')+money(s.todayWages),'Paid to helpers for their time today'+(s.wages!==s.todayWages?' ('+money(s.wages)+' paid now)':'')],['Operating profit',s.operating,'What the shop really earned today'],['Stock bought',(s.supplies?'−':'')+money(s.supplies),"Cash spent on boxes. Not a cost yet: it's still on the shelves"],['Building and upgrades',(s.building+s.upgrades?'−':'')+money(s.building+s.upgrades),'Things the shop keeps'],['Money at the end of the day',s.endCash,'end']];
+  for(const [k,v,why] of rows){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=typeof v==='number'?money(v):v;row.append(a,b);row.title=why;det.append(row);
+    if(why&&!['start','end'].includes(why)){const n=document.createElement('small');n.className='money-why';n.textContent=why;det.append(n);}}
+  const chk=document.createElement('p');chk.className='money-check';chk.textContent=s.reconciles?'✓ Start + money in − money out = end. It all adds up!':'⚠️ Something does not add up. Please tell a grown-up.';det.append(chk);
+  box.append(story,det);
 }
 function renderShop(){
   const list=$('shop-list');list.replaceChildren();
@@ -751,7 +773,7 @@ $('next-day').onclick=startDay;
 function renderStaffPanel(){
   const roster=$('staff-roster'),cands=$('staff-candidates');roster.replaceChildren();cands.replaceChildren();
   const working=S.staff.filter(w=>w.status!=='leaving');
-  $('staff-count').textContent=working.length+' of '+STAFF_LIMIT;
+  $('staff-count').textContent=working.length+' of '+STAFF_LIMIT+' · wages so far today '+money(wagesSoFar(S));
   for(const w of working){
     const row=document.createElement('div');row.className='shop-item';
     const icon=document.createElement('span');icon.className='shop-icon';icon.textContent=ROLES[w.role].emoji;
@@ -763,7 +785,7 @@ function renderStaffPanel(){
   for(const c of S.candidates){
     const row=document.createElement('div');row.className='shop-item';
     const icon=document.createElement('span');icon.className='shop-icon';icon.textContent=ROLES[c.role].emoji;
-    const text=document.createElement('div');const t=document.createElement('strong');t.textContent=c.name+' · '+ROLES[c.role].name;const d=document.createElement('small');d.textContent=TRAITS[c.trait].name+': '+TRAITS[c.trait].desc+' Wage '+money(c.wage)+'/hr (payday comes later).';text.append(t,d);
+    const text=document.createElement('div');const t=document.createElement('strong');t.textContent=c.name+' · '+ROLES[c.role].name;const d=document.createElement('small');d.textContent=TRAITS[c.trait].name+': '+TRAITS[c.trait].desc+' Paid '+WAGE_PER_MINUTE[c.role]+'¢ a minute (about '+money(dailyWage(c.role))+' a day), at closing time.';text.append(t,d);
     const b=document.createElement('button');b.type='button';b.textContent='Hire';b.setAttribute('aria-label','Hire '+c.name);b.disabled=working.length>=STAFF_LIMIT;b.onclick=()=>{const r=run('hire',c.id);if(!r.ok)toast(r.reason);renderStaffPanel();};
     row.append(icon,text,b);cands.append(row);
   }
@@ -992,6 +1014,7 @@ if(navigator.webdriver||params.has('fixture')){
     possess:id=>takeControl(id),
     stock:fx=>stockOf(S,fx),
     building:()=>building,
+    finishDay:()=>{S.dayDone=true;endDay();},
     tool:()=>tool&&{...tool},
     fixtureFor:p=>fixtureForProduct(S,p)?.id,
     unpossess:()=>returnToManager(),
@@ -1130,11 +1153,18 @@ function renderSelection(){
     const p=products[f.product];
     const who=S.shoppers.find(x=>isHelpable(x)&&x.todo.includes(f.product));
     const need=who?countOf(who.todo,f.product):0;
-    title=p.emoji+' '+p.name;text=money(p.price)+' each · '+st.onShelf+' of '+st.capacity+' on the shelf · '+st.storeroom+' in the storeroom'+(st.incoming?' · 📦 '+st.incoming+' on the way':'')+(who?' · '+who.name+' needs '+need+' more':'');
+    title=p.emoji+' '+p.name;text=money(priceOf(S,f.product))+' each · '+st.onShelf+' of '+st.capacity+' on the shelf · '+st.storeroom+' in the storeroom'+(st.incoming?' · 📦 '+st.incoming+' on the way':'')+(who?' · '+who.name+' needs '+need+' more':'');
     // A row of little squares: one per slot, filled when there is something in it.
     const bar=document.createElement('div');bar.className='stock-bar';bar.setAttribute('role','img');bar.setAttribute('aria-label',st.onShelf+' of '+st.capacity+' on the shelf');
     for(let i=0;i<st.capacity;i++){const c=document.createElement('i');c.className=i<st.onShelf?'full':i<st.onShelf+st.incoming?'coming':'';bar.append(c);}
     actions.append(bar);
+    // Price tag: − and + in 25¢ steps, with how shoppers will feel and what the shop keeps.
+    {const price=priceOf(S,f.product),r=priceRange(f.product),feel=reactionTo(S,f.product),row=document.createElement('div');row.className='price-row';
+      const dn=cardButton('−',()=>{const q=run('setPrice',f.product,price-PRICE_STEP);if(!q.ok)toast(q.reason);},price>r.min);dn.setAttribute('aria-label','Lower the price of '+p.name);
+      const up=cardButton('+',()=>{const q=run('setPrice',f.product,price+PRICE_STEP);if(!q.ok)toast(q.reason);},price<r.max);up.setAttribute('aria-label','Raise the price of '+p.name);
+      const tag=document.createElement('span');tag.className='price-tag';tag.textContent=REACTION[feel]+' '+money(price);tag.setAttribute('aria-label','Price '+money(price)+', shoppers think it is '+{bargain:'a bargain',fair:'fair',pricey:'pricey',tooPricey:'too pricey'}[feel]);
+      const info=document.createElement('small');info.textContent=(price-p.cost>=0?'You keep '+money(price-p.cost)+' each':'You lose '+money(p.cost-price)+' each')+' · suggested '+money(r.suggested);
+      row.append(dn,tag,up,info);actions.append(row);}
     actions.append(cardButton(who?'Pick 1 for '+who.name:'Pick 1',()=>{const slot=freeSlotFor(f.product,f.id);const r=slot?run('collect',slot.id):{ok:false,reason:'That shelf is empty.'};if(!r.ok){toast(r.reason);tone(false);}},!!who&&st.available>0,!!who));
     const open=S.tasks.find(t=>t.type==='restock'&&t.target===f.id&&['queued','claimed','in-progress'].includes(t.state));
     actions.append(cardButton(open?.state==='queued'&&open.priority>=3?'📦 Restock asked':open&&open.state!=='queued'?'📦 Restocking…':'📦 Restock now',()=>{const r=run('requestRestock',f.id);if(!r.ok){toast(r.reason);tone(false);}},st.empty>st.incoming&&st.storeroom>0&&!(open&&(open.state!=='queued'||open.priority>=3)),!who&&st.onShelf<=st.capacity/2));
@@ -1179,7 +1209,7 @@ function renderSelection(){
     actions.append(cardButton('Rename',()=>{renaming=renaming===worker.id?null:worker.id;renameDraft=null;renderSelection();}));
     const bye=cardButton(byeConfirm===worker.id?'Tap again to say goodbye':'Say goodbye',()=>{if(byeConfirm!==worker.id){byeConfirm=worker.id;renderSelection();return;}byeConfirm=null;run('dismiss',worker.id);select(null);});bye.classList.add('bye');actions.append(bye);
     if(renaming===worker.id){const f=document.createElement('form');f.className='rename';const i=document.createElement('input');i.value=renameDraft??worker.name;i.oninput=()=>{renameDraft=i.value;};i.maxLength=14;i.setAttribute('aria-label','New name for '+worker.name);const b=document.createElement('button');b.type='submit';b.textContent='Save';f.append(i,b);f.onsubmit=ev=>{ev.preventDefault();const r=run('renameWorker',worker.id,i.value);if(!r.ok)toast(r.reason);renaming=null;renameDraft=null;renderSelection();};actions.prepend(f);const fresh=renameDraft==null;if(fresh)renameDraft=worker.name;if(fresh||document.activeElement?.closest?.('#sel-actions')||document.activeElement===document.body)setTimeout(()=>{i.focus();if(!fresh)i.setSelectionRange(i.value.length,i.value.length);},0);}
-    note=worker.starter?'Pip is your free starter helper.':'Wage '+money(role.wage)+' an hour. Payday arrives in a later update.';
+    note=worker.starter?'Pip is your free starter helper.':'Paid '+WAGE_PER_MINUTE[worker.role]+'¢ a minute in the shop · earned today '+money(Math.round(WAGE_PER_MINUTE[worker.role]*(worker.shift??0)/60))+' · payday is at closing time.';
   }else if(selected.kind==='customer'){
     const sh=S.shoppers.find(x=>x.walker===selected.walker);
     if(!sh||sh.state==='leaving'){select(null);return;}

@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.11.0 · A bigger shop')).toBeVisible();
+  await expect(page.getByText('Version 0.12.0 · Payday')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -986,5 +986,43 @@ test('buy the seaside annex, build a sunscreen shelf in it, and it is still ther
   await expect(page.locator('#loading')).toBeHidden({timeout:30000});
   expect((await S(page)).layout.plots).toEqual(['base','annex']);
   expect((await S(page)).layout.fixtures.some((f: any) => f.product === 7 && f.x === 11)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+// ---- The money story (issue #14) ----
+test('set a price, hire a helper, close the day: payday, the money story, then build with the profit', async ({page},info) => {
+  test.setTimeout(150000);
+  await seedStock(page, 18, false);
+  const errors = await ready(page,'manager');
+  await tapUntil(page,info,'shelf',2,'Milk');
+  await expect(page.locator('.price-tag')).toContainText('🙂 $3.50');
+  await page.getByRole('button',{name:'Raise the price of Milk'}).click();
+  await page.getByRole('button',{name:'Raise the price of Milk'}).click();
+  await expect(page.locator('.price-tag')).toContainText('$4.00');
+  await expect(page.locator('.price-row small')).toContainText('You keep $2.10 each · suggested $3.50');
+  expect((await S(page)).prices.milk).toBe(400);
+  await page.getByRole('button',{name:'Close'}).click();
+  await page.getByRole('button',{name:/Staff/}).click();
+  await expect(page.locator('#staff-candidates')).toContainText(/¢ a minute \(about \$\d+\.\d\d a day\)/);
+  const cand = await page.evaluate(() => (window as any).seaside.state().candidates[0]);
+  await page.getByRole('button',{name:'Hire '+cand.name}).click();
+  await page.getByRole('button',{name:'Back to the shop'}).click();
+  await page.waitForTimeout(3000);
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await expect(page.locator('#day-panel')).toBeVisible();
+  await expect(page.locator('.money-story')).toContainText('Money in');
+  await expect(page.locator('.money-story')).toContainText('Left over');
+  await page.getByText('Grown-up details').click();
+  await expect(page.locator('.money-details')).toContainText('Cost of the things we sold');
+  await expect(page.locator('.money-check')).toHaveText('✓ Start + money in − money out = end. It all adds up!');
+  await page.getByRole('button',{name:/Open Day/}).click();
+  // Spend some of the money on a plant.
+  const before = await cash(page);
+  await page.getByRole('button',{name:/Build$/}).click();
+  await page.getByRole('button',{name:/Build a potted plant/}).click();
+  await aimAt(page, info, 6.5, -0.5);
+  await placeHere(page, info, 6.5, -0.5);
+  await expect.poll(() => cash(page)).toBe(before - 300);
+  await page.getByRole('button',{name:'✓ Done'}).click();
   expect(errors).toEqual([]);
 });

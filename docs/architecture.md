@@ -186,3 +186,19 @@ entering -> shopping -> queued -> paying -> leaving
   - `syncPlots()` disposes the original wall sides that lead into owned plots and draws each owned plot's floor, ceiling (first-person only) and outside walls with a sea window. Walls are grouped by side with their position, so the dollhouse cutaway hides whichever walls are between the camera and the shop.
   - Unowned plots show a dashed "For sale" outline you can tap for a card with a two-tap Buy.
   - The manager camera can pan over the whole area and zoom out further. The Build grid is redrawn for the owned floor.
+
+## Money: prices, wages and the day report (v0.12.0, issue #14)
+
+- **All money is whole cents.** Balancing constants and expected margins are documented at the top of `sim/economy.js`. The seeded 5-day test (Pip plus one clerk, auto serve, auto-order) checks that a shop gains at least $30 every 2 days (about $80 to $180 in practice).
+- **Prices:** `state.prices[productId]` (only when changed). `setPrice` takes steps of 25¢ from half to double the suggested price. The price is captured into `shopper.prices[slotId]` when an item goes in a basket, and totals use `itemPrice`. `reactionTo` compares the price with the suggested one: bargain (≤ 0.9×, +5 s patience), fair, pricey (≤ 1.5×, −5 s), or too pricey (skipped with reason `tooPricey`). Each shopper reacts once per product.
+- **Cost of goods sold** uses a weighted average per product (`costPool`): deliveries add units at their unit cost, sales take units at the average, and gifts add at zero cost. Supplier prices are fixed, so the average equals the wholesale cost. The pool is rebuilt from stock counts when a shop loads.
+- **Wages:** each hired worker's `shift` grows with game time in the shop (not while paused, building, or closed). `wageOf` = 60¢ (cashier) or 50¢ (clerk) per game minute, and Pip is free. A worker who leaves is paid for their time at closing (`today.departedWages`). Hiring needs a day of wages in hand.
+- **Payday** happens in `closeDay`, once per day (the day number is saved in `paidDays`). It pays as much as the cash allows, and the rest goes into `wagesDue` and is paid first next time.
+- **The day report** (`dayClosed.summary`):
+  - `startCash`, `earn` (sales), `cogs`, `gross` = sales − cogs, `tips`, `todayWages`, `operating` = gross + tips − todayWages
+  - cash outlays that aren't running costs: `supplies` (stock bought, net of refunds), `building` (net of sales of fixtures), `upgrades`
+  - `wages` paid, `endCash`
+  - `reconciles`: start + sales + tips − supplies − building − upgrades − wages paid = end, to the cent
+- **Helping hand** (`RESCUE`): at the start of a day, a shop with under $10 to spend and under 12 units to sell gets 12 free units of its cheapest shelved product, at most every 3 days. No money is ever created, and there are no loans.
+- **Saving:** `prices`, `wagesDue`, `paidDays`, `lastRescueDay`. Older saves load with default prices and nothing owed.
+- **View:** price row on the shelf card (− / tag with reaction emoji / +, what you keep each, suggested price). Wage text on candidates, staff cards and the staff room. A "💰 Payday!" bubble over each helper at closing. The day report has three big rows plus a "Grown-up details" section that explains each term.

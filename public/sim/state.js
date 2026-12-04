@@ -6,6 +6,7 @@ import { seedFrom } from './rng.js';
 import { CASHIER_SPOT, IDLE_SPOTS, candidatesFor } from './staff.js';
 import { newStock, stockSnapshot, SAVE_MAX } from './stock.js';
 import { loadOrders, ordersForSave } from './supply.js';
+import { initPool, priceRange } from './economy.js';
 
 export const STATE_VERSION = 2;
 
@@ -27,7 +28,7 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     best: progress?.best ?? 0,
     // Today only.
     tipJar: 0,
-    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, units: {} },
+    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, units: {} },
     // The register (issue #7): Auto serve uses the starter helper until you hire a cashier.
     register: { auto: false, serving: null },
     // Shoppers in the shop today, the line at the register, and items the player handed over.
@@ -63,6 +64,17 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
   s.stock = progress?.stock ? loadStock(progress.stock, s.layout) : newStock(s.layout);
   // Like money, stock is saved as it stood at the start of the day (or at closing).
   s.bankedStock = stockSnapshot(s);
+  // The economy (issue #14): prices, the cost pool, wages owed from a short payday, and settled paydays.
+  s.prices = {};
+  for (const [k, v] of Object.entries(progress?.prices ?? {})) { const i = PRODUCTS.findIndex(p => p.id === k), r = i >= 0 && priceRange(i); if (r && Number.isInteger(v) && v >= r.min && v <= r.max && v % 25 === 0) s.prices[k] = v; }
+  s.wagesDue = Number.isInteger(progress?.wagesDue) && progress.wagesDue > 0 ? progress.wagesDue : 0;
+  s.paidDays = Array.isArray(progress?.paidDays) ? progress.paidDays.filter(Number.isInteger).slice(-10) : [];
+  s.lastRescueDay = Number.isInteger(progress?.lastRescueDay) ? progress.lastRescueDay : -99;
+  s.dayStartCash = s.cash;
+  { const counts = {}, empty = new Set(s.stock.empty);
+    for (const [k, v] of Object.entries(s.stock.storeroom)) counts[k] = v;
+    for (const sl of allSlots(s.layout)) if (!empty.has(sl.id)) { const k = PRODUCTS[sl.product].id; counts[k] = (counts[k] ?? 0) + 1; }
+    initPool(s, counts); }
   // Supplier orders (issue #11). Buying is saved straight away, so an order is never lost or paid twice.
   Object.assign(s, loadOrders(progress));
   // Pip, the free starter cashier, is given once per shop. The grant is saved, so reloading cannot farm it.
@@ -108,7 +120,7 @@ export function addStaffToFloor(s, r) {
   const spot = r.station === 'register' ? CASHIER_SPOT : IDLE_SPOTS[idleIndex % IDLE_SPOTS.length];
   const w = { id: s.nextWalker++, role: 'staff', state: 'walk', x: spot.x, z: spot.z, heading: r.station === 'register' ? Math.PI : 0, route: [], speed: 1 };
   s.walkers.push(w);
-  const worker = { id: r.id, name: r.name, role: r.role, trait: r.trait, station: r.station ?? null, starter: !!r.starter, look: r.look ?? 0, walker: w.id, status: 'idle', task: null, cheerUntil: -1, cheerReadyAt: 0 };
+  const worker = { id: r.id, name: r.name, role: r.role, trait: r.trait, station: r.station ?? null, starter: !!r.starter, look: r.look ?? 0, walker: w.id, status: 'idle', task: null, cheerUntil: -1, cheerReadyAt: 0, shift: 0 };
   s.staff.push(worker);
   return worker;
 }
@@ -149,7 +161,9 @@ export function focusShopper(s) {
   return s.shoppers.find(isHelpable) ?? null;
 }
 export const basketProducts = (s, sh = focusShopper(s)) => (sh ? sh.basket.map(id => slotById(s, id).product) : []);
-export const basketTotal = (s, sh = focusShopper(s)) => basketProducts(s, sh).reduce((sum, p) => sum + PRODUCTS[p].price, 0);
+// Prices are captured when an item goes in the basket (issue #14), so a price change never changes a basket.
+export const itemPrice = (s, sh, slotId) => sh?.prices?.[slotId] ?? (s.prices?.[PRODUCTS[slotById(s, slotId).product].id] ?? PRODUCTS[slotById(s, slotId).product].price);
+export const basketTotal = (s, sh = focusShopper(s)) => (sh ? sh.basket.reduce((sum, id) => sum + itemPrice(s, sh, id), 0) : 0);
 // True when the focus shopper has everything on their list and is ready to pay.
 export function orderComplete(s, sh = focusShopper(s)) {
   return !!sh && sh.todo.length === 0 && sh.basket.length > 0 && ['queued', 'paying'].includes(sh.state);
@@ -166,6 +180,7 @@ export function progressOf(s) {
     staff: s.staff.filter(w => w.status !== 'leaving').map(w => ({ id: w.id, name: w.name, role: w.role, trait: w.trait, station: w.station, starter: w.starter, look: w.look })),
     staffGranted: s.staffGranted, nextStaffId: s.nextStaffId,
     stock: s.bankedStock,
+    prices: { ...s.prices }, wagesDue: s.wagesDue, paidDays: [...s.paidDays], lastRescueDay: s.lastRescueDay,
     layout: layoutForSave(s.layout),
     plots: (s.layout.plots ?? []).filter(id => id !== 'base'),
     ...ordersForSave(s),
