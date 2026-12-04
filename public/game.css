@@ -34,3 +34,36 @@
   #mobile-look-label{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 89px)}
   #panel .keypad button{min-height:34px}
 }
+
+/* v0.3 Seaside Days: patience, tip jar, celebrations and the end-of-day shop */
+.tipjar strong{color:var(--gold)}
+#mood{font-size:16px;line-height:1}
+#streak{margin-left:auto;background:#7a3b1f;color:#ffe2b3;border-radius:999px;padding:2px 7px;font-size:10px;letter-spacing:.02em;text-transform:none}
+.patience{height:6px;background:#ffffff1f;border-radius:99px;overflow:hidden;margin-top:7px}
+#patience-bar{display:block;height:100%;background:linear-gradient(90deg,#68d2bc,#9be7a1);transform-origin:left;transition:transform .25s linear,background .4s}
+#patience-bar.mid{background:linear-gradient(90deg,#f7c95f,#f9df94)}
+#patience-bar.low{background:linear-gradient(90deg,#e96b5d,#f4a07a)}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:30;overflow:hidden}
+.confetti{position:absolute;top:30%;width:9px;height:14px;border-radius:2px;animation:confetti 1.6s cubic-bezier(.2,.6,.4,1) forwards}
+@keyframes confetti{0%{transform:translate(0,0) rotate(0);opacity:1}15%{transform:translate(calc(var(--dx)*.3),-18vh) rotate(calc(var(--r)*.3))}100%{transform:translate(var(--dx),var(--dy)) rotate(var(--r));opacity:0}}
+.float{position:absolute;transform:translateX(-50%);color:#ffe27a;font-weight:900;font-size:18px;text-shadow:0 2px 6px #0b2a33;animation:floatup 1.5s ease-out forwards;white-space:nowrap}
+@keyframes floatup{0%{opacity:0;transform:translate(-50%,8px) scale(.8)}15%{opacity:1;transform:translate(-50%,0) scale(1.1)}100%{opacity:0;transform:translate(-50%,40px) scale(1)}}
+#day-panel{position:fixed;inset:0;z-index:12;background:radial-gradient(circle at 50% 20%,#2a6f73d9,#0f2a33ee);display:grid;place-items:center;padding:12px;overflow:auto}
+#day-panel article{background:#fff9ea;color:var(--ink);border-radius:22px;padding:20px;width:min(100%,460px);max-height:calc(100dvh - 24px);overflow:auto;box-shadow:0 20px 60px #0008;animation:pop .45s cubic-bezier(.2,1.4,.4,1)}
+@keyframes pop{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}
+.stars{font-size:38px;letter-spacing:6px;color:#f2b632;text-shadow:0 2px 0 #b98226;margin-top:4px}
+#day-stats{display:grid;gap:5px;margin:12px 0}
+.shop-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:17px;margin:14px 0 8px;border-top:2px dashed #b3c8c2;padding-top:12px}
+.shop-head span{font-size:12px;font-weight:600;color:#527474}
+#shop-list{display:grid;gap:7px}
+.shop-item{display:grid;grid-template-columns:38px 1fr auto;gap:10px;align-items:center;background:#e9f2ec;border-radius:12px;padding:9px 10px}
+.shop-item.owned{background:#d7efe2}
+.shop-icon{font-size:26px;text-align:center}
+.shop-item strong{display:block;font-size:14px}
+.shop-item small{display:block;font-size:12px;color:#4b6b6b}
+.shop-item button{background:#226d70;color:#fff;padding:8px 10px;font-size:13px;white-space:nowrap;min-height:38px}
+.shop-item.owned button{background:#9cc9b4;color:#123}
+#next-day{width:100%;margin-top:14px;background:var(--gold);color:var(--ink);font-size:18px;padding:14px;box-shadow:0 4px 0 #9a7339}
+@media(max-width:700px){.brand small{display:none}.brand{gap:5px}.stats{gap:5px}.stats small{letter-spacing:.04em}}
+@media(max-width:380px){.brand strong{display:none}}
+@media (prefers-reduced-motion: reduce){#day-panel article{animation:none}}

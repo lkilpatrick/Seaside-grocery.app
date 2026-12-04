@@ -7,7 +7,7 @@ async function ready(page: Page) {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.2.1 · Mobile controls update')).toBeVisible();
+  await expect(page.getByText('Version 0.3.0 · Seaside Days update')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -36,7 +36,7 @@ async function place(page: Page, x: number, z: number) {
 }
 test('game initializes and renders @live', async ({page}, info) => {
   await ready(page);
-  await expect(page.locator('#money')).toHaveText('Store cash: $100.00');
+  await expect(page.locator('#money')).toHaveText('$100.00');
   await expect(page.locator('#basket')).toHaveText('Basket: empty');
   await expect(page.locator('#customer-name')).toHaveText("Alex's order");
   await expect(page.locator('#order-list')).toContainText('Milk 0/1');
@@ -102,10 +102,10 @@ for (const card of [true,false]) {
     await page.locator('#answer').fill('0');
     await page.getByRole('button',{name:'Confirm'}).click();
     await expect(page.locator('#feedback')).toContainText('Not quite');
-    await expect(page.locator('#money')).toHaveText('Store cash: $100.00');
+    await expect(page.locator('#money')).toHaveText('$100.00');
     await page.locator('#answer').fill(card?'3.50':'1.50');
     await page.getByRole('button',{name:'Confirm'}).click();
-    await expect(page.locator('#money')).toHaveText('Store cash: $103.50');
+    await expect(page.locator('#money')).toHaveText('$103.50');
     await expect(page.locator('#basket')).toHaveText('Basket: empty');
     await expect(page.locator('#panel')).toBeHidden();
     await expect(page.locator('#sales')).toHaveText('1');
@@ -117,7 +117,7 @@ for (const card of [true,false]) {
 
 test('homepage tutorial and return navigation', async ({page}) => {
   await ready(page);
-  await page.getByRole('link', {name:'Return to homepage (progress resets)'}).click();
+  await page.getByRole('link', {name:'Return to homepage (progress is saved at the end of each day)'}).click();
   await expect(page.getByRole('heading',{name:'How to play'})).toBeVisible();
   await expect(page.getByRole('heading',{name:'Checkout practice'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
@@ -189,7 +189,7 @@ test('serve a second customer with multiple items and register keypad', async ({
   for(const digit of ['3','.','7','5'])await page.locator('[data-digit="'+digit+'"]').click();
   await expect(page.locator('#answer')).toHaveValue('3.75');
   await page.getByRole('button',{name:'Confirm'}).click();
-  await expect(page.locator('#money')).toHaveText('Store cash: $107.25');
+  await expect(page.locator('#money')).toHaveText('$107.25');
   await expect(page.locator('#sales')).toHaveText('2');
   await expect(page.locator('#panel')).toBeHidden();
 });
@@ -219,4 +219,78 @@ test('mobile two-thumb movement and camera are independent, then stop on release
   await page.waitForTimeout(500);
   const after=await position(page);
   expect(Math.hypot(after.x-stopped.x,after.z-stopped.z)).toBeLessThan(.10);
+});
+
+const SPOTS: Record<string,[number,number]> = {Apples:[-3.6,0],Bread:[-3.6,3.6],Milk:[.5,0],Bananas:[.5,3.6],Peas:[4.8,0],'T-shirt':[4.8,3.6]};
+async function serveCurrentCustomer(page: Page, wrongFirst = false) {
+  await expect(page.locator('#customer-name')).toContainText('order');
+  const chips = (await page.locator('#order-list .order-chip').allTextContents());
+  for (const chip of chips) {
+    const m = chip.match(/^\S+\s+(.+?)\s+(\d+)\/(\d+)$/);
+    if (!m) throw Error('Unexpected order chip '+chip);
+    const [x,z] = SPOTS[m[1]];
+    await place(page,x,z);
+    await expect(page.locator('#hint')).toContainText(m[1]);
+    for (let i=0;i<Number(m[3]);i++) await page.getByRole('button',{name:'Interact (E)'}).click();
+  }
+  await place(page,5.4,-2);
+  await expect(page.locator('#hint')).toContainText('Checkout ready');
+  await page.getByRole('button',{name:'Interact (E)'}).click();
+  await expect(page.locator('#panel')).toBeVisible();
+  const receipt = await page.locator('#receipt').innerText(), details = await page.locator('#details').innerText();
+  const total = [...receipt.matchAll(/\$(\d+\.\d\d)/g)].reduce((s,m)=>s+Math.round(Number(m[1])*100),0);
+  const paid = details.match(/gives you \$(\d+\.\d\d)/);
+  const answer = ((paid ? Math.round(Number(paid[1])*100)-total : total)/100).toFixed(2);
+  if (wrongFirst) { await page.locator('#answer').fill('0.05'); await page.getByRole('button',{name:'Confirm'}).click(); await expect(page.locator('#feedback')).toContainText('Not quite'); }
+  await page.locator('#answer').fill(answer);
+  await page.getByRole('button',{name:'Confirm'}).click();
+  await expect(page.locator('#feedback')).toContainText('Correct');
+  await expect(page.locator('#panel')).toBeHidden();
+}
+
+test('first-try sales fill the tip jar and build a streak', async ({page}) => {
+  const errors = await ready(page);
+  await expect(page.locator('#tips')).toHaveText('$0.00');
+  await serveCurrentCustomer(page);
+  await expect(page.locator('#money')).toHaveText('$103.50');
+  await expect(page.locator('#tips')).not.toHaveText('$0.00');
+  await serveCurrentCustomer(page);
+  await expect(page.locator('#streak')).toContainText('2 in a row');
+  expect(errors).toEqual([]);
+});
+
+test('two wrong cash answers show a counting-up hint', async ({page}) => {
+  await ready(page);
+  await place(page,.5,0);
+  await page.getByRole('button',{name:'Interact (E)'}).click();
+  await place(page,5.4,-2);
+  await expect(page.locator('#hint')).toContainText('Checkout');
+  await page.evaluate(() => { const o=Math.random; Math.random=()=>.9; try{document.getElementById('action')!.click();}finally{Math.random=o;} });
+  for (let i=0;i<2;i++){ await page.locator('#answer').fill('9'); await page.getByRole('button',{name:'Confirm'}).click(); }
+  await expect(page.locator('#feedback')).toContainText('Count up from $3.50 to $5.00');
+});
+
+test('finish a day, buy an upgrade and resume the next day after reload', async ({page},info) => {
+  test.skip(info.project.name==='mobile-chromium','One full-day run is enough');
+  test.setTimeout(120000);
+  const errors = await ready(page);
+  for (let n=0;n<4;n++) await serveCurrentCustomer(page, n===1);
+  await expect(page.locator('#day-panel')).toBeVisible({timeout:10000});
+  await expect(page.locator('#day-title')).toHaveText('Day 1 complete!');
+  await expect(page.locator('#day-stars')).toHaveAttribute('aria-label','2 out of 3 stars');
+  await expect(page.locator('#day-stats')).toContainText('3 of 4');
+  const bell = page.locator('.shop-item',{hasText:'Shop bell'}).getByRole('button');
+  await bell.click();
+  await expect(bell).toHaveText('Owned ✓');
+  await page.getByRole('button',{name:'Open Day 2 ▶'}).click();
+  await expect(page.locator('#day-panel')).toBeHidden();
+  await expect(page.locator('#day')).toHaveText('2');
+  await expect(page.locator('#goal')).toHaveText('5');
+  const money = await page.locator('#money').textContent();
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  await expect(page.locator('#day')).toHaveText('2');
+  await expect(page.locator('#money')).toHaveText(money!);
+  await expect(page.locator('#hint')).toContainText('Welcome back');
+  expect(errors).toEqual([]);
 });
