@@ -99,3 +99,15 @@ body[data-mode=manager] #select-card:not([hidden])~#hint,body[data-mode=manager]
 .serve-progress{flex-basis:100%;height:8px;background:#e3eee6;border-radius:99px;overflow:hidden}
 .serve-progress i{display:block;height:100%;background:linear-gradient(90deg,#68d2bc,#226d70);transform-origin:left;transition:transform .2s linear}
 #sel-actions button.on{background:#f7d67f;color:var(--ink)}
+
+/* v0.6 Staff (issue #8) */
+#staff-panel{position:fixed;inset:0;z-index:12;background:#0f2a33d9;display:grid;place-items:center;padding:12px;overflow:auto}
+#staff-panel article{background:#fff9ea;color:var(--ink);border-radius:22px;padding:18px;width:min(100%,480px);max-height:calc(100dvh - 24px);overflow:auto;box-shadow:0 20px 60px #0008}
+#staff-panel h2 small{font-size:13px;color:#527474;font-weight:700}
+#staff-roster,#staff-candidates{display:grid;gap:7px}
+.staff-note,.staff-empty{font-size:13px;color:#527474;margin:4px 0 0}
+#staff-close{width:100%;margin-top:14px;background:var(--gold);color:var(--ink);font-size:17px;padding:13px;box-shadow:0 4px 0 #9a7339}
+#sel-actions button.bye{background:#f3d9d4;color:#7a2e22}
+#sel-actions form.rename{flex-basis:100%;display:flex;gap:6px}
+#sel-actions form.rename input{flex:1;min-height:44px;border-radius:10px;border:2px solid #226d70;padding:0 10px;font:inherit;font-size:16px}
+@media(max-width:420px){#mgr-bar button{min-width:0;padding:10px 11px;font-size:14px}}

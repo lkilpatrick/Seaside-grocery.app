@@ -76,3 +76,26 @@ entering -> shopping -> queued -> paying -> leaving
 - **Auto serve** (`setAutoServe`) switches on Pip, a starter helper (until hiring arrives in #8). When the first in line reaches the counter and the register isn't open, Pip serves them over `AUTO_SERVE_TIME` (6 s of game time). If the manager had opened that customer's checkout and gone Back, Pip takes over the same transaction.
 - **One booking path:** `finalizeSale` books manual and helper sales alike, once per transaction id. Helper sales tip 60% of a first-try manual sale, never build or break the math streak, and are counted in `today.auto`. Stars count right-first-time answers plus helper sales made before the customer lost half their patience.
 - **Closing time:** when today's sales reach the goal, `dayDone` stops arrivals; anyone left in the shop is already walking out. `closeDay` pays the tip jar exactly once, and `startDay` clears the floor.
+
+## Staff and jobs (v0.6.0, issue #8)
+
+- **Workers** (`state.staff`) have an id, name, role (`cashier` or `clerk`), one trait, a station (`'register'` or none), a walker, a status (`arriving`, `idle`, `working`, `leaving`), the job they hold, and cheer timers. Roles and traits live in `sim/staff.js`:
+  - **Speedy** walks 30% faster.
+  - **Friendly** earns 25% bigger tips at the register.
+  - **Steady hands** serves 25% faster.
+  - **Strong** is a placeholder for stock in #10.
+- **Pip** is the free starter cashier, granted once per shop. `staffGranted` is saved, so reloading can't farm him, and old saves get him exactly once.
+- **Jobs** are tasks: `{id, type, role, priority, target, state, claimedBy}` with states `queued → claimed → in-progress → completed`, or `cancelled`.
+  - A worker can only take a job for their role, and holds one job at a time.
+  - `nextTaskFor` picks the highest priority, then the oldest job, so the same state always gives the same answer.
+  - A job can't be claimed twice.
+  - `releaseTask` puts an interrupted job back in the queue.
+  - Today the only job is `serve`: one per customer at the counter, while Auto serve is on. The cashier standing at the register claims it and serves over `6 s ÷ serve speed`.
+- **Interruptions:**
+  - Taking a cashier off the register, or picking them up mid-sale, sends the customer back to the front of the line and releases the job.
+  - **Say goodbye** waits until the current customer is served, then the worker walks out of the door.
+  - A failed route raises a `staffAlert` message instead of teleporting anyone.
+- **Helping Hand:** in manager view, press and hold a worker for 0.45 s to pick them up, then drag and drop. `dropWorker` puts a cashier dropped within 1.6 m of the register to work there. Anyone else lands on the nearest open floor cell.
+- **Cheer:** 10 s of 1.5× speed, then a 30 s cooldown.
+- **Hiring:** three candidates a day (`candidatesFor(seed, day)`, deterministic), up to 4 staff. Wages are shown but not charged until the economy update (#14).
+- **Saving money fairly:** saves record `banked` cash (what you had at the start of the day, after closing, minus upgrades bought). Saving the team mid-day can therefore never preserve that day's sales for a reload.

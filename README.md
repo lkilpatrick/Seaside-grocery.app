@@ -16,6 +16,9 @@ Shoppers walk in, browse the shelves and fill their own baskets, then line up at
 ## The register (v0.5.1)
 Tap the register to **Serve customer** (do the checkout math for full tips and streaks) or switch on **Auto serve** so Pip, your starter helper, serves the line for smaller tips. A whole day can now be run from the manager view without walking.
 
+## Staff (v0.6.0)
+Tap **Staff** to see your team and today's job seekers: each has a role (cashier or stock clerk), a trait (Speedy, Friendly, Steady hands, Strong) and a wage preview. Hired helpers walk in from the front door. Tap a helper to cheer them on (a 10-second speed boost), put a cashier on or off the register, rename them, or say goodbye. Press and hold a helper to pick them up, then drop them where they're needed. Pip, your free starter cashier, serves the line when Auto serve is on.
+
 ## Development
 The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) and the 3D view in `public/game.js`. See `docs/architecture.md`.
 
