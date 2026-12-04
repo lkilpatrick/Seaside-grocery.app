@@ -20,8 +20,8 @@ function assertClearPath(points, owned = []) {
 }
 
 test('grid size and world/cell round trip', () => {
-  assert.equal(COLS, 32); assert.equal(ROWS, 30); assert.equal(CELL, 0.5);
-  for (const [c, r] of [[0, 0], [31, 29], [16, 0], [10, 20]]) { const p = cellCenter(c, r); assert.deepEqual(toCell(p.x, p.z), { c, r }); }
+  assert.equal(COLS, 44); assert.equal(ROWS, 42); assert.equal(CELL, 0.5); // the grid covers every plot the shop could buy
+  for (const [c, r] of [[0, 0], [43, 41], [16, 0], [10, 20]]) { const p = cellCenter(c, r); assert.deepEqual(toCell(p.x, p.z), { c, r }); }
 });
 
 test('shelves and the register are blocked, aisles and the door are open', () => {

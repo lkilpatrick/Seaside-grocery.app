@@ -2,6 +2,10 @@
 // and arrive in the storeroom a little later. Everything is whole cents and whole units.
 import { PRODUCTS } from './catalog.js';
 import { STOREROOM_CAP, productKey, toStoreroom } from './stock.js';
+import { PLOTS } from './layout.js';
+import { UPGRADES } from './catalog.js';
+// What unlocks a product, in words: an upgrade or a plot.
+export const unlockName = id => (PLOTS[id]?.name ?? UPGRADES.find(u => u.id === id)?.name ?? id).toLowerCase();
 
 export const SUPPLIER = 'Harbor Wholesale';
 // Game seconds from ordering to the van arriving.
@@ -18,7 +22,7 @@ export const caseCost = p => PRODUCTS[p].cost * PRODUCTS[p].caseSize;
 export const marginOf = p => PRODUCTS[p].price - PRODUCTS[p].cost;
 export const isFinal = o => o.status === 'delivered' || o.status === 'cancelled';
 export const openOrders = s => s.orders.filter(o => !isFinal(o));
-const unlocked = (s, p) => !PRODUCTS[p].unlockedBy || s.owned.includes(PRODUCTS[p].unlockedBy);
+const unlocked = (s, p) => !PRODUCTS[p].unlockedBy || s.owned.includes(PRODUCTS[p].unlockedBy) || !!s.layout?.plots?.includes(PRODUCTS[p].unlockedBy);
 const ok = (events = []) => ({ ok: true, events });
 const no = reason => ({ ok: false, reason, events: [] });
 
@@ -50,7 +54,7 @@ function cleanLines(s, lines) {
   for (const l of lines) {
     const p = l?.product, cases = l?.cases;
     if (!Number.isInteger(p) || !PRODUCTS[p]) return { error: 'That product is not sold here.' };
-    if (!unlocked(s, p)) return { error: PRODUCTS[p].name + ' needs the ' + PRODUCTS[p].unlockedBy + ' first.' };
+    if (!unlocked(s, p)) return { error: PRODUCTS[p].name + ' needs the ' + unlockName(PRODUCTS[p].unlockedBy) + ' first.' };
     if (!Number.isInteger(cases) || cases <= 0) return { error: 'Choose at least one box.' };
     merged.set(p, (merged.get(p) ?? 0) + cases);
   }

@@ -174,3 +174,15 @@ entering -> shopping -> queued -> paying -> leaving
   - Build mode shows a 0.5 m grid with the reserved areas in red, a green or red ghost with the shelf's two access spots marked, a catalog with a product chooser, Turn, Place, Cancel, Undo and Done, and a two-tap Sell.
   - **Touch:** tap to preview, then Place. **Mouse:** hover to preview, click to place. Dragging always pans the camera.
   - First-person collision uses the same layout rectangles.
+
+## Expanding the shop (v0.11.0, issue #13)
+
+- **Plots** (`PLOTS` in `sim/layout.js`) are rectangles next to the shop, each with a price, a first day, other plots needed first, and products it unlocks (catalog `unlockedBy`). `layout.plots` lists the owned ones (always including `base`). The navigation grid always covers `WORLD`, the area of every plot (44 × 42 cells), and cells off the owned floor are blocked. Pathfinding has no layout-specific coordinates.
+- **The floor is the union of owned plot rectangles.** `onFloor(x, z, margin, layout)` is used for nav cells, build placement ("through a wall") and first-person collision. `wallSegments(layout)` lists the outside walls. A side shared with another owned plot has no wall, so buying a plot opens the whole wall between.
+- **`plotBlocker(s, id)`** says why a plot can't be bought yet (not for sale, already owned, plots needed first, day, money, or only today's unbanked takings). **`buyPlot`** pays once (from banked money), adds the plot and re-plans routes. Fixtures, stock, people and the camera are untouched.
+- **`owns(s, id)`** is true for upgrades and plots, so products unlock either way. Shoppers only order products that have at least one shelf.
+- **Saving:** `progress.plots`. On load, unknown plots or plots without their prerequisites are dropped, and saved fixtures must sit on the owned floor.
+- **View:**
+  - `syncPlots()` disposes the original wall sides that lead into owned plots and draws each owned plot's floor, ceiling (first-person only) and outside walls with a sea window. Walls are grouped by side with their position, so the dollhouse cutaway hides whichever walls are between the camera and the shop.
+  - Unowned plots show a dashed "For sale" outline you can tap for a card with a two-tap Buy.
+  - The manager camera can pan over the whole area and zoom out further. The Build grid is redrawn for the owned floor.

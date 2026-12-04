@@ -1,7 +1,7 @@
 // The authoritative game state: plain, serializable data with no Babylon or
 // DOM objects. Everything the shop knows lives here.
 import { PRODUCTS, START_CASH } from './catalog.js';
-import { allSlots, asLayout, defaultLayout, fixedFixtures, fixtureRect, FIXTURE_KINDS, FLOOR, decorCount } from './layout.js';
+import { allSlots, asLayout, defaultLayout, fixedFixtures, fixtureRect, FIXTURE_KINDS, decorCount, PLOTS, onFloor } from './layout.js';
 import { seedFrom } from './rng.js';
 import { CASHIER_SPOT, IDLE_SPOTS, candidatesFor } from './staff.js';
 import { newStock, stockSnapshot, SAVE_MAX } from './stock.js';
@@ -86,15 +86,18 @@ function loadStock(saved, layout) {
 // A layout that doesn't fit (overlaps, outside the floor, unknown kinds) falls back to the original shop.
 export function loadLayout(progress) {
   const owned = progress?.owned ?? [], saved = progress?.layout;
-  if (!saved || !Array.isArray(saved.fixtures)) return defaultLayout(owned);
+  // Bought plots (v0.11): only known ones, each needing its prerequisites.
+  const plots = ['base'];
+  for (const id of Object.keys(PLOTS)) if (id !== 'base' && (progress?.plots ?? []).includes(id) && PLOTS[id].needs.every(n => (progress?.plots ?? []).includes(n))) plots.push(id);
+  if (!saved || !Array.isArray(saved.fixtures)) return { ...defaultLayout(owned), plots };
   const movable = saved.fixtures.filter(f => FIXTURE_KINDS[f.kind] && !FIXTURE_KINDS[f.kind].fixed).map(f => ({ ...f }));
-  const layout = { rev: 0, nextId: saved.nextId ?? 0, fixtures: [...movable, ...fixedFixtures(owned)] };
+  const layout = { rev: 0, nextId: saved.nextId ?? 0, plots, fixtures: [...movable, ...fixedFixtures(owned)] };
   layout.nextId = Math.max(layout.nextId, ...movable.map(f => (+String(f.id).replace(/\D/g, '') || 0) + 1), 6);
   const rects = layout.fixtures.map(fixtureRect);
-  const inside = r => r.minX >= FLOOR.minX + 0.3 && r.maxX <= FLOOR.maxX - 0.3 && r.minZ >= FLOOR.minZ + 0.3 && r.maxZ <= FLOOR.maxZ - 0.3;
+  const inside = r => [[r.minX, r.minZ], [r.maxX, r.minZ], [r.minX, r.maxZ], [r.maxX, r.maxZ], [(r.minX + r.maxX) / 2, r.minZ], [(r.minX + r.maxX) / 2, r.maxZ], [r.minX, (r.minZ + r.maxZ) / 2], [r.maxX, (r.minZ + r.maxZ) / 2]].every(([x, z]) => onFloor(x, z, 0.29, layout));
   const overlap = (a, b) => a.minX < b.maxX - 0.01 && b.minX < a.maxX - 0.01 && a.minZ < b.maxZ - 0.01 && b.minZ < a.maxZ - 0.01;
   const ids = new Set(layout.fixtures.map(f => f.id));
-  if (ids.size !== layout.fixtures.length || !rects.every(inside) || rects.some((a, i) => rects.some((b, j) => j > i && overlap(a, b)))) return defaultLayout(owned);
+  if (ids.size !== layout.fixtures.length || !rects.every(inside) || rects.some((a, i) => rects.some((b, j) => j > i && overlap(a, b)))) return { ...defaultLayout(owned), plots };
   return layout;
 }
 // The part of the layout that is saved.
@@ -111,7 +114,8 @@ export function addStaffToFloor(s, r) {
 }
 
 export const dayGoal = s => Math.min(3 + s.day, 8);
-export const owns = (s, id) => s.owned.includes(id);
+// Upgrades and expansion plots both unlock things (issue #13).
+export const owns = (s, id) => s.owned.includes(id) || !!s.layout?.plots?.includes(id);
 export const unlockedProducts = s => PRODUCTS.map((p, i) => i).filter(i => !PRODUCTS[i].unlockedBy || owns(s, PRODUCTS[i].unlockedBy));
 // Decorations make the shop nicer to wait in: +3% patience each, up to +15% (issue #12).
 export const decorBonus = s => 1 + Math.min(0.15, 0.03 * decorCount(s.layout ?? s.owned));
@@ -163,6 +167,7 @@ export function progressOf(s) {
     staffGranted: s.staffGranted, nextStaffId: s.nextStaffId,
     stock: s.bankedStock,
     layout: layoutForSave(s.layout),
+    plots: (s.layout.plots ?? []).filter(id => id !== 'base'),
     ...ordersForSave(s),
   };
 }

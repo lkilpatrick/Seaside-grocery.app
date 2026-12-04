@@ -3,7 +3,7 @@
 // when it cannot be read: the player is asked first.
 import { STATE_VERSION } from './state.js';
 import { UPGRADES, PRODUCTS } from './catalog.js';
-import { FIXTURE_KINDS } from './layout.js';
+import { FIXTURE_KINDS, PLOTS } from './layout.js';
 import { SAVE_MAX } from './stock.js';
 import { validateOrders } from './supply.js';
 import { ROLES, TRAITS, STAFF_LIMIT } from './staff.js';
@@ -38,6 +38,7 @@ export function validateProgress(p) {
       storeroom: Object.fromEntries(Object.entries(p.stock.storeroom ?? {}).filter(([k, v]) => PRODUCT_IDS.has(k) && isInt(v)).map(([k, v]) => [k, Math.min(v, SAVE_MAX)])),
       sold: isInt(p.stock.sold) ? p.stock.sold : 0,
     } : undefined,
+    plots: Array.isArray(p.plots) ? [...new Set(p.plots.filter(id => typeof id === 'string' && PLOTS[id] && id !== 'base'))] : [],
     // Supplier orders (v0.9).
     ...validateOrders(p),
     // Layout (v0.10): only buildable fixtures, with sensible numbers. Overlaps are checked when the shop loads.
