@@ -4,6 +4,7 @@ import { PRODUCTS } from './catalog.js';
 import { STOREROOM_CAP, productKey, toStoreroom } from './stock.js';
 import { PLOTS } from './layout.js';
 import { UPGRADES } from './catalog.js';
+import { addToPool } from './economy.js';
 // What unlocks a product, in words: an upgrade or a plot.
 export const unlockName = id => (PLOTS[id]?.name ?? UPGRADES.find(u => u.id === id)?.name ?? id).toLowerCase();
 
@@ -129,6 +130,7 @@ export function stepSupply(s, dt, events) {
       toStoreroom(s, l.product, n);
       l.delivered += n; units += n;
       s.stock.delivered += n;
+      addToPool(s, l.product, n, l.unitCost);
       // Deliveries are kept even if the page reloads mid-day (they were paid for straight away).
       if (s.bankedStock) s.bankedStock.storeroom[k] = (s.bankedStock.storeroom[k] ?? 0) + n;
     }

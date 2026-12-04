@@ -11,13 +11,14 @@ import {
 } from './staff.js';
 import {
   dayGoal, owns, unlockedProducts, patienceFor, slotById, slotsFor, stars,
-  shopperById, takenSlots, activeShoppers, shopperCap, spawnGap, isHelpable, addStaffToFloor,
+  shopperById, takenSlots, activeShoppers, shopperCap, spawnGap, isHelpable, addStaffToFloor, itemPrice,
 } from './state.js';
 import {
   STORE_SPOT, STORE_REACH, STOREROOM_CAP, FETCH_TIME, STOCK_TIME, OUT_WAIT, OUT_WAIT_INCOMING, fixtures, fixtureById, fixtureOfSlot, fixtureForProduct, fixturesForProduct,
   productKey, emptySet, isStocked, stockOf, isLow, transfer, toStoreroom, stockSnapshot,
 } from './stock.js';
 import { stepSupply, unlockName } from './supply.js';
+import { priceOf, priceRange, reactionTo, wageOf, wagesSoFar, dailyWage, takeFromPool, addToPool, RESCUE, PRICE_STEP } from './economy.js';
 // Supplier commands live in supply.js (issue #11).
 export { placeOrder, cancelOrder, setAutoOrder, setAutoReserve } from './supply.js';
 
@@ -113,7 +114,7 @@ export function collect(s, slotId) {
   if (sh.basket.length >= BASKET_LIMIT) return no('That basket is full.');
   sh.todo.splice(sh.todo.indexOf(slot.product), 1);
   if (sh.target?.product === slot.product) { sh.target = null; sh.browse = 0; }
-  sh.basket.push(slotId);
+  sh.basket.push(slotId); (sh.prices ??= {})[slotId] = priceOf(s, slot.product);
   s.assisted.push({ shopper: sh.id, slotId, product: slot.product });
   const events = [{ type: 'collected', slotId, product: slot.product, shopper: sh }];
   if (!sh.todo.length) enqueue(s, sh, events);
@@ -150,7 +151,7 @@ export function openCheckout(s, { payment } = {}) {
   if (s.checkout) { s.checkout.open = true; shopperById(s, s.checkout.shopper).state = 'paying'; return ok([{ type: 'checkoutOpened', checkout: s.checkout }]); }
   const sh = shopperById(s, s.queue[0]);
   if (!sh) return no(s.shoppers.some(isHelpable) ? 'Nobody is ready to pay yet. Help a shopper finish their list!' : 'There is no customer to serve.');
-  const total = sh.basket.reduce((sum, id) => sum + PRODUCTS[slotById(s, id).product].price, 0);
+  const total = sh.basket.reduce((sum, id) => sum + itemPrice(s, sh, id), 0);
   const roll = nextRandom(s);
   const card = payment ? payment === 'card' : roll < 0.5;
   // Early days use the next $5 note; later days sometimes hand over a bigger note.
@@ -230,7 +231,7 @@ export function finalizeSale(s) {
   }
   // The shopper takes their shopping home: those units are sold, and their slots are empty until restocked.
   s.stock.empty.push(...sh.basket); s.stock.sold += sh.basket.length;
-  for (const id of sh.basket) { const k = PRODUCTS[slotById(s, id).product].id; t.units[k] = (t.units[k] ?? 0) + 1; }
+  for (const id of sh.basket) { const p = slotById(s, id).product, k = PRODUCTS[p].id; t.units[k] = (t.units[k] ?? 0) + 1; t.cogs += takeFromPool(s, p, 1); }
   sh.basket = []; sh.state = 'leaving'; sh.atCounter = false;
   s.checkout = null;
   s.queue = s.queue.filter(id => id !== sh.id);
@@ -281,6 +282,15 @@ function stepShopper(s, sh, dt, grid, events) {
       }
       const product = sh.todo[0], slot = freeSlotFor(s, product, takenSlots(s)), port = nearestPort(s, product, w);
       if (!port) { skip(sh, product, 'unavailable', events); return; }
+      // How do they feel about the price? (Once per product.) Far too pricey and they leave it.
+      if (!(sh.seen ??= []).includes(product)) {
+        sh.seen.push(product);
+        const feel = reactionTo(s, product);
+        events.push({ type: 'priceReaction', shopper: sh, product, feel });
+        if (feel === 'bargain') sh.patience = Math.min(sh.maxPatience, sh.patience + 5);
+        if (feel === 'pricey') sh.patience = Math.max(1, sh.patience - 5);
+        if (feel === 'tooPricey') { skip(sh, product, 'tooPricey', events); return; }
+      }
       if (!slot) {
         // Out of stock: wait a moment (longer if a box is on its way), then skip it.
         const f = fixtureForProduct(s, product), coming = fixturesForProduct(s, product).some(g => stockOf(s, g.id).incoming > 0);
@@ -300,7 +310,7 @@ function stepShopper(s, sh, dt, grid, events) {
       sh.browse += dt;
       if (sh.browse >= BROWSE_TIME) {
         const { product, slotId } = sh.target;
-        sh.basket.push(slotId); sh.todo.splice(sh.todo.indexOf(product), 1);
+        sh.basket.push(slotId); (sh.prices ??= {})[slotId] = priceOf(s, product); sh.todo.splice(sh.todo.indexOf(product), 1);
         sh.target = null; sh.browse = 0;
         events.push({ type: 'picked', shopper: sh, slotId, product });
       }
@@ -362,6 +372,8 @@ export function tick(s, dt, { people = [], possessed = null } = {}) {
     const st = stockOf(s, f.id);
     if (isLow(st) && st.storeroom > 0 && st.empty > 0) addTask(s, { type: 'restock', role: 'clerk', priority: 1, target: f.id, qty: 0 });
   }
+  // Wages build up with time in the shop (never while paused, building or closed).
+  if (!s.closed) for (const worker of s.staff) if (worker.status !== 'leaving' && !worker.starter) worker.shift = (worker.shift ?? 0) + dt;
   for (const worker of s.staff) stepWorker(s, worker, dt, events);
   stepSupply(s, dt, events);
   if (reg.serving) {
@@ -383,12 +395,33 @@ export function tick(s, dt, { people = [], possessed = null } = {}) {
 export function closeDay(s) {
   if (!s.dayDone) return no('There are still customers to serve today.');
   if (s.closed) return no('The shop is already closed.');
-  const tips = s.tipJar;
+  const tips = s.tipJar, t = s.today;
+  s.cash += tips; s.tipJar = 0;
+  // Payday, settled exactly once per day (the day number is the settlement id, and it is saved).
+  // Wages never take the cash below zero: anything that can't be paid waits for the next payday.
+  const todayWages = wagesSoFar(s), owed = todayWages + s.wagesDue, paidBefore = s.paidDays.includes(s.day);
+  const paid = paidBefore ? 0 : Math.min(owed, Math.max(0, s.cash));
+  if (!paidBefore) {
+    s.cash -= paid; s.wagesDue = owed - paid; t.wages = paid;
+    s.paidDays = [...s.paidDays.slice(-9), s.day];
+    for (const w of s.staff) w.shift = 0;
+  }
+  const payslips = s.staff.filter(w => w.status !== 'leaving' && !w.starter).map(w => ({ id: w.id, name: w.name }));
+  // The day's money story. Stock bought, building and upgrades are spending on things the shop keeps
+  // (not costs of running it); the cost of the things sold is what counts against profit.
+  const gross = t.earn - t.cogs;
   const summary = {
-    day: s.day, sales: s.today.sales, earn: s.today.earn, tips, firstTry: s.today.firstTry,
-    best: s.today.best, auto: s.today.auto, stars: stars(s), cashAfter: s.cash + tips, supplies: s.today.supplies ?? 0, building: s.today.building ?? 0,
+    day: s.day, sales: t.sales, earn: t.earn, tips, firstTry: t.firstTry,
+    best: t.best, auto: t.auto, stars: stars(s), cashAfter: s.cash, supplies: t.supplies ?? 0, building: t.building ?? 0,
+    upgrades: t.upgrades ?? 0, cogs: t.cogs, wages: paid, wagesOwed: owed, wagesDue: s.wagesDue, gross,
+    startCash: s.dayStartCash, endCash: s.cash, payslips,
   };
-  s.cash += tips; s.tipJar = 0; s.closed = true; s.day++;
+  // Operating profit counts today's wages, whether or not they could all be paid yet.
+  summary.todayWages = todayWages;
+  summary.operating = gross + tips - todayWages;
+  // Closing reconciliation: start + money in - money out = end, to the cent.
+  summary.reconciles = s.dayStartCash + t.earn + tips - (t.supplies ?? 0) - (t.building ?? 0) - (t.upgrades ?? 0) - paid === s.cash;
+  s.closed = true; s.day++;
   s.banked = s.cash;
   // Boxes still being carried go back to the storeroom, then stock is banked like money.
   putAwayBoxes(s);
@@ -401,17 +434,20 @@ export function startDay(s) {
   putAwayBoxes(s);
   s.closed = false; s.dayDone = false; s.checkout = null; s.walkers = []; s.possessed = null; s.shoppers = []; s.queue = []; s.assisted = [];
   s.register.serving = null;
-  s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, units: {} };
+  s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, units: {} };
   // Everyone on the staff starts the new day at their station; jobs from yesterday are gone.
   const roster = s.staff.filter(w => w.status !== 'leaving');
   s.staff = []; s.tasks = [];
   for (const r of roster) addStaffToFloor(s, r);
   s.banked = s.cash;
+  s.dayStartCash = s.cash;
+  // Helping hand: a shop with almost no money and almost nothing to sell gets a free box (see economy.js).
+  const rescue = helpingHand(s);
   s.bankedStock = stockSnapshot(s);
   s.candidates = candidatesFor(s.seed, s.day, s.staff.map(w => w.name));
   s.orderCount = Math.max(s.orderCount, TUTORIAL_ORDERS.length);
   s.spawnedToday = 0; s.nextSpawnAt = s.time;
-  return ok([{ type: 'dayStarted', day: s.day, goal: dayGoal(s) }]);
+  return ok([{ type: 'dayStarted', day: s.day, goal: dayGoal(s) }, ...(rescue ? [rescue] : [])]);
 }
 
 export function buyUpgrade(s, id) {
@@ -425,10 +461,10 @@ export function buyUpgrade(s, id) {
     const r = fixtureRect(extra), hit = s.layout.fixtures.find(g => overlaps(fixtureRect(g), r));
     if (hit) return no('Make room first: move the ' + FIXTURE_KINDS[hit.kind].name.toLowerCase() + ' that is where the ' + u.name.toLowerCase() + ' goes.');
   }
-  s.cash -= u.cost; s.banked -= u.cost; s.owned.push(id);
+  s.cash -= u.cost; s.banked -= u.cost; s.owned.push(id); s.today.upgrades = (s.today.upgrades ?? 0) + u.cost;
   if (extra) s.layout = { ...s.layout, rev: s.layout.rev + 1, fixtures: [...s.layout.fixtures, extra] };
   // A new freezer arrives full of ice cream, with a little more in the storeroom.
-  if (id === 'freezer') { const n = fixtureById(s, 'freezer').slots.length; s.stock.delivered += n + 12; toStoreroom(s, 6, 12); s.bankedStock = stockSnapshot(s); }
+  if (id === 'freezer') { const n = fixtureById(s, 'freezer').slots.length; s.stock.delivered += n + 12; toStoreroom(s, 6, 12); addToPool(s, 6, n + 12, PRODUCTS[6].cost); s.bankedStock = stockSnapshot(s); }
   return ok([{ type: 'upgradeBought', id }]);
 }
 
@@ -460,6 +496,8 @@ function interrupt(s, worker, events) {
   if (worker.status === 'working') worker.status = 'idle';
 }
 function sendHome(s, worker) {
+  // A helper who leaves is still paid for the time they worked today (at closing).
+  s.today.departedWages = (s.today.departedWages ?? 0) + wageOf(worker); worker.shift = 0;
   worker.status = 'leaving'; worker.station = null; worker.dismissPending = false;
   const w = s.walkers.find(x => x.id === worker.walker);
   if (w) { w.state = 'leave'; routeTo(gridFor(s.layout), w, DOOR); }
@@ -482,7 +520,7 @@ function stepWorker(s, worker, dt, events) {
   if (!head || !head.atCounter || head.state !== 'queued') { finishTask(s, task, 'cancelled'); return; }
   // If the manager opened this customer's checkout and went Back, the worker takes over the same sale.
   const pending = s.checkout?.shopper === head.id ? s.checkout : null;
-  const total = pending ? pending.total : head.basket.reduce((sum, id) => sum + PRODUCTS[slotById(s, id).product].price, 0);
+  const total = pending ? pending.total : head.basket.reduce((sum, id) => sum + itemPrice(s, head, id), 0);
   const duration = AUTO_SERVE_TIME / serveSpeedOf(s, worker);
   reg.serving = { txId: pending ? pending.txId : 'tx' + s.nextTx++, shopper: head.id, total, remaining: duration, duration, worker: worker.id, task: task.id };
   s.checkout = null;
@@ -496,9 +534,10 @@ export function hire(s, candidateId) {
   const c = s.candidates.find(x => x.id === candidateId);
   if (!c) return no('That person already found a job.');
   if (s.staff.filter(w => w.status !== 'leaving').length >= STAFF_LIMIT) return no('Your shop has room for ' + STAFF_LIMIT + ' staff.');
+  if (s.cash < dailyWage(c.role)) return no('Keep at least ' + money(dailyWage(c.role)) + ' for ' + c.name + "'s first payday.");
   const w = { id: s.nextWalker++, role: 'staff', state: 'walk', x: DOOR.x, z: DOOR.z, heading: 0, route: [], speed: 1 };
   s.walkers.push(w);
-  const worker = { id: 's' + s.nextStaffId++, name: c.name, role: c.role, trait: c.trait, station: c.role === 'cashier' && !registerWorker(s) ? 'register' : null, starter: false, look: c.look, walker: w.id, status: 'arriving', task: null, cheerUntil: -1, cheerReadyAt: 0 };
+  const worker = { id: 's' + s.nextStaffId++, name: c.name, role: c.role, trait: c.trait, station: c.role === 'cashier' && !registerWorker(s) ? 'register' : null, starter: false, look: c.look, walker: w.id, status: 'arriving', task: null, cheerUntil: -1, cheerReadyAt: 0, shift: 0 };
   s.staff.push(worker);
   s.candidates = s.candidates.filter(x => x !== c);
   const events = [{ type: 'staffHired', worker }];
@@ -940,4 +979,30 @@ export function buyPlot(s, id) {
   s.layout = { ...s.layout, rev: s.layout.rev + 1, plots: [...s.layout.plots, id] };
   replan(s);
   return ok([{ type: 'plotBought', id, plot, cost: plot.cost }]);
+}
+
+// ---- Prices and the helping hand (issue #14) ----
+// Set a product's price, in steps of 25 cents between half and double the suggested price.
+// Baskets keep the price each item was picked at.
+export function setPrice(s, product, cents) {
+  if (!Number.isInteger(product) || !PRODUCTS[product]) return no('That product is not sold here.');
+  const r = priceRange(product);
+  if (!Number.isInteger(cents) || cents % PRICE_STEP) return no('Prices go up and down in steps of 25 cents.');
+  if (cents < r.min) return no('That is too cheap: you would lose money. Lowest is ' + money(r.min) + '.');
+  if (cents > r.max) return no('Nobody would pay that! Highest is ' + money(r.max) + '.');
+  if (cents === PRODUCTS[product].price) delete s.prices[PRODUCTS[product].id]; else s.prices[PRODUCTS[product].id] = cents;
+  return ok([{ type: 'priceSet', product, price: cents, feel: reactionTo(s, product) }]);
+}
+function helpingHand(s) {
+  const counts = {}; let total = 0;
+  for (const [k, v] of Object.entries(s.stock.storeroom)) { counts[k] = v; total += v; }
+  const empty = new Set(s.stock.empty);
+  for (const f of fixtures(s)) for (const id of f.slots) if (!empty.has(id)) total++;
+  if (Math.min(s.cash, s.banked) >= RESCUE.cash || total >= RESCUE.units || s.day - s.lastRescueDay < RESCUE.everyDays) return null;
+  const shelved = [...new Set(fixtures(s).map(f => f.product))].filter(p => !PRODUCTS[p].unlockedBy || owns(s, PRODUCTS[p].unlockedBy));
+  if (!shelved.length) return null;
+  const p = shelved.sort((a, b) => PRODUCTS[a].cost - PRODUCTS[b].cost)[0];
+  toStoreroom(s, p, RESCUE.gift); s.stock.delivered += RESCUE.gift; addToPool(s, p, RESCUE.gift, 0);
+  s.lastRescueDay = s.day;
+  return { type: 'helpingHand', product: p, units: RESCUE.gift };
 }
