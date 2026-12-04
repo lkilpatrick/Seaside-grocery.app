@@ -38,6 +38,9 @@ test('game initializes and renders @live', async ({page}, info) => {
   await ready(page);
   await expect(page.locator('#money')).toHaveText('Store cash: $100.00');
   await expect(page.locator('#basket')).toHaveText('Basket: empty');
+  await expect(page.locator('#customer-name')).toHaveText("Alex's order");
+  await expect(page.locator('#order-list')).toContainText('Milk 0/1');
+  await expect(page.locator('#sales')).toHaveText('0');
   await info.attach('store-preview', {body: await page.screenshot(), contentType: 'image/png'});
 });
 test('keyboard or on-screen direction moves player', async ({page}, info) => {
@@ -149,4 +152,40 @@ test('player cannot walk through a shelf', async ({page},info) => {
     finally{await page.keyboard.up('a');}
   }
   expect((await position(page)).x).toBeGreaterThanOrEqual(.20);
+});
+
+test('serve a second customer with multiple items and register keypad', async ({page}) => {
+  await ready(page);
+  const action=page.getByRole('button',{name:'Interact (E)'});
+  async function cardSale() {
+    await place(page,5.4,-2);
+    await expect(page.locator('#hint')).toContainText('Checkout');
+    await page.evaluate(() => {
+      const old=Math.random;Math.random=()=>.1;
+      try{document.getElementById('action')!.click();}finally{Math.random=old;}
+    });
+    await expect(page.locator('#question')).toContainText('correct total');
+  }
+  await place(page,.5,0);
+  await expect(page.locator('#hint')).toContainText('Milk');
+  await action.click();
+  await cardSale();
+  await page.locator('#answer').fill('3.50');
+  await page.getByRole('button',{name:'Confirm'}).click();
+  await expect(page.locator('#panel')).toBeHidden();
+  await place(page,-3.6,0);
+  await expect(page.locator('#hint')).toContainText('Apples');
+  await action.click();
+  await place(page,-3.6,3.6);
+  await expect(page.locator('#hint')).toContainText('Bread');
+  await action.click();
+  await cardSale();
+  await expect(page.locator('#receipt')).toContainText('$1.25');
+  await expect(page.locator('#receipt')).toContainText('$2.50');
+  for(const digit of ['3','.','7','5'])await page.locator('[data-digit="'+digit+'"]').click();
+  await expect(page.locator('#answer')).toHaveValue('3.75');
+  await page.getByRole('button',{name:'Confirm'}).click();
+  await expect(page.locator('#money')).toHaveText('Store cash: $107.25');
+  await expect(page.locator('#sales')).toHaveText('2');
+  await expect(page.locator('#panel')).toBeHidden();
 });
