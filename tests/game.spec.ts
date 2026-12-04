@@ -7,7 +7,7 @@ async function ready(page: Page) {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.2 · Market update')).toBeVisible();
+  await expect(page.getByText('Version 0.2.1 · Mobile controls update')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -47,10 +47,12 @@ test('keyboard or on-screen direction moves player', async ({page}, info) => {
   const errors = await ready(page);
   const before = await position(page);
   if (info.project.name === 'mobile-chromium') {
-    const b = await page.getByRole('button', {name:'Forward'}).boundingBox();
-    if (!b) throw Error('Missing direction button');
+    const b = await page.locator('#stick-base').boundingBox();
+    if (!b) throw Error('Missing thumbstick');
     const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2}]});
+    const x=b.x+b.width/2,y=b.y+b.height/2;
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-44,id:1}]});
     try { await expect.poll(async () => (await position(page)).z-before.z).toBeGreaterThan(.25); }
     finally { await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); await cdp.detach(); }
   } else {
@@ -140,10 +142,12 @@ test('player cannot walk through a shelf', async ({page},info) => {
   await ready(page);
   await place(page,.9,0);
   if(info.project.name==='mobile-chromium'){
-    const b=await page.getByRole('button',{name:'Left'}).boundingBox();
-    if(!b)throw Error('Missing left movement button');
+    const b=await page.locator('#stick-base').boundingBox();
+    if(!b)throw Error('Missing thumbstick');
     const cdp=await page.context().newCDPSession(page);
-    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2}]});
+    const x=b.x+b.width/2,y=b.y+b.height/2;
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-44,y,id:1}]});
     try{await expect.poll(async()=>(await position(page)).x).toBeLessThan(.45);await page.waitForTimeout(400);}
     finally{await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach();}
   }else{
@@ -188,4 +192,31 @@ test('serve a second customer with multiple items and register keypad', async ({
   await expect(page.locator('#money')).toHaveText('Store cash: $107.25');
   await expect(page.locator('#sales')).toHaveText('2');
   await expect(page.locator('#panel')).toBeHidden();
+});
+
+test('mobile two-thumb movement and camera are independent, then stop on release', async ({page},info) => {
+  test.skip(info.project.name!=='mobile-chromium','Touch-only test');
+  await ready(page);
+  const b=await page.locator('#stick-base').boundingBox();
+  if(!b)throw Error('Missing thumbstick');
+  const cdp=await page.context().newCDPSession(page);
+  const x=b.x+b.width/2,y=b.y+b.height/2;
+  const viewport=page.viewportSize()!;
+  const right={x:viewport.width*.76,y:viewport.height*.48,id:2};
+  const before=await position(page);
+  try{
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-45,id:1}]});
+    await expect.poll(async()=>(await position(page)).z-before.z).toBeGreaterThan(.20);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y:y-45,id:1},right]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-45,id:1},{...right,x:right.x+45}]});
+    await expect.poll(async()=>Math.abs((await position(page)).yaw-before.yaw)).toBeGreaterThan(.10);
+    const middle=await position(page);
+    await expect.poll(async()=>{const p=await position(page);return Math.hypot(p.x-middle.x,p.z-middle.z);}).toBeGreaterThan(.15);
+  }finally{await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach();}
+  await expect(page.locator('#stick-base')).not.toHaveClass(/active/);
+  const stopped=await position(page);
+  await page.waitForTimeout(500);
+  const after=await position(page);
+  expect(Math.hypot(after.x-stopped.x,after.z-stopped.z)).toBeLessThan(.10);
 });
