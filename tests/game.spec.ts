@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.8.0 · Stock the shelves')).toBeVisible();
+  await expect(page.getByText('Version 0.9.0 · Order from the wholesaler')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -431,7 +431,7 @@ test('customers walk in by themselves, wait at the counter, then walk out', asyn
   await expect.poll(() => page.evaluate(() => (window as any).seaside.state().shoppers[0].atCounter), {timeout:20000}).toBe(true);
   // The 3D model glides after the simulation, so give it a moment to catch up.
   await expect.poll(async () => { const m = await page.evaluate(() => (window as any).seaside.customerMesh()); return Math.hypot(m.x-5.4, m.z+5.3); }, {timeout:10000}).toBeLessThan(.3);
-  await tapScreen(page,info,'register');
+  await openRegister(page,info);
   await page.evaluate(() => (window as any).seaside.forcePayment('card'));
   await page.getByRole('button',{name:'Serve customer'}).click();
   await page.locator('#answer').fill('3.50');
@@ -699,12 +699,12 @@ test('switching in and out of a worker ten times leaks nothing, and Escape retur
 
 // ---- Stock and restocking (issue #10) ----
 // A day-2 shop with Ravi the stock clerk, and the milk shelf down to `milk` cartons.
-async function seedStock(page: Page, milk: number, clerk = true) {
+async function seedStock(page: Page, milk: number, clerk = true, storeMilk = 30) {
   const empty: string[] = [];
   for (const l of [0,1,2]) for (const side of ['w','e']) for (const j of [0,1,2]) empty.push(`shelf2-l${l}-${side}${j}`);
   const save = { version: 2, day: 2, cash: 12000, owned: [], served: 4, best: 2, staffGranted: true, nextStaffId: 2,
     staff: [{id:'s0',name:'Pip',role:'cashier',trait:'starter',station:'register',starter:true}, ...(clerk ? [{id:'s1',name:'Ravi',role:'clerk',trait:'steady',station:null,look:7}] : [])],
-    stock: { empty: empty.slice(0, 18 - milk), storeroom: {apples:30,bread:30,milk:30,bananas:30,peas:30,tshirt:30}, sold: 18 - milk, deliveryDay: 2 } };
+    stock: { empty: empty.slice(0, 18 - milk), storeroom: {apples:30,bread:30,milk:storeMilk,bananas:30,peas:30,tshirt:30}, sold: 18 - milk } };
   await page.addInitScript(json => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('seaside-groceries-save-v2', json); sessionStorage.setItem('seeded','1'); } }, JSON.stringify(save));
 }
 const milkStock = (page: Page) => page.evaluate(() => { const s = (window as any).seaside; return s.stock(s.fixtureFor(2)); });
@@ -781,5 +781,69 @@ test('a possessed stock clerk completes a restock by hand', async ({page}) => {
   await expect.poll(async () => (await milkStock(page)).onShelf).toBeGreaterThan(before);
   await page.getByRole('button',{name:'Return to manager view'}).click();
   await expect.poll(() => page.evaluate(() => (window as any).seaside.mode())).toBe('manager');
+  expect(errors).toEqual([]);
+});
+
+// ---- Ordering stock (issue #11) ----
+const cash = (page: Page) => page.evaluate(() => (window as any).seaside.state().cash);
+async function orderMilk(page: Page) {
+  await page.getByRole('button',{name:/^Order stock/}).click();
+  await expect(page.getByRole('dialog',{name:'Order stock'})).toBeVisible();
+  const milkRow = page.locator('.supply-row').filter({hasText:'Milk · box of 6'});
+  await expect(milkRow).toContainText('$11.40 a box ($1.90 each)');
+  await expect(milkRow).toContainText('You sell for $3.50: you keep $1.60 each');
+  await page.getByRole('button',{name:'More Milk boxes'}).click();
+  await expect(page.locator('#cart-summary')).toContainText('1 box · $11.40');
+  const place = page.locator('#order-place');
+  // The pay button is on screen and nothing covers it.
+  await expect(place).toBeInViewport({ratio:1});
+  await place.click();
+  await expect(place).toHaveText('Tap again to pay $11.40');
+  await place.click();
+  await expect(page.locator('#order-history')).toContainText('PO-001');
+}
+
+test('order a box of milk: exact cost, the van delivers, the clerk fills the shelf', async ({page}) => {
+  test.setTimeout(150000);
+  await seedStock(page, 2, true, 0);
+  const errors = await ready(page,'manager');
+  const before = await cash(page);
+  await orderMilk(page);
+  expect(await cash(page)).toBe(before - 1140);
+  await expect(page.locator('#order-history')).toContainText(/Arrives in \d+s/);
+  // A second tap after paying does not buy it again.
+  await expect(page.locator('#order-place')).toBeDisabled();
+  await page.getByRole('button',{name:'Back to the shop'}).click();
+  await expect(page.getByRole('button',{name:'Order stock, 1 on the way'})).toBeVisible();
+  await expect.poll(async () => (await S(page)).orders[0].status, {timeout:60000}).toBe('delivered');
+  expect(await cash(page)).toBeGreaterThanOrEqual(before - 1140);
+  await expect.poll(async () => { const st = await milkStock(page); return st.onShelf + st.carried; }, {timeout:40000}).toBeGreaterThanOrEqual(8);
+  expect((await S(page)).orders.length).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('cancel an order before it arrives for the money back; a reload keeps a pending order', async ({page}) => {
+  test.setTimeout(150000);
+  await seedStock(page, 18, false, 0);
+  const errors = await ready(page,'manager');
+  const before = await cash(page);
+  await orderMilk(page);
+  await page.getByRole('button',{name:'Cancel PO-001'}).click();
+  await page.getByRole('button',{name:'Tap again to cancel PO-001'}).click();
+  await expect(page.locator('#order-history')).toContainText('Cancelled · $11.40 back');
+  expect(await cash(page)).toBe(before);
+  // Order again, then reload before the van comes: the order and the payment are both still there.
+  await page.getByRole('button',{name:'More Milk boxes'}).click();
+  await page.locator('#order-place').click(); await page.locator('#order-place').click();
+  await expect(page.locator('#order-history')).toContainText('PO-002');
+  await page.getByRole('button',{name:'Back to the shop'}).click();
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  expect(await cash(page)).toBe(before - 1140);
+  await page.getByRole('button',{name:/^Order stock/}).click();
+  await expect(page.locator('#order-history')).toContainText(/PO-002.*\n?.*Arrives in \d+s/);
+  await page.getByRole('button',{name:'Back to the shop'}).click();
+  await expect.poll(async () => (await S(page)).orders.find((o: any) => o.id==='PO-002').status, {timeout:60000}).toBe('delivered');
+  expect((await S(page)).stock.storeroom.milk).toBe(6);
   expect(errors).toEqual([]);
 });

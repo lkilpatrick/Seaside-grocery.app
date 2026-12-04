@@ -4,7 +4,8 @@ import { PRODUCTS, START_CASH } from './catalog.js';
 import { allSlots } from './layout.js';
 import { seedFrom } from './rng.js';
 import { CASHIER_SPOT, IDLE_SPOTS, candidatesFor } from './staff.js';
-import { newStock, morningDelivery, stockSnapshot, STOREROOM_CAP } from './stock.js';
+import { newStock, stockSnapshot, SAVE_MAX } from './stock.js';
+import { loadOrders, ordersForSave } from './supply.js';
 
 export const STATE_VERSION = 2;
 
@@ -23,7 +24,7 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     best: progress?.best ?? 0,
     // Today only.
     tipJar: 0,
-    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0 },
+    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, units: {} },
     // The register (issue #7): Auto serve uses the starter helper until you hire a cashier.
     register: { auto: false, serving: null },
     // Shoppers in the shop today, the line at the register, and items the player handed over.
@@ -57,8 +58,9 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     hands: null,
   };
   // Like money, stock is saved as it stood at the start of the day (or at closing).
-  morningDelivery(s);
   s.bankedStock = stockSnapshot(s);
+  // Supplier orders (issue #11). Buying is saved straight away, so an order is never lost or paid twice.
+  Object.assign(s, loadOrders(progress));
   // Pip, the free starter cashier, is given once per shop. The grant is saved, so reloading cannot farm it.
   const roster = progress?.staff ? progress.staff.map(w => ({ ...w })) : [];
   if (!s.staffGranted) { roster.push({ id: 's0', name: 'Pip', role: 'cashier', trait: 'starter', station: 'register', starter: true, look: 0 }); s.staffGranted = true; }
@@ -68,12 +70,11 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
 }
 // Rebuilds saved stock. Unknown slots are dropped and "delivered" is recomputed, so totals always add up.
 function loadStock(saved, owned) {
-  const slots = allSlots(owned), valid = new Set(slots.map(x => x.id)), st = newStock(owned);
+  const slots = allSlots(owned), valid = new Set(slots.map(x => x.id)), st = newStock(owned, false);
   const int = v => (Number.isInteger(v) && v >= 0 ? v : 0);
   st.empty = [...new Set((Array.isArray(saved.empty) ? saved.empty : []).filter(id => valid.has(id)))];
-  for (const k of Object.keys(st.storeroom)) st.storeroom[k] = Math.min(STOREROOM_CAP, int(saved.storeroom?.[k]));
+  for (const k of Object.keys(st.storeroom)) st.storeroom[k] = Math.min(SAVE_MAX, int(saved.storeroom?.[k]));
   st.sold = int(saved.sold);
-  st.deliveryDay = int(saved.deliveryDay);
   st.delivered = Object.values(st.storeroom).reduce((a, b) => a + b, 0) + slots.length - st.empty.length + st.sold;
   return st;
 }
@@ -138,5 +139,6 @@ export function progressOf(s) {
     staff: s.staff.filter(w => w.status !== 'leaving').map(w => ({ id: w.id, name: w.name, role: w.role, trait: w.trait, station: w.station, starter: w.starter, look: w.look })),
     staffGranted: s.staffGranted, nextStaffId: s.nextStaffId,
     stock: s.bankedStock,
+    ...ordersForSave(s),
   };
 }

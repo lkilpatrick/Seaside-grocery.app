@@ -116,6 +116,31 @@ entering -> shopping -> queued -> paying -> leaving
 - **Out of stock:** a shopper with nothing to take waits 2 s (10 s if a box is on its way), then skips the item (`skipped`, reason `outOfStock`). An empty-handed shopper leaves as before.
 - **Clerk loop** (`stepClerk`): a `restock` job is queued for any fixture at half capacity or less with stock in the storeroom (one open job per fixture). A clerk claims it and takes `min(case size, storeroom, free slots - incoming)` units out of the storeroom at once, so two clerks never take the same units. They walk to `STORE_SPOT` by the Staff only door (`STAFF_DOOR`), fetch for 1.5 s, carry the box (`worker.carrying`) to the nearest port of that shelf, then `transfer()` fills empty slots bottom shelf first. Any extra goes back to the storeroom. Interrupting a clerk (pick up, possession, goodbye) returns the box. A trip with no route returns the box, raises `restockFailed` and leaves that shelf alone for 20 s.
 - **Manager:** `requestRestock(fixture)` raises a job to priority 3 (or creates one even above half). With no clerk, the event tells the player to hire one or do it by hand. **By hand** (walking in, or as a possessed worker): `grabBox({x, z})` at the storeroom door takes a box for the emptiest shelf, and `stockShelf(fixture)` uses the same `transfer()`. Leaving walk mode, handing back a worker, closing time and a new day return any box.
-- **Starter delivery:** until wholesale ordering (#11), `morningDelivery` tops each unlocked product up to 36 once per day (`deliveryDay`). Remove it in #11. A new freezer arrives full, with 12 more in the storeroom.
+- **Starter stock:** a new shop (or a save from before v0.8) starts with 36 of each unlocked product in the storeroom, once. The free daily delivery from v0.8 was removed in v0.9 (#11). A new freezer arrives full, with 12 more in the storeroom.
 - **Saving:** like money, stock is saved as it stood at the start of the day or at closing (`bankedStock`), with boxes in transit returned first. A mid-day reload therefore restores shelves and storeroom together and can never duplicate a transfer. Saved counts are cleaned (unknown slots dropped, negatives and fractions refused) and `delivered` is recomputed on load.
 - **View:** empty and basket slots hide their model. A billboard over each shelf shows ⚠️ Running low at 3 or fewer (gently pulsing unless reduced motion), Out of stock at 0, and 📦 More coming! when a box is on its way. Shelf cards show a row of slot squares, storeroom count and a Restock button. Tapping the Staff only door shows the storeroom. Clerks carry a cardboard box and the player holds one in first person.
+
+## Ordering stock (v0.9.0, issue #11)
+
+- **Catalog:** every product has a whole-cent wholesale `cost` (about 55% of the price) and a `caseSize` (6, or 4 for T-shirts and ice cream). `caseCost`, `marginOf` and `unitCost` live in `sim/supply.js`, with the supplier's name (`SUPPLIER`, Harbor Wholesale).
+- **Orders** (`state.orders`): `{id: 'PO-001', ref, auto, day, placedAt, dueAt, lines: [{product, cases, units, delivered, unitCost}], cost, refunded, status}`. Status goes `ordered → delivered`, or to `waiting` when the storeroom is full, or to `cancelled`.
+- **`placeOrder(lines, {ref})`** merges lines for the same product and refuses, changing nothing, when it gets:
+  - an empty order, or zero, negative or fractional boxes
+  - an unknown or locked product
+  - more than 10 boxes of one product, or more than 30 in total
+  - more than 6 open orders
+  - not enough money
+  - a `ref` it has already seen (so a double tap or a resubmission is only ever paid once)
+
+  Payment happens once, at placing. **Only banked money can be spent** (`spendable = min(cash, banked)`), so a mid-day reload can never turn today's unsaved sales into saved stock. Placing an order lowers `cash` and `banked` together.
+- **Delivery** (`stepSupply`, every tick): at `dueAt` (30 game seconds, frozen while paused), each line moves into the storeroom up to `STOREROOM_CAP` (60). Anything that doesn't fit stays on the order (`waiting`) and arrives as room frees, so stock is added exactly once and never lost. Delivered units are also added to the banked stock snapshot, so a mid-day reload keeps them.
+- **Cancelling** refunds exactly the undelivered units, once. Delivered orders can't be cancelled.
+- **Ledger:** `today.supplies` (net of refunds) shows on the closing-time summary, `totalSupplies` is the running total, `today.units` counts units sold per product, and the order list is the purchase history (the last 12 finished orders are kept).
+- **Suggestions:** when the storeroom plus what's on the way is two boxes or less, suggest enough boxes to reach about four, plus half of what sold today.
+- **Auto-order:** opt-in per product (`autoOrder.skus[id] = {on, threshold, cases}`, default 2 boxes at 12 or fewer). There is at most one open auto order per product, and it never spends below `autoOrder.reserve` (default $20; one `autoOrderSkipped` message when it can't). Checked every 5 game seconds.
+- **Saving:** open orders and history are saved with the time left (`dueIn`), since the clock restarts after a reload, along with `nextOrder`, auto settings and totals. On load, units and costs are recomputed from the catalog, so a damaged save can't make stock free.
+- **View:** the 📦 Order button (with a 🚚 count of open orders) and a "📦 Order stock for tomorrow" button on the closing screen open the order screen, which pauses time.
+  - Each product row has a stepper and an Auto toggle.
+  - The cart and the pay button stick to the bottom of the screen, and paying takes two taps.
+  - Deliveries are listed with a countdown and a two-tap Cancel.
+  - Delivered boxes pile up by the Staff only door for a few seconds.

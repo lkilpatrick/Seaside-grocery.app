@@ -15,8 +15,11 @@ import {
 } from './state.js';
 import {
   STORE_SPOT, STORE_REACH, FETCH_TIME, STOCK_TIME, OUT_WAIT, OUT_WAIT_INCOMING, fixtures, fixtureById, fixtureOfSlot, fixtureForProduct,
-  productKey, emptySet, isStocked, stockOf, isLow, transfer, toStoreroom, morningDelivery, stockSnapshot,
+  productKey, emptySet, isStocked, stockOf, isLow, transfer, toStoreroom, stockSnapshot,
 } from './stock.js';
+import { stepSupply } from './supply.js';
+// Supplier commands live in supply.js (issue #11).
+export { placeOrder, cancelOrder, setAutoOrder, setAutoReserve } from './supply.js';
 
 const ok = (events = []) => ({ ok: true, events });
 const no = reason => ({ ok: false, reason, events: [] });
@@ -224,6 +227,7 @@ export function finalizeSale(s) {
   }
   // The shopper takes their shopping home: those units are sold, and their slots are empty until restocked.
   s.stock.empty.push(...sh.basket); s.stock.sold += sh.basket.length;
+  for (const id of sh.basket) { const k = PRODUCTS[slotById(s, id).product].id; t.units[k] = (t.units[k] ?? 0) + 1; }
   sh.basket = []; sh.state = 'leaving'; sh.atCounter = false;
   s.checkout = null;
   s.queue = s.queue.filter(id => id !== sh.id);
@@ -354,6 +358,7 @@ export function tick(s, dt, { people = [], possessed = null } = {}) {
     if (isLow(st) && st.storeroom > 0 && st.empty > 0) addTask(s, { type: 'restock', role: 'clerk', priority: 1, target: f.id, qty: 0 });
   }
   for (const worker of s.staff) stepWorker(s, worker, dt, events);
+  stepSupply(s, dt, events);
   if (reg.serving) {
     reg.serving.remaining = Math.max(0, reg.serving.remaining - dt);
     if (reg.serving.remaining === 0) events.push(...finalizeSale(s).events);
@@ -376,7 +381,7 @@ export function closeDay(s) {
   const tips = s.tipJar;
   const summary = {
     day: s.day, sales: s.today.sales, earn: s.today.earn, tips, firstTry: s.today.firstTry,
-    best: s.today.best, auto: s.today.auto, stars: stars(s), cashAfter: s.cash + tips,
+    best: s.today.best, auto: s.today.auto, stars: stars(s), cashAfter: s.cash + tips, supplies: s.today.supplies ?? 0,
   };
   s.cash += tips; s.tipJar = 0; s.closed = true; s.day++;
   s.banked = s.cash;
@@ -391,19 +396,17 @@ export function startDay(s) {
   putAwayBoxes(s);
   s.closed = false; s.dayDone = false; s.checkout = null; s.walkers = []; s.possessed = null; s.shoppers = []; s.queue = []; s.assisted = [];
   s.register.serving = null;
-  s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0 };
+  s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, units: {} };
   // Everyone on the staff starts the new day at their station; jobs from yesterday are gone.
   const roster = s.staff.filter(w => w.status !== 'leaving');
   s.staff = []; s.tasks = [];
   for (const r of roster) addStaffToFloor(s, r);
   s.banked = s.cash;
-  // The starter delivery (until wholesale ordering, #11). Once per day.
-  const delivered = morningDelivery(s);
   s.bankedStock = stockSnapshot(s);
   s.candidates = candidatesFor(s.seed, s.day, s.staff.map(w => w.name));
   s.orderCount = Math.max(s.orderCount, TUTORIAL_ORDERS.length);
   s.spawnedToday = 0; s.nextSpawnAt = s.time;
-  return ok([{ type: 'dayStarted', day: s.day, goal: dayGoal(s) }, ...(delivered ? [{ type: 'delivery', units: delivered }] : [])]);
+  return ok([{ type: 'dayStarted', day: s.day, goal: dayGoal(s) }]);
 }
 
 export function buyUpgrade(s, id) {

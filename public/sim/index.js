@@ -9,3 +9,4 @@ export { loadProgress, saveProgress, resetProgress } from './save.js';
 export * from './nav.js';
 export * from './staff.js';
 export * from './stock.js';
+export * from './supply.js';
