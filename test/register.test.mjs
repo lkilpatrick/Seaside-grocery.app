@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createState, commands as C, dayGoal, allSlots, takenSlots } from '../public/sim/index.js';
 import { AUTO_SERVE_TIME, parseAmount } from '../public/sim/commands.js';
 
-const freeSlot = (s, p) => allSlots(s.owned).find(x => x.product === p && !takenSlots(s).has(x.id)).id;
+const freeSlot = (s, p) => allSlots(s.owned).find(x => x.product === p && !takenSlots(s).has(x.id) && !s.stock.empty.includes(x.id)).id;
 const run = (s, seconds, step = 0.1) => { const ev = []; for (let t = 0; t < seconds - 1e-9; t += step) ev.push(...C.tick(s, step).events); return ev; };
 const day2 = seed => createState({ seed, progress: { day: 2, cash: 10000, owned: [] } });
 // Waits until someone is standing at the counter.

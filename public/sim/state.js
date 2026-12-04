@@ -4,6 +4,7 @@ import { PRODUCTS, START_CASH } from './catalog.js';
 import { allSlots } from './layout.js';
 import { seedFrom } from './rng.js';
 import { CASHIER_SPOT, IDLE_SPOTS, candidatesFor } from './staff.js';
+import { newStock, morningDelivery, stockSnapshot, STOREROOM_CAP } from './stock.js';
 
 export const STATE_VERSION = 2;
 
@@ -51,13 +52,30 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     candidates: [],
     // Possession (issue #9) is a view of the same shop, so it is never saved.
     possessed: null,
+    // Stock (issue #10). The player's box (walking in, or as a possessed worker) is never saved.
+    stock: progress?.stock ? loadStock(progress.stock, progress?.owned ?? []) : newStock(progress?.owned ?? []),
+    hands: null,
   };
+  // Like money, stock is saved as it stood at the start of the day (or at closing).
+  morningDelivery(s);
+  s.bankedStock = stockSnapshot(s);
   // Pip, the free starter cashier, is given once per shop. The grant is saved, so reloading cannot farm it.
   const roster = progress?.staff ? progress.staff.map(w => ({ ...w })) : [];
   if (!s.staffGranted) { roster.push({ id: 's0', name: 'Pip', role: 'cashier', trait: 'starter', station: 'register', starter: true, look: 0 }); s.staffGranted = true; }
   for (const r of roster) addStaffToFloor(s, r);
   s.candidates = candidatesFor(rngSeed, s.day, s.staff.map(w => w.name));
   return s;
+}
+// Rebuilds saved stock. Unknown slots are dropped and "delivered" is recomputed, so totals always add up.
+function loadStock(saved, owned) {
+  const slots = allSlots(owned), valid = new Set(slots.map(x => x.id)), st = newStock(owned);
+  const int = v => (Number.isInteger(v) && v >= 0 ? v : 0);
+  st.empty = [...new Set((Array.isArray(saved.empty) ? saved.empty : []).filter(id => valid.has(id)))];
+  for (const k of Object.keys(st.storeroom)) st.storeroom[k] = Math.min(STOREROOM_CAP, int(saved.storeroom?.[k]));
+  st.sold = int(saved.sold);
+  st.deliveryDay = int(saved.deliveryDay);
+  st.delivered = Object.values(st.storeroom).reduce((a, b) => a + b, 0) + slots.length - st.empty.length + st.sold;
+  return st;
 }
 // Puts a worker in the shop at their station (start of day), without walking in.
 export function addStaffToFloor(s, r) {
@@ -119,5 +137,6 @@ export function progressOf(s) {
     day: s.day, cash: s.banked, owned: [...s.owned], served: s.served, best: s.best, rng: s.rng,
     staff: s.staff.filter(w => w.status !== 'leaving').map(w => ({ id: w.id, name: w.name, role: w.role, trait: w.trait, station: w.station, starter: w.starter, look: w.look })),
     staffGranted: s.staffGranted, nextStaffId: s.nextStaffId,
+    stock: s.bankedStock,
   };
 }

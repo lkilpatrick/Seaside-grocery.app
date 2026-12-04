@@ -13,6 +13,10 @@ import {
   dayGoal, owns, unlockedProducts, patienceFor, slotById, slotsFor, stars,
   shopperById, takenSlots, activeShoppers, shopperCap, spawnGap, isHelpable, addStaffToFloor,
 } from './state.js';
+import {
+  STORE_SPOT, STORE_REACH, FETCH_TIME, STOCK_TIME, OUT_WAIT, OUT_WAIT_INCOMING, fixtures, fixtureById, fixtureOfSlot, fixtureForProduct,
+  productKey, emptySet, isStocked, stockOf, isLow, transfer, toStoreroom, morningDelivery, stockSnapshot,
+} from './stock.js';
 
 const ok = (events = []) => ({ ok: true, events });
 const no = reason => ({ ok: false, reason, events: [] });
@@ -93,7 +97,7 @@ function routeQueue(s) {
 export function collect(s, slotId) {
   if (s.checkout?.open) return no('Finish the checkout first.');
   const slot = slotById(s, slotId);
-  if (!slot) return no('That shelf is empty.');
+  if (!slot || !isStocked(s, slotId)) return no('That spot on the shelf is empty.');
   if (takenSlots(s).has(slotId)) return no('Someone already has that one. Try the next one along.');
   const helpable = s.shoppers.filter(isHelpable);
   if (!helpable.length) return no(s.shoppers.length ? 'Everyone has what they need. Serve the line at the register!' : 'Your next customer is on the way!');
@@ -218,7 +222,8 @@ export function finalizeSale(s) {
     finishTask(s, taskById(s, c.task));
     if (worker) { worker.status = 'idle'; if (worker.dismissPending) sendHome(s, worker); }
   }
-  // The shopper takes their shopping home; the shelves are topped up (real stock comes in #10).
+  // The shopper takes their shopping home: those units are sold, and their slots are empty until restocked.
+  s.stock.empty.push(...sh.basket); s.stock.sold += sh.basket.length;
   sh.basket = []; sh.state = 'leaving'; sh.atCounter = false;
   s.checkout = null;
   s.queue = s.queue.filter(id => id !== sh.id);
@@ -234,7 +239,8 @@ export function finalizeSale(s) {
 }
 
 function freeSlotFor(s, product, taken) {
-  for (const slot of slotsFor(s).values()) if (slot.product === product && !taken.has(slot.id)) return slot;
+  const empty = emptySet(s);
+  for (const slot of slotsFor(s).values()) if (slot.product === product && !taken.has(slot.id) && !empty.has(slot.id)) return slot;
   return null;
 }
 function nearestPort(s, product, from) {
@@ -267,7 +273,16 @@ function stepShopper(s, sh, dt, grid, events) {
         return;
       }
       const product = sh.todo[0], slot = freeSlotFor(s, product, takenSlots(s)), port = nearestPort(s, product, w);
-      if (!slot || !port) { skip(sh, product, 'unavailable', events); return; }
+      if (!port) { skip(sh, product, 'unavailable', events); return; }
+      if (!slot) {
+        // Out of stock: wait a moment (longer if a box is on its way), then skip it.
+        const f = fixtureForProduct(s, product), coming = f && stockOf(s, f.id).incoming > 0;
+        if (!sh.outWait) events.push({ type: 'outOfStock', shopper: sh, product, fixture: f?.id });
+        sh.outWait = (sh.outWait ?? 0) + dt;
+        if (sh.outWait >= (coming ? OUT_WAIT_INCOMING : OUT_WAIT)) { sh.outWait = 0; skip(sh, product, 'outOfStock', events); }
+        return;
+      }
+      sh.outWait = 0;
       const r = routeTo(grid, w, port);
       if (!r.ok) { skip(sh, product, 'unreachable', events); return; }
       sh.target = { product, slotId: slot.id };
@@ -332,6 +347,12 @@ export function tick(s, dt, { people = [], possessed = null } = {}) {
     if (head && head.atCounter && head.state === 'queued' && !s.tasks.some(t => t.type === 'serve' && t.target === head.id && t.state !== 'cancelled' && t.state !== 'completed'))
       addTask(s, { type: 'serve', role: 'cashier', priority: 2, target: head.id });
   }
+  // A restock job for every shelf that is half empty, if the storeroom has some (one job per shelf).
+  if (!s.closed) for (const f of fixtures(s)) {
+    if (s.tasks.some(t => t.type === 'restock' && t.target === f.id && isOpen(t)) || (s.stock.cooldown?.[f.id] ?? -1) > s.time) continue;
+    const st = stockOf(s, f.id);
+    if (isLow(st) && st.storeroom > 0 && st.empty > 0) addTask(s, { type: 'restock', role: 'clerk', priority: 1, target: f.id, qty: 0 });
+  }
   for (const worker of s.staff) stepWorker(s, worker, dt, events);
   if (reg.serving) {
     reg.serving.remaining = Math.max(0, reg.serving.remaining - dt);
@@ -359,11 +380,15 @@ export function closeDay(s) {
   };
   s.cash += tips; s.tipJar = 0; s.closed = true; s.day++;
   s.banked = s.cash;
+  // Boxes still being carried go back to the storeroom, then stock is banked like money.
+  putAwayBoxes(s);
+  s.bankedStock = stockSnapshot(s);
   return ok([{ type: 'dayClosed', summary }]);
 }
 
 export function startDay(s) {
   if (!s.closed) return no('Close the shop first.');
+  putAwayBoxes(s);
   s.closed = false; s.dayDone = false; s.checkout = null; s.walkers = []; s.possessed = null; s.shoppers = []; s.queue = []; s.assisted = [];
   s.register.serving = null;
   s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0 };
@@ -372,10 +397,13 @@ export function startDay(s) {
   s.staff = []; s.tasks = [];
   for (const r of roster) addStaffToFloor(s, r);
   s.banked = s.cash;
+  // The starter delivery (until wholesale ordering, #11). Once per day.
+  const delivered = morningDelivery(s);
+  s.bankedStock = stockSnapshot(s);
   s.candidates = candidatesFor(s.seed, s.day, s.staff.map(w => w.name));
   s.orderCount = Math.max(s.orderCount, TUTORIAL_ORDERS.length);
   s.spawnedToday = 0; s.nextSpawnAt = s.time;
-  return ok([{ type: 'dayStarted', day: s.day, goal: dayGoal(s) }]);
+  return ok([{ type: 'dayStarted', day: s.day, goal: dayGoal(s) }, ...(delivered ? [{ type: 'delivery', units: delivered }] : [])]);
 }
 
 export function buyUpgrade(s, id) {
@@ -384,6 +412,8 @@ export function buyUpgrade(s, id) {
   if (owns(s, id)) return no('You already own the ' + u.name + '.');
   if (s.cash < u.cost) return no('Not enough store money yet.');
   s.cash -= u.cost; s.banked -= u.cost; s.owned.push(id);
+  // A new freezer arrives full of ice cream, with a little more in the storeroom.
+  if (id === 'freezer') { const n = fixtureById(s, 'freezer').slots.length; s.stock.delivered += n + 12; toStoreroom(s, 6, 12); s.bankedStock = stockSnapshot(s); }
   return ok([{ type: 'upgradeBought', id }]);
 }
 
@@ -409,7 +439,8 @@ function interrupt(s, worker, events) {
     events.push({ type: 'serviceInterrupted', worker, shopper: sh });
   }
   const task = taskById(s, worker.task);
-  if (task) releaseTask(s, task);
+  if (task?.type === 'restock') returnBox(s, worker, task, events);
+  else if (task) releaseTask(s, task);
   worker.task = null;
   if (worker.status === 'working') worker.status = 'idle';
 }
@@ -425,6 +456,7 @@ function stepWorker(s, worker, dt, events) {
   w.speed = walkSpeedOf(s, worker);
   const arrived = !w.route.length;
   if (worker.status === 'arriving' && arrived) { worker.status = 'idle'; events.push({ type: 'staffArrived', worker }); }
+  if (worker.role === 'clerk') { stepClerk(s, worker, w, arrived, dt, events); return; }
   if (worker.station === 'register' && arrived) w.heading = Math.PI;
   const reg = s.register;
   const atStation = worker.station === 'register' && arrived && Math.hypot(w.x - CASHIER_SPOT.x, w.z - CASHIER_SPOT.z) < 0.05;
@@ -580,7 +612,135 @@ export function release(s, { x, z, heading } = {}) {
     if (spot) { w.x = spot.x; w.z = spot.z; }
     if (Number.isFinite(heading)) w.heading = heading;
   }
+  dropBox(s, events);
   endPossession(s, worker, events, 'returned');
   if (w && worker.station === 'register' && Math.hypot(w.x - CASHIER_SPOT.x, w.z - CASHIER_SPOT.z) > 0.05) walkTo(s, worker, CASHIER_SPOT, events);
+  return ok(events);
+}
+
+// ---- Stock and restocking (issue #10) ----
+const isOpen = t => t.state === 'queued' || t.state === 'claimed' || t.state === 'in-progress';
+// A clerk interrupted mid-job puts their box back in the storeroom; the job goes back in the queue.
+function returnBox(s, worker, task, events) {
+  const f = fixtureById(s, task.target);
+  if (task.qty > 0 && f) { toStoreroom(s, f.product, task.qty); events.push({ type: 'boxReturned', worker, product: f.product, qty: task.qty }); }
+  task.qty = 0; task.phase = null; task.wait = 0;
+  worker.carrying = null;
+  releaseTask(s, task);
+}
+// Cancels every restock trip in progress and puts the player's box away (closing time, a new day).
+function putAwayBoxes(s) {
+  for (const t of s.tasks) if (t.type === 'restock' && t.qty > 0) { const f = fixtureById(s, t.target); if (f) toStoreroom(s, f.product, t.qty); t.qty = 0; finishTask(s, t, 'cancelled'); }
+  for (const w of s.staff) w.carrying = null;
+  dropBox(s, []);
+  pruneTasks(s);
+}
+// A trip that cannot happen (no route): the box goes back and the shelf is left alone for a while.
+function abandonRestock(s, worker, task, events) {
+  const f = fixtureById(s, task.target);
+  if (task.qty > 0 && f) toStoreroom(s, f.product, task.qty);
+  task.qty = 0; worker.carrying = null;
+  finishTask(s, task, 'cancelled');
+  worker.status = 'idle';
+  s.stock.cooldown = { ...(s.stock.cooldown ?? {}), [task.target]: s.time + 20 };
+  events.push({ type: 'restockFailed', worker, fixture: task.target });
+}
+// How many units one trip should bring: a case, no more than the storeroom has or the shelf can take.
+function tripSize(s, fixtureId) {
+  const st = stockOf(s, fixtureId), f = fixtureById(s, fixtureId);
+  return Math.max(0, Math.min(PRODUCTS[f.product].caseSize, st.storeroom, st.empty - st.incoming));
+}
+// A stock clerk's loop: take a job, fetch a box from the storeroom, carry it to the shelf, fill it.
+function stepClerk(s, worker, w, arrived, dt, events) {
+  let task = taskById(s, worker.task);
+  if (!task) {
+    if (worker.status !== 'idle' || worker.dismissPending || s.closed) return;
+    const next = nextTaskFor(s, worker, t => t.type === 'restock');
+    if (!next) return;
+    const f = fixtureById(s, next.target), qty = f ? tripSize(s, f.id) : 0;
+    if (!f || qty <= 0) {
+      finishTask(s, next, 'cancelled');
+      if (f && stockOf(s, f.id).storeroom === 0) { s.stock.cooldown = { ...(s.stock.cooldown ?? {}), [f.id]: s.time + 20 }; events.push({ type: 'storeroomEmpty', product: f.product, worker }); }
+      return;
+    }
+    if (!claimTask(s, next, worker)) return;
+    // The units are taken out of the storeroom now, so two clerks can never take the same ones.
+    s.stock.storeroom[productKey(f.product)] -= qty;
+    next.qty = qty; next.phase = 'fetch'; next.wait = 0;
+    startTask(next); worker.status = 'working';
+    events.push({ type: 'restockStarted', worker, fixture: f.id, product: f.product, qty });
+    if (!walkTo(s, worker, STORE_SPOT, events)) abandonRestock(s, worker, next, events);
+    return;
+  }
+  if (task.type !== 'restock' || !arrived) return;
+  const f = fixtureById(s, task.target);
+  if (!f) { abandonRestock(s, worker, task, events); return; }
+  task.wait += dt;
+  if (task.phase === 'fetch' && task.wait >= FETCH_TIME) {
+    task.phase = 'carry'; task.wait = 0;
+    worker.carrying = { product: f.product, qty: task.qty };
+    events.push({ type: 'boxPicked', worker, product: f.product, qty: task.qty });
+    const port = nearestPort(s, f.product, w);
+    if (!port || !walkTo(s, worker, port, events)) abandonRestock(s, worker, task, events);
+  } else if (task.phase === 'carry' && task.wait >= STOCK_TIME) {
+    const n = transfer(s, f.id, task.qty), extra = task.qty - n;
+    toStoreroom(s, f.product, extra);
+    task.qty = 0; worker.carrying = null;
+    finishTask(s, task); worker.status = 'idle';
+    events.push({ type: 'restocked', worker, fixture: f.id, product: f.product, qty: n, extra });
+    // Step back out of the aisle so shoppers can reach the shelf.
+    walkTo(s, worker, spotFor(s, worker), events);
+  }
+}
+
+// Ask for a shelf to be restocked now. With no stock clerk, the player can do it by hand.
+export function requestRestock(s, fixtureId) {
+  const f = fixtureById(s, fixtureId);
+  if (!f) return no('That shelf does not exist.');
+  const st = stockOf(s, f.id), name = PRODUCTS[f.product].name;
+  if (st.empty === 0) return no('The ' + name + ' shelf is already full.');
+  if (st.storeroom === 0) return no('The storeroom has no ' + name + ' left.');
+  if (s.stock.cooldown) delete s.stock.cooldown[f.id];
+  let task = s.tasks.find(t => t.type === 'restock' && t.target === f.id && isOpen(t));
+  if (task) task.priority = Math.max(task.priority, 3);
+  else task = addTask(s, { type: 'restock', role: 'clerk', priority: 3, target: f.id, qty: 0 });
+  const clerk = s.staff.some(w => w.role === 'clerk' && w.status !== 'leaving' && !isPossessed(s, w));
+  return ok([{ type: 'restockRequested', fixture: f.id, product: f.product, clerk }]);
+}
+
+// The player's own box: grab one at the storeroom door, carry it to a shelf, fill it.
+// pos is where the player is standing (they must be at the storeroom door).
+export function grabBox(s, { x, z, product } = {}) {
+  if (s.hands) return no('Your hands are full. Take the box to its shelf first.');
+  if (!(Math.hypot(x - STORE_SPOT.x, z - STORE_SPOT.z) <= STORE_REACH)) return no('Boxes are in the storeroom, behind the Staff only door.');
+  // Without a choice, take whatever the emptiest shelf needs.
+  let f = product != null ? fixtureForProduct(s, product) : null;
+  if (!f) {
+    let best = -1;
+    for (const g of fixtures(s)) { const n = tripSize(s, g.id), st = stockOf(s, g.id); if (n > 0 && st.empty > best) { best = st.empty; f = g; } }
+  }
+  if (!f) return no('Every shelf is full. Nothing to restock right now!');
+  const qty = tripSize(s, f.id);
+  if (qty <= 0) return no(stockOf(s, f.id).storeroom ? 'That shelf is full.' : 'The storeroom has no ' + PRODUCTS[f.product].name + ' left.');
+  s.stock.storeroom[productKey(f.product)] -= qty;
+  s.hands = { product: f.product, qty, fixture: f.id };
+  return ok([{ type: 'boxGrabbed', product: f.product, qty, fixture: f.id }]);
+}
+export function stockShelf(s, fixtureId) {
+  const box = s.hands, f = fixtureById(s, fixtureId);
+  if (!box) return no('Grab a box from the storeroom first.');
+  if (!f) return no('That shelf does not exist.');
+  if (f.product !== box.product) return no('This box has ' + PRODUCTS[box.product].name + '. Take it to the ' + PRODUCTS[box.product].name + ' shelf.');
+  const n = transfer(s, f.id, box.qty), extra = box.qty - n;
+  toStoreroom(s, box.product, extra);
+  s.hands = null;
+  return ok([{ type: 'restocked', worker: workerById(s, s.possessed) ?? null, fixture: f.id, product: f.product, qty: n, extra, byHand: true }]);
+}
+// Put the player's box back (leaving walk mode, handing back a worker, closing time).
+export function dropBox(s, events = []) {
+  if (!s.hands) return no('You are not carrying a box.');
+  toStoreroom(s, s.hands.product, s.hands.qty);
+  events.push({ type: 'boxReturned', worker: null, product: s.hands.product, qty: s.hands.qty });
+  s.hands = null;
   return ok(events);
 }

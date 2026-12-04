@@ -22,6 +22,9 @@ Tap **Staff** to see your team and today's job seekers: each has a role (cashier
 ## Take control (v0.7.0)
 Tap a helper and choose **🎮 Take control** to become them: the camera glides down into their eyes and you walk the shop as that worker, 25% faster than usual (with their trait and any cheer on top). A cashier can work the register by hand; a stock clerk can pick items for shoppers. Everyone else keeps working. Tap **Return to manager** (or press Escape) and the worker carries on from exactly where you left them.
 
+## Stock (v0.8.0)
+Shelves really run out now. Every item you see on a shelf is one unit: shoppers take them, sales use them up, and empty spots stay empty until someone restocks. A ⚠️ sign means a shelf is down to 3, and "Out of stock" means it's empty. Tap a shelf to see how many are left and in the storeroom, and press **📦 Restock now**. A **stock clerk** fetches boxes from the storeroom (the Staff only door on the left wall) and fills shelves when they're half empty. With no clerk, walk in (or take control of a helper), grab a box at the door and carry it to its shelf. Until supplier ordering arrives, a starter delivery tops up the storeroom every morning.
+
 ## Development
 The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) and the 3D view in `public/game.js`. See `docs/architecture.md`.
 

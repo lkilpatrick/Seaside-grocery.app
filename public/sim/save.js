@@ -2,7 +2,8 @@
 // browser, a plain object in tests). A save is never silently overwritten
 // when it cannot be read: the player is asked first.
 import { STATE_VERSION } from './state.js';
-import { UPGRADES } from './catalog.js';
+import { UPGRADES, PRODUCTS } from './catalog.js';
+import { STOREROOM_CAP } from './stock.js';
 import { ROLES, TRAITS, STAFF_LIMIT } from './staff.js';
 
 export const KEY_V1 = 'seaside-groceries-save-v1';
@@ -10,6 +11,7 @@ export const KEY = 'seaside-groceries-save-v2';
 export const KEY_BACKUP = 'seaside-groceries-save-v2-backup';
 
 const UPGRADE_IDS = new Set(UPGRADES.map(u => u.id));
+const PRODUCT_IDS = new Set(PRODUCTS.map(p => p.id));
 const isInt = (v, min = 0) => Number.isInteger(v) && v >= min;
 
 // Returns clean progress, or null if the data is not a valid save.
@@ -28,6 +30,13 @@ export function validateProgress(p) {
       .map(w => ({ id: w.id, name: String(w.name ?? 'Helper').slice(0, 14) || 'Helper', role: w.role, trait: w.trait, station: w.station === 'register' && w.role === 'cashier' ? 'register' : null, starter: !!w.starter, look: isInt(w.look) ? w.look : 0 })) : undefined,
     staffGranted: p.staffGranted === true,
     nextStaffId: isInt(p.nextStaffId, 1) ? p.nextStaffId : undefined,
+    // Stock (v0.8): older saves have none and start with full shelves. Counts must be whole and not negative.
+    stock: p.stock && typeof p.stock === 'object' ? {
+      empty: Array.isArray(p.stock.empty) ? [...new Set(p.stock.empty.filter(id => typeof id === 'string'))].slice(0, 200) : [],
+      storeroom: Object.fromEntries(Object.entries(p.stock.storeroom ?? {}).filter(([k, v]) => PRODUCT_IDS.has(k) && isInt(v)).map(([k, v]) => [k, Math.min(v, STOREROOM_CAP)])),
+      sold: isInt(p.stock.sold) ? p.stock.sold : 0,
+      deliveryDay: isInt(p.stock.deliveryDay) ? p.stock.deliveryDay : 0,
+    } : undefined,
   };
 }
 

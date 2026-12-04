@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createState, commands as C, dayGoal, allSlots, PRODUCTS, createClock, advanceClock, progressOf, takenSlots, focusShopper, isHelpable, shopperCap } from '../public/sim/index.js';
+import { createState, commands as C, dayGoal, allSlots, PRODUCTS, STORE_SPOT, fixtureForProduct, stockTotals, createClock, advanceClock, progressOf, takenSlots, focusShopper, isHelpable, shopperCap } from '../public/sim/index.js';
 
 const snapshot = s => JSON.stringify(s);
-const freeSlot = (s, product) => allSlots(s.owned).find(x => x.product === product && !takenSlots(s).has(x.id)).id;
+const freeSlot = (s, product) => allSlots(s.owned).find(x => x.product === product && !takenSlots(s).has(x.id) && !s.stock.empty.includes(x.id)).id;
 const helpable = s => s.shoppers.find(isHelpable);
 const run = (s, seconds, step = 0.1) => { const events = []; for (let t = 0; t < seconds - 1e-9; t += step) events.push(...C.tick(s, step).events); return events; };
 
@@ -11,7 +11,14 @@ const run = (s, seconds, step = 0.1) => { const events = []; for (let t = 0; t <
 function serve(s, { payment, wrongFirst = false } = {}) {
   const sh = helpable(s);
   assert.ok(sh, 'someone to help');
-  for (const p of [...sh.todo]) assert.ok(C.collect(s, freeSlot(s, p)).ok);
+  for (const p of [...sh.todo]) {
+    // Shelves really empty now (v0.8): restock by hand when one runs out.
+    if (!allSlots(s.owned).some(x => x.product === p && !takenSlots(s).has(x.id) && !s.stock.empty.includes(x.id))) {
+      assert.ok(C.grabBox(s, { ...STORE_SPOT, product: p }).ok, 'storeroom has ' + PRODUCTS[p].name);
+      assert.ok(C.stockShelf(s, fixtureForProduct(s, p).id).ok);
+    }
+    assert.ok(C.collect(s, freeSlot(s, p)).ok);
+  }
   assert.equal(s.queue[0], sh.id, 'they are first in line');
   assert.ok(C.openCheckout(s, { payment }).ok);
   if (wrongFirst) C.submitAnswer(s, '0.01');
@@ -168,6 +175,9 @@ test('cash never goes negative across a long seeded run', () => {
     C.startDay(s);
   }
   assert.equal(s.day, 7);
+  const t = stockTotals(s);
+  assert.equal(t.delivered, t.storeroom + t.shelves + t.inTransit + t.sold, 'every unit is accounted for');
+  assert.ok(t.sold > 30);
   assert.ok(progressOf(s).served >= 4 + 5 + 6 + 7 + 8 + 8);
 });
 
@@ -272,7 +282,7 @@ test('an unavailable item is skipped, and an empty-handed shopper leaves without
   C.newCustomer(s);
   const sh = s.shoppers[1]; sh.items = [2]; sh.todo = [2];
   const events = run(s, 40);
-  assert.ok(events.some(e => e.type === 'skipped' && e.product === 2 && e.reason === 'unavailable'));
+  assert.ok(events.some(e => e.type === 'skipped' && e.product === 2 && e.reason === 'outOfStock'));
   assert.ok(events.some(e => e.type === 'leftEmpty' && e.shopper.id === sh.id));
   assert.equal(s.today.sales, 0);
   assert.equal(s.queue.includes(sh.id), false);

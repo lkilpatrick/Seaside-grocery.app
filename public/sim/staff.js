@@ -31,8 +31,8 @@ export const workerById = (s, id) => s.staff.find(w => w.id === id);
 export const registerWorker = s => s.staff.find(w => w.station === 'register' && w.status !== 'leaving');
 
 // ---- Tasks ----
-export function addTask(s, { type, role, priority = 0, target }) {
-  const task = { id: s.nextTask++, type, role, priority, target, state: 'queued', claimedBy: null };
+export function addTask(s, { type, role, priority = 0, target, qty = 0 }) {
+  const task = { id: s.nextTask++, type, role, priority, target, state: 'queued', claimedBy: null, qty };
   s.tasks.push(task);
   return task;
 }
