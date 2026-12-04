@@ -1,4 +1,4 @@
-import { PRODUCTS, UPGRADES, money, SHELVES, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress } from './sim/index.js';
+import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress } from './sim/index.js';
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -15,6 +15,8 @@ scene.ambientColor = new C(.55,.58,.60);
 const cam = new B.UniversalCamera('player',new V(1,1.65,-5.8),scene);
 cam.rotation.set(0,0,0); cam.minZ=.04; cam.maxZ=70; cam.fov=1.12; cam.inertia=0; cam.inputs.clear();
 scene.activeCamera=cam;
+// Layer 0x10000000 is only seen from inside the shop (the ceiling, lights and mobile hide in manager view).
+const WALK_ONLY=0x10000000;cam.layerMask=0x1FFFFFFF;
 const sky = new B.HemisphericLight('soft skylight',new V(0,1,0),scene);
 sky.intensity=.86; sky.groundColor=new C(.54,.62,.64);
 const sun = new B.DirectionalLight('warm morning',new V(-.65,-1,.45),scene);
@@ -201,15 +203,25 @@ const whale=node('whale mobile',0,3.05,1.8);
  const tail=cylinder('whale tail',-.72,.04,0,.16,.3,.5,blue,w,10);tail.rotation.z=Math.PI/2;
  const spout=material('spout','#DDF5FF',{alpha:.7});for(let i=0;i<3;i++)sphere('whale spout',.38+(i-1)*.08,.36+i*.04,0,.09,.16,.09,spout,w);}
 // Batch static furniture by material to reduce draw calls on phones and tablets.
+// Walls are batched per side, so the manager view can hide the side facing the camera.
+const CEILING_PARTS=new Set(['ceiling','ceiling beam','diffuse ceiling light']);
+const WALL_PARTS=new Set(['back wall','front wall','left wall','right wall','wall skirting','wood dado','window frame','window sea view','window mullion','window sill','side window frame','side sea view','side window sill','window waves','side window waves','main brand','entry sign','door opening','door frame top','door frame side','sliding door','life ring','life ring band']);
+const wallGroups={front:[],back:[],left:[],right:[]};
+function wallSide(m){const p=m.position;return p.z>7?'back':p.z< -7?'front':p.x>7.5?'right':p.x< -7.5?'left':null;}
+function groupOf(m){if(CEILING_PARTS.has(m.name))return 'ceiling';if(WALL_PARTS.has(m.name)){const side=wallSide(m);if(side)return 'wall-'+side;}return '';}
+function tagGroup(m,g){m.metadata={...(m.metadata||{}),group:g};if(g==='ceiling')m.layerMask=WALK_ONLY;if(g.startsWith('wall-'))wallGroups[g.slice(5)].push(m);}
+for(const m of whale.getChildMeshes())m.layerMask=WALK_ONLY;
 const batches=new Map();
-for(const m of scene.meshes){
-  if(m.parent||!m.material||m.material.alpha<1||m===floor||m===marker)continue;
-  const list=batches.get(m.material)||[];list.push(m);batches.set(m.material,list);
+for(const m of [...scene.meshes]){
+  const g=groupOf(m);
+  if(m.parent||!m.material||m.material.alpha<1||m===floor||m===marker){if(g)tagGroup(m,g);continue;}
+  const key=m.material.uniqueId+'|'+g;
+  const entry=batches.get(key)||{g,list:[]};entry.list.push(m);batches.set(key,entry);
 }
-for(const list of batches.values()){
-  if(list.length<3){for(const m of list)m.freezeWorldMatrix();continue;}
+for(const {g,list} of batches.values()){
+  if(list.length<3){for(const m of list){m.freezeWorldMatrix();if(g)tagGroup(m,g);}continue;}
   const combined=B.Mesh.MergeMeshes(list,true,true,undefined,false,false);
-  if(combined){combined.isPickable=false;combined.freezeWorldMatrix();}
+  if(combined){combined.isPickable=false;combined.freezeWorldMatrix();if(g)tagGroup(combined,g);}
 }
 // Customers walk in from the boardwalk, wait at the register, then wave goodbye.
 const SKINS=[M.skin,M.skin2,material('skin deep','#8D5A3B'),material('skin warm','#B5774F')];
@@ -246,6 +258,7 @@ function makeCustomer(look){
   const bubbleMat=new B.StandardMaterial('speech bubble mat',scene);bubbleMat.diffuseTexture=bubbleTex;bubbleMat.useAlphaFromDiffuseTexture=true;bubbleMat.emissiveColor=C.White();bubbleMat.disableLighting=true;
   const bubble=mesh('speech bubble','CreatePlane',{width:1.15,height:.45},0,2.32,0,bubbleMat,root);bubble.billboardMode=B.Mesh.BILLBOARDMODE_ALL;
   const ground=shadow(0,0,.75,.55);ground.parent=root;ground.position.y=.016;
+  pickProxy('customer pick',0,.95,0,.8,1.9,.8,{kind:'customer'},root);
   return {root,body,legs,arms:armsList,bubbleTex,bubbleMat,bubble,path:0,state:'enter',x:PATH[0].x,z:PATH[0].z,wave:0};
 }
 function say(c,text){
@@ -271,6 +284,7 @@ function buildBunting(){
   }
   for(const c of cols){const group=flags.filter(f=>f.material===c);const m=B.Mesh.MergeMeshes(group,true,true);if(m){m.isPickable=false;m.freezeWorldMatrix();}}
   const lights=B.Mesh.MergeMeshes(bulbs,true,true);if(lights)lights.freezeWorldMatrix();
+  for(const m of scene.meshes)if(m.name==='bunting flag'||m.name==='fairy bulb')m.layerMask=WALK_ONLY;
   decor.bunting={bulbMat};
 }
 function buildAquarium(){
@@ -293,7 +307,7 @@ function buildFreezer(){
   box('freezer body',x,.42,z,2.4,.84,.9,M.white);box('freezer trim',x,.84,z,2.46,.06,.96,M.pink);
   box('freezer inside',x,.81,z,2.2,.04,.72,material('frost','#D9F3F6'));
   sign('freezer sign','ICE CREAM',money(225)+' EACH',x,1.35,z+.38,2.2,.5,0,'#b0577d');
-  freezerSlots().forEach(addSlotModel);decor.freezer=true;
+  freezerSlots().forEach(addSlotModel);pickProxy('freezer pick',x,.6,z,2.5,1.2,1.1,{kind:'shelf',product:6});decor.freezer=true;
 }
 function buildBell(){if(decor.bell)return;const b=node('shop bell',0,2.12,-7.25);cylinder('bell',0,0,0,.05,.2,.18,M.gold,b,14);sphere('bell clapper',0,-.1,0,.05,.05,.05,M.edge,b);decor.bell=b;}
 const avatarShoes=node('first person feet');
@@ -352,7 +366,7 @@ function refresh(){
   $('money').textContent=money(S.cash);$('sales').textContent=String(S.today.sales);$('day').textContent=String(S.day);$('goal').textContent=String(dayGoal(S));$('tips').textContent=money(S.tipJar);
   $('basket').textContent=S.basket.length?'Basket: '+S.basket.length+' item(s)':'Basket: empty';
   $('undo').disabled=!S.basket.length||!!S.checkout?.open;
-  updateOrder();updateMood();syncShelves();monitor('ITEMS: '+S.basket.length,validOrder()?'READY TO PAY':S.order?'COLLECT ORDER':'NEXT CUSTOMER');
+  updateOrder();updateMood();syncShelves();if(selected)renderSelection();monitor('ITEMS: '+S.basket.length,validOrder()?'READY TO PAY':S.order?'COLLECT ORDER':'NEXT CUSTOMER');
 }
 function clearBelt(){for(const child of beltRoot.getChildren())child.dispose();}
 function clearHeld(){for(const child of carried.getChildren())child.dispose();}
@@ -392,6 +406,11 @@ function undo(){if(modalOpen())return;run('undo');}
 $('undo').onclick=undo;
 function interact(){
   if(modalOpen())return;
+  if(mode==='manager'){
+    if(S.order&&validOrder()){const r=run('openCheckout',{payment:forcedPayment??undefined});if(!r.ok)toast(r.reason);}
+    else toast(managerHint());
+    return;
+  }
   if(!S.order){toast(S.dayDone?'The shop is closed for today.':'Your next customer is on the way!');return;}
   if(atCheckout()&&S.basket.length){
     const r=run('openCheckout',{payment:forcedPayment??undefined});
@@ -509,6 +528,15 @@ if(navigator.webdriver||params.has('fixture')){
     state:()=>JSON.parse(JSON.stringify(S)),
     forcePayment:type=>{forcedPayment=type;},
     place:(x,z,yaw)=>{cam.position.x=x;cam.position.z=z;if(yaw!==undefined)cam.rotation.y=yaw;},
+    mode:()=>mode,
+    setMode:m=>setMode(m),
+    managerCamera:()=>({x:mgr.target.x,z:mgr.target.z,radius:mgr.radius,alpha:mgr.alpha,beta:mgr.beta}),
+    // Screen position (CSS px) of a shelf, the register or the customer, for real taps in tests.
+    screenOf:(kind,product)=>{const pos=kind==='register'?{x:checkout.x,z:checkout.z,y:1}:kind==='customer'?{x:cust.x,z:cust.z,y:1}:product===6?{x:FREEZER.x,z:FREEZER.z,y:.8}:{...SHELVES.find(s=>s.product===product),y:1.2};
+      const r=canvas.getBoundingClientRect(),w=engine.getRenderWidth(),h=engine.getRenderHeight();
+      const v=V.Project(new V(pos.x,pos.y,pos.z),B.Matrix.Identity(),scene.getTransformMatrix(),mgr.viewport.toGlobal(w,h));
+      return {x:r.left+v.x*r.width/w,y:r.top+v.y*r.height/h};},
+    seen:name=>{const m=scene.meshes.filter(x=>x.name===name||x.metadata?.group===name);return m.some(x=>x.isEnabled()&&(x.layerMask&scene.activeCamera.layerMask)!==0);},
   };
 }
 function resetStick(){
@@ -555,7 +583,7 @@ for(const b of document.querySelectorAll('[data-key]')){
   b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);pressedPointers.set(e.pointerId,b.dataset.key);b.classList.add('active');});
   for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,e=>{pressedPointers.delete(e.pointerId);b.classList.remove('active');});
 }
-canvas.addEventListener('pointerdown',e=>{if(modalOpen()||look||e.button!==0)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);look={id:e.pointerId,x:e.clientX,y:e.clientY};if(e.pointerType==='mouse')canvas.focus({preventScroll:true});});
+canvas.addEventListener('pointerdown',e=>{if(mode!=='walk'||modalOpen()||look||e.button!==0)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);look={id:e.pointerId,x:e.clientX,y:e.clientY};if(e.pointerType==='mouse')canvas.focus({preventScroll:true});});
 canvas.addEventListener('pointermove',e=>{
   if(!look||look.id!==e.pointerId)return;
   const sensitivity=e.pointerType==='touch'?(.0048*lookScales[lookSpeed]):.0038;
@@ -566,6 +594,132 @@ $('action').addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!moda
 // Handle touch release directly to avoid delayed or suppressed click events while walking.
 $('action').addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preventDefault();lastTouchAction=performance.now();interact();}});
 $('action').onclick=e=>{if(e.pointerType!=='touch'&&(e.detail===0||performance.now()-lastTouchAction>500))interact();};
+// ---- Manager view (issue #4): an angled overhead camera over the same shop ----
+let mode='manager',userPaused=false,selected=null;
+const mgr=new B.ArcRotateCamera('manager',-Math.PI/2,.95,17,new V(.4,0,-.6),scene);
+mgr.inputs.clear();mgr.minZ=.1;mgr.maxZ=120;mgr.fov=.9;
+mgr.lowerBetaLimit=.55;mgr.upperBetaLimit=1.15;mgr.lowerRadiusLimit=8;mgr.upperRadiusLimit=26;
+mgr.layerMask=0x0FFFFFFF;
+const MGR_HOME={alpha:-Math.PI/2,beta:.95,radius:17,x:.4,z:-.6};
+function clampTarget(){mgr.target.x=Math.max(-7,Math.min(7,mgr.target.x));mgr.target.z=Math.max(-7,Math.min(7,mgr.target.z));mgr.target.y=0;}
+// Portrait phones look more steeply down so the whole shop fills the tall screen.
+function centerCamera(){const portrait=canvas.clientWidth<canvas.clientHeight;mgr.alpha=MGR_HOME.alpha;mgr.beta=portrait?.58:MGR_HOME.beta;mgr.radius=portrait?18.5:MGR_HOME.radius;mgr.target.set(MGR_HOME.x,0,portrait?-.2:MGR_HOME.z);}
+// Walls between the camera and the shop are hidden, like a dollhouse with one side open.
+function updateCutaway(){
+  const p=mgr.position,manager=mode==='manager';
+  const hide={front:manager&&p.z<-7.2,back:manager&&p.z>7.2,left:manager&&p.x<-7.7,right:manager&&p.x>7.7};
+  for(const side in wallGroups)for(const m of wallGroups[side])if(m.isEnabled()!==!hide[side])m.setEnabled(!hide[side]);
+}
+// Screen drag in pixels -> move the camera target across the floor.
+function panBy(dx,dy){
+  const fx=-Math.cos(mgr.alpha),fz=-Math.sin(mgr.alpha),rx=fz,rz=-fx,k=mgr.radius*.0019;
+  mgr.target.x+=(-rx*dx+fx*dy)*k;mgr.target.z+=(-rz*dx+fz*dy)*k;clampTarget();
+}
+function zoomBy(f){mgr.radius=Math.max(mgr.lowerRadiusLimit,Math.min(mgr.upperRadiusLimit,mgr.radius*f));}
+// Invisible pick boxes: tapping anywhere on a shelf selects the whole shelf, not a tiny apple.
+function pickProxy(name,x,y,z,w,h,d,meta,parent=null){const o=B.MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);if(parent)o.parent=parent;o.position.set(x,y,z);o.isVisible=false;o.isPickable=true;o.metadata={pick:meta};return o;}
+for(const s of SHELVES)pickProxy('shelf pick',s.x,1,s.z,1.95,2.1,2.9,{kind:'shelf',product:s.product});
+pickProxy('register pick',checkout.x,.7,checkout.z,2.7,1.5,1.5,{kind:'register'});
+const selRing=mesh('selection ring','CreateTorus',{diameter:1,thickness:.06,tessellation:40},0,.04,0,material('selection gold','#F9D05D',{emissive:'#C9952E'}));selRing.setEnabled(false);
+function pickAt(clientX,clientY){
+  const r=canvas.getBoundingClientRect();
+  const hit=scene.pick(clientX-r.left,clientY-r.top,m=>!!m.metadata?.pick&&m.isEnabled(),false,mgr);
+  select(hit?.hit?hit.pickedMesh.metadata.pick:null);
+}
+function selectedPosition(sel){
+  if(!sel)return null;
+  if(sel.kind==='register')return {x:checkout.x,z:checkout.z,w:3.2,d:1.9};
+  if(sel.kind==='customer')return cust?{x:cust.x,z:cust.z,w:.9,d:.9}:null;
+  if(sel.product===6)return {x:FREEZER.x,z:FREEZER.z,w:2.8,d:1.3};
+  const s=SHELVES.find(s=>s.product===sel.product);return s?{x:s.x,z:s.z,w:2.3,d:3.3}:null;
+}
+function select(sel){selected=sel;renderSelection();if(sel)tone();}
+function freeSlotFor(product){const used=new Set(S.basket);return items.find(i=>i.slot.product===product&&!used.has(i.slot.id))?.slot;}
+function cardButton(label,onClick,enabled=true,primary=false){const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=!enabled;if(primary)b.className='primary';b.onclick=onClick;return b;}
+// The contextual card for whatever is selected. Re-rendered after every change.
+function renderSelection(){
+  const card=$('select-card'),pos=selectedPosition(selected);
+  if(!selected||!pos||mode!=='manager'){card.hidden=true;selRing.setEnabled(false);return;}
+  selRing.setEnabled(true);selRing.position.set(pos.x,.04,pos.z);selRing.scaling.set(pos.w,1,pos.d);
+  const actions=$('sel-actions');actions.replaceChildren();const o=S.order;let title='',text='',note='';
+  if(selected.kind==='shelf'){
+    const p=products[selected.product],free=items.filter(i=>i.slot.product===selected.product&&i.mesh.isEnabled()).length;
+    const need=o?countOf(o.items,selected.product)-countOf(basketProducts(S),selected.product):0;
+    title=p.emoji+' '+p.name;text=money(p.price)+' each · '+free+' on the shelf'+(o?(need>0?' · '+o.name+' needs '+need+' more':' · not needed for '+o.name):'');
+    actions.append(cardButton('Pick 1 for the order',()=>{const slot=freeSlotFor(selected.product);const r=slot?run('collect',slot.id):{ok:false,reason:'That shelf is empty.'};if(!r.ok){toast(r.reason);tone(false);}},need>0,true));
+    note='For now you pick each item here. Soon shoppers will fill their own baskets.';
+  }else if(selected.kind==='register'){
+    title='🧾 Register';
+    text=!o?(S.dayDone?'The shop is closed for today.':'Waiting for the next customer.'):validOrder()?o.name+"'s order is ready to pay.":'Collecting '+o.name+"'s order: "+S.basket.length+' of '+o.items.length+' items.';
+    actions.append(cardButton('Serve customer',()=>{const r=run('openCheckout',{payment:forcedPayment??undefined});if(!r.ok){toast(r.reason);tone(false);}},!!o&&validOrder(),true));
+    if(S.basket.length)actions.append(cardButton('Undo last item',undo));
+  }else if(selected.kind==='customer'){
+    if(!o){select(null);return;}
+    const f=o.patience/o.maxPatience;title=moodFace(f)+' '+o.name;
+    text='Wants '+o.items.map(i=>products[i].emoji).join(' ')+' · '+(cust&&cust.state==='wait'?'waiting at the register':'walking in');
+  }
+  actions.append(cardButton('Close',()=>select(null)));
+  $('sel-title').textContent=title;$('sel-text').textContent=text;$('sel-note').textContent=note;$('sel-note').hidden=!note;card.hidden=false;
+}
+function setMode(next){
+  if(next===mode)return;
+  clearInput();mode=next;document.body.dataset.mode=mode;
+  scene.activeCamera=mode==='walk'?cam:mgr;
+  arms.setEnabled(mode==='walk');avatarShoes.setEnabled(mode==='walk');reticle.setEnabled(false);
+  $('view-toggle').textContent=mode==='walk'?'🗺️ Manager view':'🚶 Walk in';
+  $('view-toggle').setAttribute('aria-label',mode==='walk'?'Switch to manager view':'Walk in');
+  updateCutaway();renderSelection();
+  toast(mode==='walk'?'You walked into the shop. Tap Manager view to look from above.':'Manager view: tap a shelf, the register or a customer.',2200);
+  if(!touchMode.matches)canvas.focus({preventScroll:true});
+}
+$('view-toggle').onclick=()=>setMode(mode==='walk'?'manager':'walk');
+$('center-view').onclick=()=>{centerCamera();updateCutaway();};
+$('pause').onclick=()=>{userPaused=!userPaused;$('pause').textContent=userPaused?'▶ Play':'⏸ Pause';$('pause').setAttribute('aria-pressed',String(userPaused));$('paused-chip').hidden=!userPaused;if(userPaused)clearInput();};
+// Touch and mouse gestures for the manager camera. A small movement threshold separates taps from drags.
+const touches=new Map();let gesture=null;
+const TAP_SLOP=9;
+canvas.addEventListener('pointerdown',e=>{
+  if(mode!=='manager'||modalOpen())return;
+  e.preventDefault();canvas.setPointerCapture(e.pointerId);
+  touches.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,t:performance.now(),button:e.button,shift:e.shiftKey});
+  if(touches.size===1)gesture={kind:'one',moved:false};
+  else if(touches.size===2){const [a,b]=[...touches.values()];gesture={kind:'two',d:Math.hypot(a.x-b.x,a.y-b.y)||1,ang:Math.atan2(b.y-a.y,b.x-a.x),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};}
+  else gesture=null;
+});
+canvas.addEventListener('pointermove',e=>{
+  if(mode!=='manager'||!touches.has(e.pointerId))return;
+  const t=touches.get(e.pointerId),dx=e.clientX-t.x,dy=e.clientY-t.y;t.x=e.clientX;t.y=e.clientY;
+  if(gesture?.kind==='one'){
+    if(!gesture.moved&&Math.hypot(t.x-t.sx,t.y-t.sy)>TAP_SLOP)gesture.moved=true;
+    if(!gesture.moved)return;
+    // Right or middle mouse button (or shift-drag) orbits; everything else pans.
+    if(t.button===2||t.button===1||t.shift){mgr.alpha-=dx*.006;mgr.beta=Math.max(mgr.lowerBetaLimit,Math.min(mgr.upperBetaLimit,mgr.beta-dy*.004));}
+    else panBy(dx,dy);
+  }else if(gesture?.kind==='two'&&touches.size===2){
+    const [a,b]=[...touches.values()],d=Math.hypot(a.x-b.x,a.y-b.y)||1,ang=Math.atan2(b.y-a.y,b.x-a.x),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
+    zoomBy(gesture.d/d);let da=ang-gesture.ang;da=Math.atan2(Math.sin(da),Math.cos(da));mgr.alpha-=da;panBy(cx-gesture.cx,cy-gesture.cy);
+    gesture.d=d;gesture.ang=ang;gesture.cx=cx;gesture.cy=cy;
+  }
+  updateCutaway();
+});
+function endTouch(e){
+  if(!touches.has(e.pointerId))return;
+  const t=touches.get(e.pointerId);touches.delete(e.pointerId);
+  if(e.type==='pointerup'&&gesture?.kind==='one'&&!gesture.moved&&performance.now()-t.t<600&&t.button===0)pickAt(e.clientX,e.clientY);
+  // Lifting one finger of a pinch must not turn the other finger into a tap.
+  if(touches.size===0)gesture=null;else if(gesture)gesture={kind:'one',moved:true};
+}
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,endTouch);
+canvas.addEventListener('wheel',e=>{if(mode!=='manager')return;e.preventDefault();zoomBy(1+Math.max(-.3,Math.min(.3,e.deltaY*.0012)));updateCutaway();},{passive:false});
+canvas.addEventListener('contextmenu',e=>{if(mode==='manager')e.preventDefault();});
+function managerHint(){
+  const o=S.order;
+  if(userPaused)return 'Paused. Tap Play to keep going.';
+  if(!o)return S.dayDone?'Shop closed! Great work today.':'Your next customer is on the way…';
+  if(validOrder())return o.name+"'s order is ready! Tap the register to serve.";
+  return 'Tap a shelf to pick '+o.name+"'s order: "+o.items.map(i=>products[i].emoji).join(' ');
+}
+
 function held(k){return keys.has(k)||[...pressedPointers.values()].includes(k);}
 function animCustomer(c,dt){
   let walking=false;
@@ -589,8 +743,10 @@ let moodTimer=0;
 function tick(){
   const dt=Math.min(engine.getDeltaTime()/1000,.10);clock+=dt;
   // Customers, doors and decorations keep moving even while a panel is open.
+  if(userPaused){if(mode==='manager')hint(managerHint());return;}
   if(cust)animCustomer(cust,dt);
   for(const l of leavers)animCustomer(l,dt);
+  if(selected?.kind==='customer'&&cust){selRing.position.set(cust.x,.04,cust.z);}
   if(cust&&cust.state==='wait'&&S.order&&!S.order.arrived)run('customerArrived');
   for(const l of leavers.filter(l=>l.state==='gone')){disposeCustomer(l);}
   leavers=leavers.filter(l=>l.state!=='gone');
@@ -608,6 +764,14 @@ function tick(){
   // The simulation advances in fixed steps, whatever the frame rate.
   advanceClock(simClock,dt,step=>{for(const e of Cmd.tick(S,step).events)onEvent(e);});
   moodTimer-=dt;if(moodTimer<=0){moodTimer=.25;updateMood();}
+  if(mode==='manager'){
+    // Arrow keys and WASD pan the overhead camera.
+    const f=Number(held('w')||held('arrowup'))-Number(held('s')||held('arrowdown')),r=Number(held('d')||held('arrowright'))-Number(held('a')||held('arrowleft'));
+    if(f||r){panBy(-r*dt*420,-f*dt*420);updateCutaway();}
+    if(performance.now()>feedbackUntil)hint(managerHint(),!!S.order&&validOrder());
+    $('action-text').textContent=S.order&&validOrder()?'Serve':'Interact';
+    return;
+  }
   if(!S.checkout?.open){
     const f=Number(held('w')||held('arrowup'))-Number(held('s')||held('arrowdown'))+joyY;
     const r=Number(held('d')||held('arrowright'))-Number(held('a')||held('arrowleft'))+joyX;
@@ -637,10 +801,11 @@ function tick(){
     }
   }
 }
-function resize(){const dpr=touchMode.matches?1:Math.max(1,Math.min(1.4,window.devicePixelRatio||1));engine.setHardwareScalingLevel(1/dpr);engine.resize();cam.fov=canvas.clientWidth<canvas.clientHeight?(touchMode.matches?1.48:1.24):1.12;}
+function resize(){const dpr=touchMode.matches?1:Math.max(1,Math.min(1.4,window.devicePixelRatio||1));engine.setHardwareScalingLevel(1/dpr);engine.resize();cam.fov=canvas.clientWidth<canvas.clientHeight?(touchMode.matches?1.48:1.24):1.12;const portrait=canvas.clientWidth<canvas.clientHeight;mgr.fovMode=portrait?B.Camera.FOVMODE_HORIZONTAL_FIXED:B.Camera.FOVMODE_VERTICAL_FIXED;mgr.fov=portrait?1.25:.9;}
 window.addEventListener('resize',resize);resize();
-applyUpgrades();run('newCustomer');refresh();
+applyUpgrades();centerCamera();scene.activeCamera=mgr;document.body.dataset.mode='manager';arms.setEnabled(false);avatarShoes.setEnabled(false);updateCutaway();run('newCustomer');refresh();
 if(S.day>1)toast('Welcome back! Day '+S.day+': serve '+dayGoal(S)+' customers.',2600);
+else toast('Welcome, manager! Tap a shelf to pick Alex\'s order, or tap Walk in to shop yourself.',3200);
 scene.onBeforeRenderObservable.add(tick);
 scene.executeWhenReady(()=>{$('loading').hidden=true;});
 engine.runRenderLoop(()=>scene.render());

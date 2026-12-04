@@ -35,3 +35,7 @@ flowchart LR
 - `npm run test:unit`: Node's built-in test runner on the simulation (`test/*.test.mjs`). Fast, no browser.
 - `npm test`: Playwright, desktop and mobile Chromium, through real menus and controls.
 - Browser tests use `window.seaside` (only present when the browser is automated, or with `?fixture=1`) to choose card or cash payments and to read the state. It cannot change money or orders.
+
+## Views (v0.4.0)
+
+Two cameras look at one scene and one simulation: the first-person `UniversalCamera` and the manager `ArcRotateCamera`. Meshes on layer `0x10000000` (ceiling, lights, whale mobile, bunting) are only rendered by the first-person camera. Walls are batched per side (`wallGroups`) so the manager view hides whichever side faces the camera. Taps are resolved with `scene.pick` against invisible pick boxes (`pickProxy`) on shelves, the register, the freezer and customers.

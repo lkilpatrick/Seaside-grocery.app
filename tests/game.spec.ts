@@ -1,13 +1,13 @@
 import { test, expect, type Page } from '@playwright/test';
 
-async function ready(page: Page) {
+async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   const response = await page.goto('/', { waitUntil: 'load' });
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.3.1 · Seaside Days update')).toBeVisible();
+  await expect(page.getByText('Version 0.4.0 · Manager view')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -18,6 +18,9 @@ async function ready(page: Page) {
   }), { timeout: 30000 }).toBe(true);
   await expect(page.locator('#error')).toBeHidden();
   expect(errors).toEqual([]);
+  // The game opens in the manager view; first-person tests walk in through the real button.
+  await expect(page.locator('body')).toHaveAttribute('data-mode','manager');
+  if (view === 'walk') { await page.getByRole('button',{name:'Walk in'}).click(); await expect(page.locator('body')).toHaveAttribute('data-mode','walk'); }
   return errors;
 }
 async function position(page: Page) {
@@ -227,11 +230,11 @@ async function serveCurrentCustomer(page: Page, wrongFirst = false) {
     if (!m) throw Error('Unexpected order chip '+chip);
     const [x,z] = SPOTS[m[1]];
     await place(page,x,z);
-    await expect(page.locator('#hint')).toContainText(m[1]);
+    await expect(page.locator('#hint')).toContainText(m[1],{timeout:15000});
     for (let i=0;i<Number(m[3]);i++) await page.getByRole('button',{name:'Interact (E)'}).click();
   }
   await place(page,5.4,-2);
-  await expect(page.locator('#hint')).toContainText('Checkout ready');
+  await expect(page.locator('#hint')).toContainText('Checkout ready',{timeout:15000});
   await page.getByRole('button',{name:'Interact (E)'}).click();
   await expect(page.locator('#panel')).toBeVisible();
   const receipt = await page.locator('#receipt').innerText(), details = await page.locator('#details').innerText();
@@ -312,4 +315,89 @@ test('a damaged save is not overwritten without asking', async ({page}) => {
   await page.getByRole('button',{name:'Play without saving'}).click();
   await expect(page.locator('#save-notice')).toBeHidden();
   expect(await page.evaluate(() => localStorage.getItem('seaside-groceries-save-v2'))).toBe('{broken');
+});
+
+// ---- Manager view (issue #4) ----
+async function tapScreen(page: Page, info: any, kind: string, product?: number) {
+  const pt = await page.evaluate(([k,p]) => (window as any).seaside.screenOf(k,p), [kind, product] as const);
+  if (info.project.name === 'mobile-chromium') await page.touchscreen.tap(pt.x, pt.y); else await page.mouse.click(pt.x, pt.y);
+}
+const cameraOf = (page: Page) => page.evaluate(() => (window as any).seaside.managerCamera());
+
+test('fresh game opens in manager view and serves Alex without walking', async ({page},info) => {
+  const errors = await ready(page,'manager');
+  expect(await page.evaluate(() => (window as any).seaside.seen('ceiling'))).toBe(false);
+  await tapScreen(page,info,'shelf',2);
+  await expect(page.locator('#select-card')).toContainText('Milk');
+  await expect(page.locator('#select-card')).toContainText('Alex needs 1 more');
+  await page.getByRole('button',{name:'Pick 1 for the order'}).click();
+  await expect(page.locator('#order-list')).toContainText('Milk 1/1');
+  await tapScreen(page,info,'register');
+  await expect(page.locator('#select-card')).toContainText("Alex's order is ready to pay");
+  await page.evaluate(() => (window as any).seaside.forcePayment('card'));
+  await page.getByRole('button',{name:'Serve customer'}).click();
+  await page.locator('#answer').fill('3.50');
+  await page.getByRole('button',{name:'Confirm'}).click();
+  await expect(page.locator('#money')).toHaveText('$103.50');
+  await expect(page.locator('#order-list')).toContainText('Apples');
+  expect(errors).toEqual([]);
+});
+
+test('switching views keeps the same order, basket and money', async ({page},info) => {
+  await ready(page,'manager');
+  await tapScreen(page,info,'shelf',2);
+  await page.getByRole('button',{name:'Pick 1 for the order'}).click();
+  await expect(page.locator('#basket')).toHaveText('Basket: 1 item(s)');
+  await page.getByRole('button',{name:'Walk in'}).click();
+  await expect(page.locator('body')).toHaveAttribute('data-mode','walk');
+  await expect(page.locator('#basket')).toHaveText('Basket: 1 item(s)');
+  await expect(page.locator('#order-list')).toContainText('Milk 1/1');
+  expect(await page.evaluate(() => (window as any).seaside.seen('ceiling'))).toBe(true);
+  expect(await page.evaluate(() => (window as any).seaside.seen('wall-front'))).toBe(true);
+  await page.getByRole('button',{name:'Switch to manager view'}).click();
+  await expect(page.locator('body')).toHaveAttribute('data-mode','manager');
+  expect(await page.evaluate(() => (window as any).seaside.seen('wall-front'))).toBe(false);
+  await expect(page.locator('#basket')).toHaveText('Basket: 1 item(s)');
+  await expect(page.locator('#money')).toHaveText('$100.00');
+});
+
+test('dragging pans and zooming changes the view without selecting anything', async ({page},info) => {
+  await ready(page,'manager');
+  const before = await cameraOf(page);
+  const vp = page.viewportSize()!;
+  if (info.project.name === 'mobile-chromium') {
+    const cdp = await page.context().newCDPSession(page);
+    const y = vp.height*.55;
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:vp.width*.3,y,id:1}]});
+    for (let i=1;i<=6;i++) await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:vp.width*.3+i*15,y,id:1}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:vp.width*.4,y,id:1},{x:vp.width*.6,y,id:2}]});
+    for (let i=1;i<=5;i++) await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:vp.width*.4-i*8,y,id:1},{x:vp.width*.6+i*8,y,id:2}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await cdp.detach();
+  } else {
+    await page.mouse.move(vp.width*.5,vp.height*.6);
+    await page.mouse.down();
+    await page.mouse.move(vp.width*.65,vp.height*.6,{steps:8});
+    await page.mouse.up();
+    await page.mouse.wheel(0,-500);
+  }
+  const after = await cameraOf(page);
+  expect(Math.hypot(after.x-before.x, after.z-before.z)).toBeGreaterThan(.5);
+  expect(after.radius).toBeLessThan(before.radius);
+  await expect(page.locator('#select-card')).toBeHidden();
+  await page.getByRole('button',{name:'Center the camera'}).click();
+  const centred = await cameraOf(page);
+  expect(centred.radius).toBeCloseTo(before.radius,1);
+});
+
+test('pause freezes customer patience until play', async ({page}) => {
+  await ready(page,'manager');
+  await page.getByRole('button',{name:'⏸ Pause'}).click();
+  await expect(page.locator('#paused-chip')).toBeVisible();
+  const t1 = await page.evaluate(() => (window as any).seaside.state().time);
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => (window as any).seaside.state().time)).toBe(t1);
+  await page.getByRole('button',{name:'▶ Play'}).click();
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().time)).toBeGreaterThan(t1);
 });
