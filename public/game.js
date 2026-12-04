@@ -269,6 +269,18 @@ function say(c,text){
   ctx.font='bold '+(text.length>16?44:58)+'px sans-serif';ctx.fillText(text,256,80);t.update();
 }
 function disposeCustomer(c){if(!c)return;c.bubbleTex.dispose();c.bubbleMat.dispose();c.root.dispose(false,false);}
+// Pip, the starter helper (issue #7): stands behind the register while Auto serve is on.
+let helper=null;
+function showHelper(on){
+  if(on&&!helper){
+    helper=makeCustomer({skin:M.skin,hair:M.hair,shirt:M.teal,pants:M.pants,hat:'captain'});
+    helper.root.position.set(6.05,0,-2.95);helper.root.rotation.y=Math.PI;helper.x=6.05;helper.z=-2.95;
+    box('helper apron',0,1.0,.165,.42,.5,.02,M.gold,helper.body);
+    for(const pm of helper.root.getChildMeshes())if(pm.metadata?.pick)pm.metadata={pick:{kind:'register'}};
+    say(helper,"Hi! I'm Pip.");
+  }
+  if(helper)helper.root.setEnabled(on);
+}
 // Upgrades are built when bought, so a new shop starts simple and grows.
 const decor={};
 function buildBunting(){
@@ -338,6 +350,8 @@ const people=new Map();
 const F=()=>focusShopper(S);
 const head=()=>S.queue.length?shopperById(S,S.queue[0]):null;
 const meshOf=sh=>sh?people.get(sh.walker):null;
+// Undo only makes sense for items handed to someone who has not started paying.
+const canUndo=()=>S.assisted.some(a=>{const sh=shopperById(S,a.shopper);return sh&&['waiting-help','entering','shopping','queued'].includes(sh.state)&&sh.basket.includes(a.slotId);});
 const shopperOfMesh=m=>S.shoppers.find(x=>x.walker===m.walkerId);
 const owned={has:id=>S.owned.includes(id)};
 function persist(){if(!saveAllowed)return;const r=saveProgress(storage,progressOf(S));if(!r.ok&&r.reason==='storage')toast('Your browser would not let us save the shop on this device.',2600);}
@@ -370,7 +384,7 @@ function refresh(){
   const fb=F()?.basket??[],waiting=S.queue.length;
   $('basket').textContent=fb.length?'Basket: '+fb.length+' item(s)':'Basket: empty';
   $('queue-count').textContent=waiting?waiting+' in line':'';
-  $('undo').disabled=!S.assisted.length||!!S.checkout?.open;
+  $('undo').disabled=!canUndo()||!!S.checkout?.open;
   updateOrder();updateMood();syncShelves();if(selected)renderSelection();monitor('IN LINE: '+waiting,validOrder()?'READY TO PAY':S.shoppers.length?'SHOPPING…':'NEXT CUSTOMER');
 }
 function clearBelt(){for(const child of beltRoot.getChildren())child.dispose();}
@@ -417,6 +431,7 @@ function interact(){
     return;
   }
   if(!S.shoppers.length){toast(S.dayDone?'The shop is closed for today.':'Your next customer is on the way!');return;}
+  if(atCheckout()&&S.register.serving){toast('Pip is serving '+(shopperById(S,S.register.serving.shopper)?.name??'someone')+'. One at a time!');return;}
   if(atCheckout()&&validOrder()){
     const r=run('openCheckout',{payment:forcedPayment??undefined});
     if(!r.ok){toast(r.reason);tone(false);}
@@ -431,7 +446,7 @@ function showCheckout(c){
   $('receipt').replaceChildren();for(const p of basketProducts(S,shopperById(S,c.shopper)).map(i=>products[i])){const row=document.createElement('div');row.className='receipt-line';const label=document.createElement('span');label.textContent=p.emoji+' '+p.name;const price=document.createElement('strong');price.textContent=money(p.price);row.append(label,price);$('receipt').append(row);}
   $('details').textContent=c.card?'Customer pays by card.':'Customer gives you '+money(c.paid)+'.';
   $('question').textContent=c.card?'Enter the correct total ($):':'How much change should you give ($)?';
-  $('answer').value='';$('feedback').textContent='';$('feedback').classList.remove('good');$('submit').disabled=false;$('close').disabled=false;
+  $('answer').inputMode=touchMode.matches?'none':'decimal';$('answer').value='';$('feedback').textContent='';$('feedback').classList.remove('good');$('submit').disabled=false;$('close').disabled=false;
   clearBelt();basketProducts(S,shopperById(S,c.shopper)).slice(0,6).forEach((p,i)=>{const slot=node('belt item',4.43+(i%3)*.48,1.19,-4.12+Math.floor(i/3)*.42,beltRoot);productModel(products[p],slot,.80);});
   monitor(c.card?'CARD PAYMENT':'CASH PAYMENT',c.card?'ENTER TOTAL':'PAID '+money(c.paid));
   say(meshOf(shopperById(S,c.shopper)),c.card?'💳 Card, please!':'💵 Here you go!');
@@ -482,6 +497,14 @@ function onEvent(e){
     case 'wrongAnswer':$('feedback').textContent=e.hint||'Not quite! Check the prices and try again.';$('feedback').classList.remove('good');tone(false);break;
     case 'patienceOut':say(meshOf(e.shopper),'😴 I can wait…');break;
     case 'sale':
+      if(e.auto){
+        // Pip finished a sale: no checkout panel, a smaller celebration.
+        monitor('SALE COMPLETE',money(e.total));chime([659,880],'triangle',.1);floatText('+'+money(e.total),'money');if(e.tip)setTimeout(()=>floatText('+'+money(e.tip)+' tip','tips'),350);
+        say(helper,'Beep! '+money(e.total));
+        {const m=meshOf(e.shopper);if(m){m.wave=1.2;say(m,'Thanks, Pip! 💛');}}
+        if(S.dayDone){refresh();toast('That was the last customer today!',2200);setTimeout(endDay,1600);}
+        break;
+      }
       clearHeld();clearBelt();
       $('feedback').textContent='Correct! Sale complete. Your store earned '+money(e.total)+'.'+(e.tip?' Tip: '+money(e.tip)+' 🪙':'');$('feedback').classList.add('good');
       $('submit').disabled=true;$('close').disabled=true;
@@ -493,6 +516,8 @@ function onEvent(e){
       },1500);
       break;
     case 'upgradeBought':applyUpgrades();chime([784,988,1175]);break;
+    case 'autoServe':showHelper(e.on);toast(e.on?'Auto serve is on: Pip will serve the line (smaller tips).':'Auto serve is off: you serve the line.',2200);break;
+    case 'autoServeStarted':say(helper,'Hello, '+e.shopper.name+'!');say(meshOf(e.shopper),'💳 Pip is helping me');monitor('PIP SERVING',e.shopper.name.toUpperCase());break;
   }
   refresh();
 }
@@ -504,7 +529,7 @@ function endDay(){
   $('day-title').textContent='Day '+s.day+' complete!';
   $('day-stars').textContent='★'.repeat(s.stars)+'☆'.repeat(3-s.stars);$('day-stars').setAttribute('aria-label',s.stars+' out of 3 stars');
   $('day-stats').replaceChildren();
-  for(const [k,v] of [['Customers served',String(s.sales)],['Sales',money(s.earn)],['Tips from the jar',money(s.tips)],['Right first time',s.firstTry+' of '+s.sales],['Best streak',String(s.best)],['Store money',money(S.cash)]]){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}
+  for(const [k,v] of [['Customers served',String(s.sales)+(s.auto?' ('+s.auto+' by Pip)':'')],['Sales',money(s.earn)],['Tips from the jar',money(s.tips)],['Right first time',s.firstTry+' of '+s.sales],['Best streak',String(s.best)],['Store money',money(S.cash)]]){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}
   persist();renderShop();$('next-day').textContent='Open Day '+S.day+' ▶';
   $('day-panel').hidden=false;chime([523,659,784,659,1047],'triangle',.16);confetti(80);refresh();
 }
@@ -676,10 +701,13 @@ function renderSelection(){
     actions.append(cardButton(who?'Pick 1 for '+who.name:'Pick 1',()=>{const slot=freeSlotFor(selected.product);const r=slot?run('collect',slot.id):{ok:false,reason:'That shelf is empty.'};if(!r.ok){toast(r.reason);tone(false);}},!!who,true));
     note='Shoppers fill their own baskets. Lend a hand to make them faster!';
   }else if(selected.kind==='register'){
-    const h=head();title='🧾 Register';
-    text=h?h.name+"'s order is ready to pay."+(S.queue.length>1?' '+(S.queue.length-1)+' more in line.':''):S.dayDone?'The shop is closed for today.':S.shoppers.length?'Nobody is ready to pay yet.':'Waiting for the next customer.';
-    actions.append(cardButton('Serve customer',()=>{const r=run('openCheckout',{payment:forcedPayment??undefined});if(!r.ok){toast(r.reason);tone(false);}},!!h,true));
-    if(S.assisted.length)actions.append(cardButton('Undo last item',undo));
+    const h=head(),sv=S.register.serving,svName=sv&&shopperById(S,sv.shopper)?.name;title='🧾 Register';
+    text=sv?'Pip is serving '+svName+'…':h?h.name+"'s order is ready to pay."+(S.queue.length>1?' '+(S.queue.length-1)+' more in line.':''):S.dayDone?'The shop is closed for today.':S.shoppers.length?'Nobody is ready to pay yet.':'Waiting for the next customer.';
+    if(sv){const bar=document.createElement('div');bar.className='serve-progress';const fill=document.createElement('i');fill.style.transform='scaleX('+(1-sv.remaining/sv.duration).toFixed(3)+')';bar.append(fill);actions.append(bar);}
+    actions.append(cardButton('Serve customer',()=>{const r=run('openCheckout',{payment:forcedPayment??undefined});if(!r.ok){toast(r.reason);tone(false);}},!!h&&!sv,true));
+    const auto=cardButton(S.register.auto?'Auto serve: On':'Auto serve: Off',()=>run('setAutoServe',!S.register.auto));auto.setAttribute('aria-pressed',String(S.register.auto));auto.classList.toggle('on',S.register.auto);actions.append(auto);
+    if(canUndo())actions.append(cardButton('Undo last item',undo));
+    note=S.register.auto?'Pip, your starter helper, serves the line for smaller tips. Serve yourself to practise the math and earn full tips.':'Do the checkout math yourself for full tips, or turn on Auto serve and let Pip, your starter helper, do it.';
   }else if(selected.kind==='customer'){
     const sh=S.shoppers.find(x=>x.walker===selected.walker);
     if(!sh||sh.state==='leaving'){select(null);return;}
@@ -744,6 +772,9 @@ canvas.addEventListener('contextmenu',e=>{if(mode==='manager')e.preventDefault()
 function managerHint(){
   if(userPaused)return 'Paused. Tap Play to keep going.';
   const h=head(),help=S.shoppers.find(x=>x.state==='waiting-help');
+  const sv=S.register.serving;
+  if(sv)return 'Pip is serving '+(shopperById(S,sv.shopper)?.name??'a customer')+'…'+(S.queue.length>1?' ('+(S.queue.length-1)+' more in line)':'');
+  if(h&&S.register.auto)return h.name+' is walking up to Pip at the register.';
   if(h)return h.name+' is ready to pay! Tap the register to serve.'+(S.queue.length>1?' ('+S.queue.length+' in line)':'');
   if(help)return help.name+' needs help: tap the '+products[help.todo[0]].name.toLowerCase()+' shelf.';
   if(S.shoppers.length)return 'Shoppers are filling their baskets. Tap one to see what they want.';
@@ -751,6 +782,7 @@ function managerHint(){
 }
 
 function held(k){return keys.has(k)||[...pressedPointers.values()].includes(k);}
+function animCustomerIdle(c,dt){c.phase=(c.phase||0)+dt*1.8;c.body.position.y=reduceMotion?0:Math.sin(c.phase)*.012;}
 // Each customer mesh follows its walker in the simulation (which moves in 0.1 s steps),
 // gliding to smooth the motion. After the walker leaves through the door, the mesh
 // takes a few more steps outside and disappears.
@@ -780,6 +812,8 @@ function tick(){
   if(userPaused){if(mode==='manager')hint(managerHint());return;}
   for(const [id,m] of people){animCustomer(m,dt,realDt);if(m.state==='gone'){disposeCustomer(m);people.delete(id);}}
   if(selected?.kind==='customer'){const m=people.get(selected.walker);if(m)selRing.position.set(m.x,.04,m.z);}
+  if(selected?.kind==='register'&&S.register.serving&&mode==='manager'){const f=document.querySelector('.serve-progress i');if(f)f.style.transform='scaleX('+(1-S.register.serving.remaining/S.register.serving.duration).toFixed(3)+')';}
+  if(helper&&helper.root.isEnabled())animCustomerIdle(helper,dt);
   const near=[...people.values()].some(c=>Math.hypot(c.x-DOOR.x,c.z-DOOR.z)<1.5)||(cam.position.z<-5.9&&Math.abs(cam.position.x)<1.6);
   for(const d of doors){d.open+=((near?1:0)-d.open)*Math.min(1,dt*6);d.mesh.position.x=d.side*(.55+.98*d.open);}
   if(!reduceMotion){

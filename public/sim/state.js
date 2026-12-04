@@ -21,7 +21,9 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     best: progress?.best ?? 0,
     // Today only.
     tipJar: 0,
-    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0 },
+    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0 },
+    // The register (issue #7): Auto serve uses the starter helper until you hire a cashier.
+    register: { auto: false, serving: null },
     // Shoppers in the shop today, the line at the register, and items the player handed over.
     shoppers: [],
     queue: [],
@@ -78,8 +80,9 @@ export const basketTotal = (s, sh = focusShopper(s)) => basketProducts(s, sh).re
 export function orderComplete(s, sh = focusShopper(s)) {
   return !!sh && sh.todo.length === 0 && sh.basket.length > 0 && ['queued', 'paying'].includes(sh.state);
 }
+// Stars: right-first-time answers count, and so do helper sales made before the customer got impatient.
 export function stars(s) {
-  const r = s.today.sales ? s.today.firstTry / s.today.sales : 0;
+  const t = s.today, r = t.sales ? (t.firstTry + (t.autoGood || 0)) / t.sales : 0;
   return r >= 0.9 ? 3 : r >= 0.6 ? 2 : 1;
 }
 // The part of the state that is kept between sessions.
