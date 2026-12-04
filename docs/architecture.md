@@ -51,3 +51,20 @@ Two cameras look at one scene and one simulation: the first-person `UniversalCam
 
 ### Adding a new fixture
 Add its rectangle to `obstacleRects` (conditional on the upgrade or build that creates it) and, if people use it, a port to `shelfPorts` or a named spot. The grid, routes and player collision update automatically.
+
+## Shoppers (v0.5.0, issue #6)
+
+Each shopper in `state.shoppers` has a list (`items`), what is still missing (`todo`), a `basket` of slot ids, a walker, patience, and a state:
+
+```
+entering -> shopping -> queued -> paying -> leaving
+   (Day 1 tutorial shoppers start in waiting-help and switch to shopping after 20 s)
+```
+
+- **Shopping:** take the next item on the list, reserve a free slot of it (`target`), walk to the nearest shelf side, browse for 1.2 s, put it in the basket. If no slot is free or no route exists, the item is skipped with a reason (`skipped` event, shown as 🤔). Someone who ends up with an empty basket leaves without counting as a sale.
+- **Reservations:** `takenSlots()` is every basket item plus every slot someone is reaching for. No slot can be in two baskets, and the player can't take a reserved one.
+- **Helping:** `collect` hands an item to the first shopper who still needs it. They cross it off, cancel their own reservation if they were heading for the same product, and never pick it twice. `undo` takes back the last item the player handed over and sends that shopper back to shopping.
+- **The line:** shoppers who finish join `state.queue` (first come, first served) and walk to `QUEUE_SPOTS`. The first spot is the counter. Patience only runs down while waiting in line, and stops while their checkout is open. `openCheckout` always serves the first in line.
+- **Arrivals:** new shoppers arrive every `spawnGap` seconds (or within 2 s if the shop is empty), up to `shopperCap`, and only until today's sales plus the shoppers inside reach the day's goal. On Day 1 the two tutorial shoppers come one at a time.
+- **Focus:** `focusShopper()` decides who the order card shows: the one paying, else the first in line, else the first shopper who still needs something.
+- Items go back on the shelf when a shopper pays (real stock arrives in #10).

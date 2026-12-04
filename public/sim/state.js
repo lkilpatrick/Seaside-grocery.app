@@ -22,8 +22,12 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     // Today only.
     tipJar: 0,
     today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0 },
-    basket: [],
-    order: null,
+    // Shoppers in the shop today, the line at the register, and items the player handed over.
+    shoppers: [],
+    queue: [],
+    assisted: [],
+    spawnedToday: 0,
+    nextSpawnAt: 0,
     orderCount: 0,
     lastName: null,
     checkout: null,
@@ -48,14 +52,31 @@ export function slotsFor(s) {
   return slotCache.get(key);
 }
 export const slotById = (s, id) => slotsFor(s).get(id);
-export const basketProducts = s => s.basket.map(id => slotById(s, id).product);
 export const countOf = (list, p) => list.filter(x => x === p).length;
-export const basketTotal = s => basketProducts(s).reduce((sum, p) => sum + PRODUCTS[p].price, 0);
-
-export function orderComplete(s) {
-  if (!s.order) return false;
-  const got = basketProducts(s);
-  return got.length === s.order.items.length && PRODUCTS.every((p, i) => countOf(got, i) === countOf(s.order.items, i));
+// ---- Shoppers (issue #6) ----
+export const shopperById = (s, id) => s.shoppers.find(x => x.id === id);
+export const activeShoppers = s => s.shoppers.filter(x => x.state !== 'leaving');
+export const isHelpable = sh => ['waiting-help', 'entering', 'shopping'].includes(sh.state) && sh.todo.length > 0;
+// A few shoppers at once early on, more as the shop grows.
+export const shopperCap = s => (s.day < 3 ? 3 : s.day < 5 ? 4 : 5);
+export const spawnGap = s => Math.max(6, 16 - 1.5 * s.day);
+// Slots no one else may take: everything in a basket plus what shoppers are reaching for.
+export function takenSlots(s) {
+  const taken = new Set();
+  for (const sh of s.shoppers) { for (const id of sh.basket) taken.add(id); if (sh.target) taken.add(sh.target.slotId); }
+  return taken;
+}
+// The shopper the order card talks about: the one paying, else first in line, else the first who still needs things.
+export function focusShopper(s) {
+  if (s.checkout) return shopperById(s, s.checkout.shopper) ?? null;
+  if (s.queue.length) return shopperById(s, s.queue[0]) ?? null;
+  return s.shoppers.find(isHelpable) ?? null;
+}
+export const basketProducts = (s, sh = focusShopper(s)) => (sh ? sh.basket.map(id => slotById(s, id).product) : []);
+export const basketTotal = (s, sh = focusShopper(s)) => basketProducts(s, sh).reduce((sum, p) => sum + PRODUCTS[p].price, 0);
+// True when the focus shopper has everything on their list and is ready to pay.
+export function orderComplete(s, sh = focusShopper(s)) {
+  return !!sh && sh.todo.length === 0 && sh.basket.length > 0 && ['queued', 'paying'].includes(sh.state);
 }
 export function stars(s) {
   const r = s.today.sales ? s.today.firstTry / s.today.sales : 0;

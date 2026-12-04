@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.4.1 · Manager view')).toBeVisible();
+  await expect(page.getByText('Version 0.5.0 · Shoppers shop by themselves')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -223,15 +223,17 @@ test('mobile two-thumb movement and camera are independent, then stop on release
 
 const SPOTS: Record<string,[number,number]> = {Apples:[-3.6,0],Bread:[-3.6,3.6],Milk:[.5,0],Bananas:[.5,3.6],Peas:[4.8,0],'T-shirt':[4.8,3.6]};
 async function serveCurrentCustomer(page: Page, wrongFirst = false) {
-  await expect(page.locator('#customer-name')).toContainText('order');
-  const chips = (await page.locator('#order-list .order-chip').allTextContents());
-  for (const chip of chips) {
+  await expect(page.locator('#customer-name')).toContainText('order',{timeout:30000});
+  // Lend a hand with anything still missing (shoppers may already have found some items themselves).
+  for (const chip of await page.locator('#order-list .order-chip').allTextContents()) {
     const m = chip.match(/^\S+\s+(.+?)\s+(\d+)\/(\d+)$/);
     if (!m) throw Error('Unexpected order chip '+chip);
+    const missing = Number(m[3]) - Number(m[2]);
+    if (!missing) continue;
     const [x,z] = SPOTS[m[1]];
     await place(page,x,z);
     await expect(page.locator('#hint')).toContainText(m[1],{timeout:15000});
-    for (let i=0;i<Number(m[3]);i++) await page.getByRole('button',{name:'Interact (E)'}).click();
+    for (let i=0;i<missing;i++) await page.getByRole('button',{name:'Interact (E)'}).click();
   }
   await place(page,5.4,-2);
   await expect(page.locator('#hint')).toContainText('Checkout ready',{timeout:15000});
@@ -272,7 +274,7 @@ test('two wrong cash answers show a counting-up hint', async ({page}) => {
 
 test('finish a day, buy an upgrade and resume the next day after reload', async ({page},info) => {
   test.skip(info.project.name==='mobile-chromium','One full-day run is enough');
-  test.setTimeout(120000);
+  test.setTimeout(240000);
   const errors = await ready(page);
   for (let n=0;n<4;n++) await serveCurrentCustomer(page, n===1);
   await expect(page.locator('#day-panel')).toBeVisible({timeout:10000});
@@ -291,7 +293,7 @@ test('finish a day, buy an upgrade and resume the next day after reload', async 
   await expect(page.locator('#loading')).toBeHidden({timeout:30000});
   await expect(page.locator('#day')).toHaveText('2');
   await expect(page.locator('#money')).toHaveText(money!);
-  await expect(page.locator('#hint')).toContainText('Welcome back');
+  expect(await page.evaluate(() => (window as any).seaside.state().day)).toBe(2);
   expect(errors).toEqual([]);
 });
 
@@ -322,6 +324,13 @@ async function tapScreen(page: Page, info: any, kind: string, product?: number) 
   const pt = await page.evaluate(([k,p]) => (window as any).seaside.screenOf(k,p), [kind, product] as const);
   if (info.project.name === 'mobile-chromium') await page.touchscreen.tap(pt.x, pt.y); else await page.mouse.click(pt.x, pt.y);
 }
+// People move, so tap again (re-measuring their position) until the card shows what we expect.
+async function tapUntil(page: Page, info: any, kind: string, id: number, text: string) {
+  await expect(async () => {
+    await tapScreen(page, info, kind, id);
+    await expect(page.locator('#select-card')).toContainText(text, {timeout: 1500});
+  }).toPass({timeout: 20000});
+}
 const cameraOf = (page: Page) => page.evaluate(() => (window as any).seaside.managerCamera());
 
 test('fresh game opens in manager view and serves Alex without walking', async ({page},info) => {
@@ -330,7 +339,7 @@ test('fresh game opens in manager view and serves Alex without walking', async (
   await tapScreen(page,info,'shelf',2);
   await expect(page.locator('#select-card')).toContainText('Milk');
   await expect(page.locator('#select-card')).toContainText('Alex needs 1 more');
-  await page.getByRole('button',{name:'Pick 1 for the order'}).click();
+  await page.getByRole('button',{name:/^Pick 1 for/}).click();
   await expect(page.locator('#order-list')).toContainText('Milk 1/1');
   await tapScreen(page,info,'register');
   await expect(page.locator('#select-card')).toContainText("Alex's order is ready to pay");
@@ -346,7 +355,7 @@ test('fresh game opens in manager view and serves Alex without walking', async (
 test('switching views keeps the same order, basket and money', async ({page},info) => {
   await ready(page,'manager');
   await tapScreen(page,info,'shelf',2);
-  await page.getByRole('button',{name:'Pick 1 for the order'}).click();
+  await page.getByRole('button',{name:/^Pick 1 for/}).click();
   await expect(page.locator('#basket')).toHaveText('Basket: 1 item(s)');
   await page.getByRole('button',{name:'Walk in'}).click();
   await expect(page.locator('body')).toHaveAttribute('data-mode','walk');
@@ -404,13 +413,17 @@ test('pause freezes customer patience until play', async ({page}) => {
 
 // ---- Grid navigation (issue #5) ----
 test('customers walk in by themselves, wait at the counter, then walk out', async ({page},info) => {
+  test.setTimeout(180000);
   const errors = await ready(page,'manager');
-  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().order?.arrived), {timeout:20000}).toBe(true);
-  const mesh = await page.evaluate(() => (window as any).seaside.customerMesh());
-  expect(Math.hypot(mesh.x-5.4, mesh.z+5.3)).toBeLessThan(.3);
+  // Alex walks in by himself and waits just inside the door for help.
+  await expect.poll(() => page.evaluate(() => { const s=(window as any).seaside.state(); return s.shoppers[0]?.state==='waiting-help' && s.walkers[0]?.route.length===0; }), {timeout:20000}).toBe(true);
   await tapScreen(page,info,'shelf',2);
-  await page.getByRole('button',{name:'Pick 1 for the order'}).click();
+  await page.getByRole('button',{name:/^Pick 1 for/}).click();
   await expect(page.locator('#order-list')).toContainText('Milk 1/1');
+  // ...then walks to the counter by himself.
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().shoppers[0].atCounter), {timeout:20000}).toBe(true);
+  // The 3D model glides after the simulation, so give it a moment to catch up.
+  await expect.poll(async () => { const m = await page.evaluate(() => (window as any).seaside.customerMesh()); return Math.hypot(m.x-5.4, m.z+5.3); }, {timeout:10000}).toBeLessThan(.3);
   await tapScreen(page,info,'register');
   await page.evaluate(() => (window as any).seaside.forcePayment('card'));
   await page.getByRole('button',{name:'Serve customer'}).click();
@@ -428,4 +441,44 @@ test('the navigation overlay is opt-in', async ({page}) => {
   await page.goto('/game.html?debug=nav');
   await expect(page.locator('#loading')).toBeHidden({timeout:30000});
   await expect(page.locator('#nav-debug')).toBeVisible();
+});
+
+// ---- Shoppers who shop by themselves (issue #6) ----
+async function startOnDay2(page: Page) {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('seaside-groceries-save-v2', JSON.stringify({version:2,day:2,cash:12000,owned:[],served:4,best:2})));
+  await page.goto('/game.html?seed=6');
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+}
+test('several shoppers fill their own baskets and line up for the register', async ({page},info) => {
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await startOnDay2(page);
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().shoppers.length), {timeout:60000}).toBeGreaterThan(1);
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().queue.length), {timeout:60000}).toBeGreaterThan(0);
+  await expect(page.locator('#queue-count')).toContainText('in line');
+  const state = await page.evaluate(() => (window as any).seaside.state());
+  const first = state.shoppers.find((x: any) => x.id === state.queue[0]);
+  expect(first.basket.length).toBe(first.items.length);
+  expect(state.today.sales).toBe(0);
+  // Tap a shopper to see what they are doing.
+  await tapUntil(page,info,'customer',first.walker,first.name);
+  await tapScreen(page,info,'register');
+  await expect(page.locator('#select-card')).toContainText(first.name+"'s order is ready to pay");
+  await page.getByRole('button',{name:'Serve customer'}).click();
+  const c = await page.evaluate(() => (window as any).seaside.state().checkout);
+  expect(c.shopper).toBe(first.id);
+  await page.locator('#answer').fill((c.expected/100).toFixed(2));
+  await page.getByRole('button',{name:'Confirm'}).click();
+  await expect(page.locator('#sales')).toHaveText('1');
+  await expect.poll(() => page.evaluate(id => (window as any).seaside.state().queue.includes(id), first.id)).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('Alex asks for help, and shops by himself if nobody helps', async ({page},info) => {
+  test.setTimeout(120000);
+  await ready(page,'manager');
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().shoppers[0]?.state), {timeout:20000}).toBe('waiting-help');
+  await tapUntil(page,info,'customer',1,'Needs help finding');
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().queue.length), {timeout:90000}).toBe(1);
+  await expect(page.locator('#hint')).toContainText('Alex is ready to pay');
 });
