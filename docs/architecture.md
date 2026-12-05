@@ -275,3 +275,12 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
 ## Durable saves (v0.19.0, issue #19)
 
 `sim/save.js` writes verified snapshots with a revision and a backup, migrates through a registry with fixtures for each release, and exports and imports "shop postcards". `public/shop-file.js` is the shared postcard and "Last saved" UI (home page and Settings). Full details in `docs/saves.md`.
+
+## Release candidate (v0.20.0, issue #20)
+
+- `register.auto` is saved as `autoServe`.
+- `stepWalker` tracks progress towards the final waypoint (`NO_PROGRESS_LIMIT`) as well as time behind a blocker, so detours cannot hide a deadlock.
+- The day also ends at closing time: twice the goal in visits, when shoppers leave with nothing.
+- The helping hand stacks its gift on the shelf when there is no clerk.
+- `public/whats-new.js` shows the once-per-release card.
+- `test/release.test.mjs` holds the ten-day release runs. See `docs/release.md`.

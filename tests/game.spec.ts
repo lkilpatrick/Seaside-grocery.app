@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.19.0 · Your shop is safe')).toBeVisible();
+  await expect(page.getByText('Version 0.20.0 · Ready for opening day')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -1367,4 +1367,21 @@ test('a damaged save with a good backup opens the backup, and Settings shows whe
   await expect(page.locator('#money')).toHaveText('$312.75');
   await page.locator('#settings-open').click();
   await expect(page.locator('.settings-dialog .last-saved')).toHaveText(/Last saved: just now|Not saved/);
+});
+
+test("What's new appears once after an update, for a returning player", async ({page}) => {
+  const fixture = JSON.parse(readFileSync('test/fixtures/save-v0.18.0.json', 'utf8')).save;
+  await page.goto('/');
+  await page.evaluate(s => { localStorage.clear(); localStorage.setItem('seaside-groceries-save-v2', JSON.stringify(s)); localStorage.setItem('seaside-groceries-seen-release', '0.19.0'); }, fixture);
+  await page.goto('/game.html?news');
+  await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
+  const card = page.getByRole('dialog', { name: /What's new/ });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('Pip now remembers Auto serve');
+  await card.getByRole('button', { name: "Let's go!" }).click();
+  await expect(card).toBeHidden();
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('dialog', { name: /What's new/ })).toHaveCount(0);
 });

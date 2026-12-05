@@ -125,8 +125,17 @@ const PERSONAL_SPACE = 0.62;
 // People give way: if someone is right in front, wait; after a second, find another way round.
 // Seconds a walker waits behind someone before squeezing past (so a crowd can never deadlock).
 export const STUCK_LIMIT = 5;
+// Detours reset the waiting timer, so also watch real progress: if someone gets no closer
+// to where they are going for NO_PROGRESS_LIMIT seconds (walking round and round someone
+// standing in the way), they squeeze past (issue #20: a full queue could circle for ever).
+export const NO_PROGRESS_LIMIT = 10;
 export function stepWalker(w, dt, grid, others) {
-  if (!w.route?.length) return 'arrived';
+  if (!w.route?.length) { w.goalKey = null; return 'arrived'; }
+  const fin = w.route[w.route.length - 1], fd = Math.hypot(fin.x - w.x, fin.z - w.z), key = fin.x + ',' + fin.z;
+  if (w.goalKey !== key) { w.goalKey = key; w.bestD = fd; w.noProgress = 0; }
+  else if (fd < w.bestD - 0.25) { w.bestD = fd; w.noProgress = 0; }
+  else w.noProgress = (w.noProgress || 0) + dt;
+  if (w.noProgress > NO_PROGRESS_LIMIT) { w.noProgress = 0; w.bestD = fd; w.squeeze = 2; }
   const t = w.route[0], dx = t.x - w.x, dz = t.z - w.z, d = Math.hypot(dx, dz);
   const ux = d ? dx / d : 0, uz = d ? dz / d : 0;
   const blocker = others.find(o => o !== w && Math.hypot(o.x - w.x, o.z - w.z) < PERSONAL_SPACE && ((o.x - w.x) * ux + (o.z - w.z) * uz) > 0.15);

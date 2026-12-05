@@ -1,0 +1,34 @@
+// A short "What's new" card, shown once after the game updates (issue #20).
+// New players never see it: there is nothing "new" on your first day.
+export const RELEASE = '0.20.0';
+export const WHATS_NEW = {
+  title: "What's new in your shop",
+  items: [
+    ['🧑‍🤝‍🧑', 'Real little shoppers and helpers walk around your shop.'],
+    ['🛒', 'New shelves, a shiny register and real groceries to sell.'],
+    ['⏩', 'Speed up time, or pause, whenever you like.'],
+    ['📮', 'Save a shop postcard in Settings to keep your shop safe.'],
+    ['🤝', 'Pip now remembers Auto serve when you come back.'],
+  ],
+};
+export const SEEN_KEY = 'seaside-groceries-seen-release';
+
+// Should the card show? Only for a returning player whose last seen release is older.
+export function shouldShow(storage, { hasSave }) {
+  let seen = null;
+  try { seen = storage.getItem(SEEN_KEY); } catch (_) { return false; }
+  if (seen === RELEASE) return false;
+  try { storage.setItem(SEEN_KEY, RELEASE); } catch (_) {}
+  return !!hasSave;
+}
+
+export function showWhatsNew(doc = document) {
+  const d = doc.createElement('dialog');
+  d.className = 'shop-dialog whats-new';
+  d.setAttribute('aria-labelledby', 'whats-new-title');
+  d.innerHTML = `<form method="dialog"><h2 id="whats-new-title">🎉 ${WHATS_NEW.title}</h2><ul>${WHATS_NEW.items.map(([e, t]) => `<li><span aria-hidden="true">${e}</span> ${t}</li>`).join('')}</ul><button value="ok" autofocus>Let's go!</button></form>`;
+  doc.body.append(d);
+  d.addEventListener('close', () => d.remove());
+  d.showModal();
+  return d;
+}
