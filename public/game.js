@@ -108,7 +108,7 @@ const drawTiles=(ctx,W,H)=>{
 const floorTex=texMaterial('floor tiles',512,512,drawTiles);
 floorTex.texture.uScale=4;floorTex.texture.vScale=3.75;floorTex.texture.vOffset=.125;floorTex.texture.wrapU=B.Texture.WRAP_ADDRESSMODE;floorTex.texture.wrapV=B.Texture.WRAP_ADDRESSMODE;
 const floor=mesh('tiled floor','CreateGround',{width:16,height:15,subdivisions:1},0,0,0,floorTex.material);
-box('ceiling',0,3.75,0,16,.16,15,material('ceiling','#FFFDF6',{emissive:'#9DB2AE'}));
+box('ceiling',0,3.71,0,16,.16,15,material('ceiling','#FFFDF6',{emissive:'#9DB2AE'}));
 box('back wall',0,1.82,7.5,16,3.65,.18,M.wall);
 box('front wall',0,1.82,-7.5,16,3.65,.18,M.wall);
 box('left wall',-8,1.82,0,.18,3.65,15,M.white);

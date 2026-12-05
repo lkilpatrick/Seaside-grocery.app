@@ -1,4 +1,4 @@
-// The "drawn look" (issue #53): toon shading and ink outlines, like a picture book.
+// The "drawn look" (issue #53): toon shading and ink outlines, like a comic book.
 // Only rendering: nothing here touches the simulation or saves.
 //
 // 1. Toon shading: a material plugin for the game's standard materials. The light a surface
@@ -9,15 +9,18 @@
 //    surface turns sharply, read from Babylon's geometry buffer. Its cost does not grow with
 //    the number of things in the shop, and it works for animated characters too.
 
-export const INK = [0.09, 0.2, 0.23];
+export const INK = [0.05, 0.05, 0.09];
 
 // The same three steps the shader uses, for tests and for anyone tuning the look.
-export const BANDS = { low: 0.4, high: 0.78, soft: 0.05, shade: 0.66, mid: 0.88, lit: 1.04 };
+// Comic style: two hard steps (shadow and light) plus a small bright shine.
+export const BANDS = { low: 0.42, high: 0.9, soft: 0.02, shade: 0.68, mid: 1.0, lit: 1.08 };
 export function toonBand(light) {
   const s = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const { low, high, soft, shade, mid, lit } = BANDS;
   return shade + (mid - shade) * s(low - soft, low + soft, light) + (lit - mid) * s(high - soft, high + soft, light);
 }
+// Halftone dots in the shadows, like printed comics: dot size in screen pixels.
+export const HALFTONE = { cell: 6.0, dot: 0.34, ink: 0.82 };
 
 const FLAT = /bubble|tag|sign|label|screen|monitor|text|sky|shadow|contact|ghost|footprint|grid|pick|proxy|selection|outside|boardwalk|door opening/i;
 export const isFlat = m => !m || m.disableLighting || FLAT.test(m.name ?? '');
@@ -42,7 +45,13 @@ export function setupLook(B, scene, camerasOf) {
             float l = dot(light, vec3(0.299, 0.587, 0.114));
             float band = ${f(g.shade)} + ${f(g.mid - g.shade)} * smoothstep(${f(g.low - g.soft)}, ${f(g.low + g.soft)}, l)
                        + ${f(g.lit - g.mid)} * smoothstep(${f(g.high - g.soft)}, ${f(g.high + g.soft)}, l);
-            vec3 tint = mix(vec3(0.80, 0.90, 0.96), vec3(1.0, 0.985, 0.95), smoothstep(${f(g.shade)}, ${f(g.lit)}, band));
+            float shadow = 1.0 - smoothstep(${f(g.low - g.soft)}, ${f(g.low + g.soft)}, l);
+            // Halftone: a grid of round dots, turned 45 degrees, only in the shadow.
+            vec2 p = mat2(0.7071, -0.7071, 0.7071, 0.7071) * gl_FragCoord.xy / ${f(HALFTONE.cell)};
+            float r = length(fract(p) - 0.5);
+            float dots = 1.0 - smoothstep(${f(HALFTONE.dot - 0.06)}, ${f(HALFTONE.dot)}, r);
+            band *= mix(1.0, ${f(HALFTONE.ink)}, dots * shadow);
+            vec3 tint = mix(vec3(0.78, 0.86, 1.0), vec3(1.0, 0.98, 0.93), smoothstep(${f(g.shade)}, ${f(g.lit)}, band));
             return vec3(band) * tint;
           }
           #endif`,
@@ -70,6 +79,7 @@ export function setupLook(B, scene, camerasOf) {
     uniform vec2 texel;
     uniform vec3 inkColor;
     uniform float unsignedNormals;
+    uniform float lineWidth;
     float depthAt(vec2 uv) { float d = texture2D(depthSampler, uv).r; return d <= 0.0 ? 1000.0 : d; }
     vec3 normalAt(vec2 uv) { vec3 n = texture2D(normalSampler, uv).rgb; return unsignedNormals > 0.5 ? n * 2.0 - 1.0 : n; }
     void main(void) {
@@ -77,17 +87,27 @@ export function setupLook(B, scene, camerasOf) {
       float d = depthAt(vUV);
       vec3 n = normalAt(vUV);
       float depthEdge = 0.0, turnEdge = 0.0;
-      vec2 o[4];
-      o[0] = vec2(texel.x, 0.0); o[1] = vec2(-texel.x, 0.0); o[2] = vec2(0.0, texel.y); o[3] = vec2(0.0, -texel.y);
-      for (int i = 0; i < 4; i++) {
+      vec2 w = texel * lineWidth;
+      vec2 o[8];
+      o[0] = vec2(w.x, 0.0); o[1] = vec2(-w.x, 0.0); o[2] = vec2(0.0, w.y); o[3] = vec2(0.0, -w.y);
+      o[4] = w * 0.7071; o[5] = -w * 0.7071; o[6] = vec2(w.x, -w.y) * 0.7071; o[7] = vec2(-w.x, w.y) * 0.7071;
+      for (int i = 0; i < 8; i++) {
         float dd = depthAt(vUV + o[i]);
         depthEdge = max(depthEdge, abs(dd - d) / min(d, dd));
         turnEdge = max(turnEdge, 1.0 - dot(n, normalAt(vUV + o[i])));
       }
       // Lines get lighter far away, so the shop does not turn dark from above.
-      float fade = 1.0 - smoothstep(18.0, 40.0, d);
-      float edge = max(smoothstep(0.05, 0.12, depthEdge), smoothstep(0.28, 0.55, turnEdge)) * fade;
-      gl_FragColor = vec4(mix(color.rgb, inkColor, edge * 0.85), color.a);
+      float fade = 1.0 - 0.6 * smoothstep(24.0, 60.0, d);
+      // Bold ink around the outside of things; only faint lines where a surface folds,
+      // so boxy models read as shapes, not as stacks of blocks.
+      float silhouette = smoothstep(0.04, 0.09, depthEdge);
+      float crease = smoothstep(0.55, 0.9, turnEdge) * 0.35;
+      float edge = max(silhouette, crease) * fade;
+      // Comic colour: a little more saturated and punchy.
+      vec3 c = color.rgb;
+      float grey = dot(c, vec3(0.299, 0.587, 0.114));
+      c = clamp(mix(vec3(grey), c, 1.28), 0.0, 1.0);
+      gl_FragColor = vec4(mix(c, inkColor, edge), color.a);
     }`;
   let gbuffer = null;
   const passes = [];
@@ -95,7 +115,7 @@ export function setupLook(B, scene, camerasOf) {
     gbuffer = scene.enableGeometryBufferRenderer(1.0);
     if (!gbuffer) return false;
     for (const cam of camerasOf()) {
-      const pp = new B.PostProcess('ink outlines', 'seasideInk', ['texel', 'inkColor', 'unsignedNormals'], ['depthSampler', 'normalSampler'], 1.0, cam);
+      const pp = new B.PostProcess('ink outlines', 'seasideInk', ['texel', 'inkColor', 'unsignedNormals', 'lineWidth'], ['depthSampler', 'normalSampler'], 1.0, cam);
       pp.onApply = effect => {
         const t = gbuffer.getGBuffer().textures;
         effect.setTexture('depthSampler', t[0]);
@@ -103,6 +123,8 @@ export function setupLook(B, scene, camerasOf) {
         effect.setFloat2('texel', 1 / pp.width, 1 / pp.height);
         effect.setFloat3('inkColor', ...INK);
         effect.setFloat('unsignedNormals', gbuffer.normalsAreUnsigned ? 1 : 0);
+        // Thicker lines on big screens so they read like a pen, not a hairline.
+        effect.setFloat('lineWidth', Math.max(1.5, Math.min(3, pp.height / 420)));
       };
       passes.push(pp);
     }
@@ -123,7 +145,7 @@ export function setupLook(B, scene, camerasOf) {
     on = enabled;
     for (const m of scene.materials) if (m instanceof B.StandardMaterial) m.markAsDirty(B.Material.AllDirtyFlag);
     if (on) {
-      ip.toneMappingEnabled = false; ip.exposure = 1.08; ip.contrast = 1.06; ip.vignetteWeight = 0.9;
+      ip.toneMappingEnabled = false; ip.exposure = 1.1; ip.contrast = 1.12; ip.vignetteWeight = 0.9;
       try { if (!addOutlines()) console.warn('Drawn look: outlines are not available on this device.'); }
       catch (e) { console.warn('Drawn look: no outlines (' + (e?.message || e) + ')'); removeOutlines(); }
     } else {

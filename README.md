@@ -146,6 +146,12 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
 - **Weekly or monthly pay:** new helpers earn the same each day, but are paid on their payday (every 7 or 30 game days). The Staff room shows what they have earned so far and their next payday. If someone leaves, everything they are owed is paid at closing. Helpers hired before this update keep being paid every day.
 - Today's job seekers are now the same people after a reload.
 
+## Comic look (v0.25.0)
+- **Bold black ink** around shelves, people and walls, thicker on big screens and still strong from the manager view.
+- **Fewer lines inside things:** folds get only a faint line, so the blocky models read as shapes instead of stacks of boxes.
+- **Comic colors:** brighter colors, two hard shading steps and halftone dots in the shadows, like a printed comic.
+- **Fixed:** a thin gap between the ceiling and the walls that showed as a dotted line.
+
 ## Drawn look (v0.24.0)
 - **The shop looks hand-drawn:** soft toon shading in three steps (cool sea-teal shade, warm light) and dark teal ink outlines around shelves, people and walls.
 - **Signs, labels and speech bubbles stay crisp:** they are not shaded, so prices and words are easy to read.
