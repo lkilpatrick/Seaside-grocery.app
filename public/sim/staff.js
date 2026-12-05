@@ -15,6 +15,9 @@ export const TRAITS = {
   strong: { name: 'Strong', desc: 'Fills shelves 30% faster.', stock: 1.3 },
 };
 export const STAFF_LIMIT = 4;
+// A bigger shop has room for a bigger team: two more people for every room you buy.
+export const staffLimit = s => STAFF_LIMIT + 2 * Math.max(0, (s?.layout?.plots?.length ?? 1) - 1);
+export const MAX_STAFF = STAFF_LIMIT + 2 * 3;
 export const STAFF_NAMES = ['Kai', 'Marlo', 'Nia', 'Otto', 'Bea', 'Remy', 'Juno', 'Sol', 'Tilly', 'Wren', 'Ike', 'Lola', 'Cleo', 'Dash', 'Mina', 'Ravi'];
 export const CHEER_TIME = 10, CHEER_COOLDOWN = 30, CHEER_BOOST = 1.5;
 // Possession (issue #9): a worker the manager controls works a bit faster. Worth doing, not just a camera trick.
@@ -59,6 +62,8 @@ export const nextPayday = (w, day) => PAY[w.pay] ? day + ((PAY[w.pay].days - ((d
 export const isPossessed = (s, w) => !!w && s.possessed === w.id;
 export const workerById = (s, id) => s.staff.find(w => w.id === id);
 export const registerWorker = s => s.staff.find(w => w.station === 'register' && w.status !== 'leaving');
+// The cashier working an extra checkout (its station is the checkout's fixture id).
+export const laneCashier = (s, id) => s.staff.find(w => w.station === id && w.status !== 'leaving');
 
 // ---- Tasks ----
 export function addTask(s, { type, role, priority = 0, target, qty = 0 }) {

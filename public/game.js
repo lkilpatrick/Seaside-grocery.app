@@ -1,4 +1,4 @@
-import { QUESTIONS, REQUIRED_QUESTIONS, STRENGTHS, PAY, answerOf, nextPayday, WALK_SPEED, snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
+import { checkoutsOf, laneSpots, laneCashier, staffLimit, MAX_EXTRA_CHECKOUTS, QUESTIONS, REQUIRED_QUESTIONS, STRENGTHS, PAY, answerOf, nextPayday, WALK_SPEED, snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
 import { setupSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
 import { shouldShow, showWhatsNew } from './whats-new.js';
@@ -354,6 +354,13 @@ function drawShelf(f,root){
   box('sign post',0,(signBase+2.49)/2,0,.2,2.49-signBase,2.6,M.deep,root);
   sign('end label '+p.name,p.name.toUpperCase(),money(p.price),0,1.2,-1.411,1.62,.53,0,p.theme,root);
 }
+// An extra checkout: a counter with a till, the cashier's side at local +z (see laneSpots).
+function drawCheckout(f,root){
+  if(!fixtureModel('register',root)){box('checkout counter',0,.48,0,2,.96,.8,M.teal,root);box('checkout top',0,.98,0,2.06,.06,.86,M.wood,root);box('till',.5,1.15,.15,.45,.3,.35,M.deep,root);}
+  box('checkout belt',-.35,1.02,0,.9,.03,.5,M.deep,root);
+  const n=checkoutsOf(S.layout).findIndex(x=>x.id===f.id)+2;
+  sign('checkout sign '+f.id,'CHECKOUT '+n,null,0,2.1,0,1.2,.32,0,'#216361',root);
+}
 function drawDecor(f,root){
   if(f.kind==='plant'){const p=plant(0,0);p.parent=root;}
   else if(f.kind==='bench'){box('bench seat',0,.45,0,1.4,.09,.5,M.wood,root);box('bench back',0,.75,.22,1.4,.4,.07,M.wood,root);for(const x of [-.6,.6])box('bench leg',x,.22,0,.08,.44,.44,M.deep,root);}
@@ -365,7 +372,7 @@ function drawDecor(f,root){
 function buildFixture(f){
   const before=new Set(scene.materials);
   const root=node('fixture '+f.id,f.x,0,f.z);root.rotation.y=f.rot===90?-Math.PI/2:0;
-  if(f.kind==='shelf')drawShelf(f,root);else drawDecor(f,root);
+  if(f.kind==='shelf')drawShelf(f,root);else if(f.kind==='checkout')drawCheckout(f,root);else drawDecor(f,root);
   const {w,d}=sizeOf(f);
   const parts=[shadow(f.x,f.z,w+.15,d+.05)];
   root.computeWorldMatrix(true);
@@ -857,7 +864,8 @@ function onEvent(e){
       break;
     case 'upgradeBought':applyUpgrades();chime([784,988,1175]);break;
     case 'autoServe':{const c=registerWorker(S);toast(e.on?(c?'Auto serve is on: '+c.name+' will serve the line (smaller tips).':'Auto serve is on, but nobody is on the register. Hire a cashier or put one there.'):'Auto serve is off: you serve the line.',2600);break;}
-    case 'autoServeStarted':say(meshOf(e.shopper),'💳 '+e.worker.name+' is helping me');monitor(e.worker.name.toUpperCase()+' SERVING',e.shopper.name.toUpperCase());break;
+    case 'autoServeStarted':say(meshOf(e.shopper),'💳 '+e.worker.name+' is helping me');if(!e.lane)monitor(e.worker.name.toUpperCase()+' SERVING',e.shopper.name.toUpperCase());break;
+    case 'laneCalled':say(meshOf(e.shopper),'🛒 Over to checkout '+(checkoutsOf(S.layout).findIndex(f=>f.id===e.lane)+2)+'!');break;
     // Interview answers are saved straight away, so the same people say the same things after a reload.
     case 'interviewAnswer':persist();break;
     case 'staffHired':chime([784,988,1319]);toast(e.worker.name+' is walking in to start work!',2200);persist();break;
@@ -934,7 +942,7 @@ $('next-day').onclick=startDay;
 function renderStaffPanel(){
   const roster=$('staff-roster'),cands=$('staff-candidates');roster.replaceChildren();cands.replaceChildren();
   const working=S.staff.filter(w=>w.status!=='leaving');
-  $('staff-count').textContent=working.length+' of '+STAFF_LIMIT+' · wages so far today '+money(wagesSoFar(S));
+  $('staff-count').textContent=working.length+' of '+staffLimit(S)+' · wages so far today '+money(wagesSoFar(S));
   for(const w of working){
     const row=document.createElement('div');row.className='shop-item';
     const icon=document.createElement('span');icon.className='shop-icon';icon.textContent=ROLES[w.role].emoji;
@@ -984,7 +992,7 @@ function renderInterview(box,c,working){
     sumBox.append(el('p',null,'💰 Wages: about '+money(day)+' a day, paid '+PAY[c.pay].name.toLowerCase()+' (about '+money(day*every)+' each payday). First payday: Day '+first+'.'));
     card.append(sumBox);
     const go=el('div','interview-go'),hire=document.createElement('button');hire.type='button';hire.className='primary';hire.textContent='✓ Hire '+c.name+' as '+ROLES[interviewRole].name.toLowerCase();
-    hire.disabled=working.length>=STAFF_LIMIT;
+    hire.disabled=working.length>=staffLimit(S);
     hire.onclick=()=>{hire.disabled=true;const r=run('hire',c.id,{role:interviewRole});if(!r.ok){toast(r.reason);hire.disabled=false;return;}interviewing=null;interviewRole=null;toast('Welcome to the team, '+c.name+'!');renderStaffPanel();};
     go.append(hire);card.append(go);
   }
@@ -1136,9 +1144,10 @@ function renderBuild(){
     b.append(i,n,c);b.setAttribute('aria-pressed',String(tool?.mode==='new'&&tool.kind===k));b.setAttribute('aria-label','Build a '+kind.name.toLowerCase()+', '+money(kind.cost));
     b.onclick=()=>{buildSel=null;sellConfirm=null;tool={mode:'new',kind:k,rot:0,x:null,z:null,product:kind.needsProduct?buildProduct:undefined};showGhost();renderBuild();};
     // More shelves need more room: the shelf card stays locked until a new room is bought.
-    if(k==='shelf'&&S.layout.plots.length<2){
-      c.textContent='🔒 Buy a room first';b.classList.add('locked');b.setAttribute('aria-label','Shelf, locked: buy a new room first');
-      b.onclick=()=>{tool=null;showGhost();renderBuild();setBuildStatus('Grow your shop first! Buy a new room, then you can add more shelves.');};
+    if(k==='checkout'&&S.layout.plots.length>=2&&checkoutsOf(S.layout).length>=MAX_EXTRA_CHECKOUTS){c.textContent='All built';b.classList.add('locked');b.onclick=()=>{tool=null;showGhost();renderBuild();setBuildStatus('Your shop has room for '+MAX_EXTRA_CHECKOUTS+' extra checkouts.');};}
+    if((k==='shelf'||k==='checkout')&&S.layout.plots.length<2){
+      c.textContent='🔒 Buy a room first';b.classList.add('locked');b.setAttribute('aria-label',kind.name+', locked: buy a new room first');
+      b.onclick=()=>{tool=null;showGhost();renderBuild();setBuildStatus('Grow your shop first! Buy a new room, then you can add '+(k==='shelf'?'more shelves.':'another checkout.'));};
     }
     cat.append(b);
   }
@@ -1499,11 +1508,18 @@ function renderSelection(){
     if(!worker||worker.status==='leaving'){select(null);return;}
     const role=ROLES[worker.role],trait=TRAITS[worker.trait],sv=S.register.serving;
     title=role.emoji+' '+worker.name;
-    const doing=sv?.worker===worker.id?'Serving '+(shopperById(S,sv.shopper)?.name??'a customer'):worker.status==='arriving'?'Walking in':worker.station==='register'?'At the register':worker.role==='clerk'?clerkDoing(worker):'Free to help';
+    const laneNo=id=>checkoutsOf(S.layout).findIndex(f=>f.id===id)+2,lane=worker.station&&worker.station!=='register'?S.lanes?.[worker.station]:null;
+    const doing=sv?.worker===worker.id?'Serving '+(shopperById(S,sv.shopper)?.name??'a customer'):lane?.serving?'Serving '+(shopperById(S,lane.serving.shopper)?.name??'a customer')+' at checkout '+laneNo(worker.station):worker.status==='arriving'?'Walking in':worker.station==='register'?'At the register':worker.station?'At checkout '+laneNo(worker.station):worker.role==='clerk'?clerkDoing(worker):'Free to help';
     text=role.name+' · '+trait.name+': '+trait.desc+' · '+doing;
     actions.append(cardButton('🎮 Take control',()=>takeControl(worker.id),worker.status!=='leaving'&&!S.checkout?.open,true));
     actions.append(cardButton('✨ Cheer',()=>{const r=run('cheer',worker.id);if(!r.ok)toast(r.reason);},S.time>=worker.cheerReadyAt));
-    if(worker.role==='cashier')actions.append(cardButton(worker.station==='register'?'Take off register':'Put on register',()=>{const r=run('assignStation',worker.id,worker.station==='register'?null:'register');if(!r.ok){toast(r.reason);tone(false);}}));
+    if(worker.role==='cashier'){
+      const put=(st,label)=>actions.append(cardButton(label,()=>{const r=run('assignStation',worker.id,st);if(!r.ok){toast(r.reason);tone(false);}}));
+      // The main register, then any extra checkout that has nobody on it.
+      if(worker.station)put(null,worker.station==='register'?'Take off register':'Take off checkout '+laneNo(worker.station));
+      if(worker.station!=='register'&&!registerWorker(S))put('register','Put on register');
+      for(const f of checkoutsOf(S.layout))if(worker.station!==f.id&&!laneCashier(S,f.id))put(f.id,'Put on checkout '+laneNo(f.id));
+    }
     actions.append(cardButton('Rename',()=>{renaming=renaming===worker.id?null:worker.id;renameDraft=null;renderSelection();}));
     const bye=cardButton(byeConfirm===worker.id?'Tap again to say goodbye':'Say goodbye',()=>{if(byeConfirm!==worker.id){byeConfirm=worker.id;renderSelection();return;}byeConfirm=null;run('dismiss',worker.id);select(null);});bye.classList.add('bye');actions.append(bye);
     if(renaming===worker.id){const f=document.createElement('form');f.className='rename';const i=document.createElement('input');i.value=renameDraft??worker.name;i.oninput=()=>{renameDraft=i.value;};i.maxLength=14;i.setAttribute('aria-label','New name for '+worker.name);const b=document.createElement('button');b.type='submit';b.textContent='Save';f.append(i,b);f.onsubmit=ev=>{ev.preventDefault();const r=run('renameWorker',worker.id,i.value);if(!r.ok)toast(r.reason);renaming=null;renameDraft=null;renderSelection();};actions.prepend(f);const fresh=renameDraft==null;if(fresh)renameDraft=worker.name;if(fresh||document.activeElement?.closest?.('#sel-actions')||document.activeElement===document.body)setTimeout(()=>{i.focus();if(!fresh)i.setSelectionRange(i.value.length,i.value.length);},0);}

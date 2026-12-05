@@ -3,10 +3,10 @@
 // and leaves the state exactly as it was.
 import { PRODUCTS, UPGRADES, NAMES, TUTORIAL_ORDERS, BASKET_LIMIT, money } from './catalog.js';
 import { nextRandom, pickRandom } from './rng.js';
-import { DOOR, HELP_SPOT, QUEUE_SPOTS, COUNTER_SPOT, REGISTER_SPOT, PLANTS, PLOTS, onFloor, RESERVED, FIXTURE_KINDS, shelfPorts, fixtureRect, cellRect, fixedFixtures, slotsOfFixture } from './layout.js';
+import { laneSpots, checkoutsOf, MAX_EXTRA_CHECKOUTS, DOOR, HELP_SPOT, QUEUE_SPOTS, COUNTER_SPOT, REGISTER_SPOT, PLANTS, PLOTS, onFloor, RESERVED, FIXTURE_KINDS, shelfPorts, fixtureRect, cellRect, fixedFixtures, slotsOfFixture } from './layout.js';
 import { gridFor, routeTo, stepWalker, toCell, cellCenter, walkable, reachableFrom, reaches, COLS, ROWS } from './nav.js';
 import {
-  ROLES, TRAITS, STAFF_LIMIT, CASHIER_SPOT, IDLE_SPOTS, CHEER_TIME, CHEER_COOLDOWN, walkSpeedOf, serveSpeedOf, workerById,
+  laneCashier, staffLimit, ROLES, TRAITS, STAFF_LIMIT, CASHIER_SPOT, IDLE_SPOTS, CHEER_TIME, CHEER_COOLDOWN, walkSpeedOf, serveSpeedOf, workerById,
   registerWorker, isPossessed, POSSESS_BOOST, addTask, nextTaskFor, claimTask, startTask, releaseTask, finishTask, taskById, pruneTasks, candidatesFor,
   stockSpeedOf, QUESTIONS, REQUIRED_QUESTIONS, answerOf, isPayday,
 } from './staff.js';
@@ -207,9 +207,12 @@ export function submitAnswer(s, text) {
 }
 
 // The one place money from a sale is booked. A transaction id can only ever be booked once.
-export function finalizeSale(s) {
-  const auto = !s.checkout && !!s.register.serving;
-  const c = s.checkout ?? s.register.serving, sh = c && shopperById(s, c.shopper);
+// laneId: an extra checkout finishing its own sale (its cashier served it).
+export function finalizeSale(s, laneId = null) {
+  const lane = laneId ? s.lanes?.[laneId] : null;
+  if (laneId && !lane?.serving) return no('No sale to finish.');
+  const auto = lane ? true : !s.checkout && !!s.register.serving;
+  const c = lane ? lane.serving : s.checkout ?? s.register.serving, sh = c && shopperById(s, c.shopper);
   if (!c || !sh) return no('No sale to finish.');
   if (s.booked.includes(c.txId)) return no('This sale was already completed.');
   const first = !auto && c.attempts === 0;
@@ -228,17 +231,17 @@ export function finalizeSale(s) {
   s.cash += c.total; s.served++; t.sales++; t.earn += c.total; t.tips += tip; s.tipJar += tip;
   s.booked = [...s.booked.slice(-49), c.txId];
   const sale = { type: 'sale', txId: c.txId, total: c.total, tip, first, auto, worker: worker?.name ?? null, streak: t.streak, shopper: sh, slots: [...sh.basket] };
-  s.register.serving = null;
+  if (lane) lane.serving = null; else s.register.serving = null;
   if (auto) {
-    finishTask(s, taskById(s, c.task));
+    if (c.task != null) finishTask(s, taskById(s, c.task));
     if (worker) { worker.status = 'idle'; if (worker.dismissPending) sendHome(s, worker); }
   }
   // The shopper takes their shopping home: those units are sold, and their slots are empty until restocked.
   t.visits.push(visitOf(sh, true));
   s.stock.empty.push(...sh.basket); s.stock.sold += sh.basket.length;
   for (const id of sh.basket) { const p = slotById(s, id).product, k = PRODUCTS[p].id; t.units[k] = (t.units[k] ?? 0) + 1; t.cogs += takeFromPool(s, p, 1); }
-  sh.basket = []; sh.state = 'leaving'; sh.atCounter = false;
-  s.checkout = null;
+  sh.basket = []; sh.state = 'leaving'; sh.atCounter = false; sh.lane = null;
+  if (!lane) s.checkout = null;
   s.queue = s.queue.filter(id => id !== sh.id);
   s.assisted = s.assisted.filter(a => a.shopper !== sh.id);
   const w = s.walkers.find(x => x.id === sh.walker);
@@ -392,6 +395,7 @@ export function tick(s, dt, { people = [], possessed = null } = {}) {
     reg.serving.remaining = Math.max(0, reg.serving.remaining - dt);
     if (reg.serving.remaining === 0) events.push(...finalizeSale(s).events);
   }
+  stepLanes(s, dt, events);
   pruneTasks(s);
   // Waiting in line uses up patience (paused while their checkout is open).
   for (const id of s.queue) {
@@ -467,7 +471,7 @@ export function startDay(s) {
   if (!s.closed) return no('Close the shop first.');
   putAwayBoxes(s);
   s.closed = false; s.dayDone = false; s.checkout = null; s.walkers = []; s.possessed = null; s.shoppers = []; s.queue = []; s.assisted = [];
-  s.register.serving = null;
+  s.register.serving = null; s.lanes = {};
   s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, guide: 0, units: {}, visits: [] };
   // Everyone on the staff starts the new day at their station; jobs from yesterday are gone.
   const roster = s.staff.filter(w => w.status !== 'leaving');
@@ -506,7 +510,9 @@ export function buyUpgrade(s, id) {
 // ---- Staff commands (issue #8) ----
 function spotFor(s, worker) {
   if (worker.station === 'register') return CASHIER_SPOT;
-  const idle = s.staff.filter(w => w.station !== 'register' && w.status !== 'leaving');
+  const lane = worker.station && s.layout.fixtures.find(f => f.id === worker.station && f.kind === 'checkout');
+  if (lane) return laneSpots(lane).cashier;
+  const idle = s.staff.filter(w => !w.station && w.status !== 'leaving');
   return IDLE_SPOTS[Math.max(0, idle.indexOf(worker)) % IDLE_SPOTS.length];
 }
 function walkTo(s, worker, spot, events) {
@@ -517,6 +523,7 @@ function walkTo(s, worker, spot, events) {
 }
 // Stops whatever the worker is doing. A customer being served goes back to the front of the line.
 function interrupt(s, worker, events) {
+  if (worker.station && worker.station !== 'register') { const lane = s.lanes?.[worker.station]; if (lane?.serving || lane?.calling) releaseLane(s, worker.station, events); }
   const reg = s.register;
   if (reg.serving?.worker === worker.id) {
     const sh = shopperById(s, reg.serving.shopper);
@@ -539,6 +546,60 @@ function sendHome(s, worker) {
   const w = s.walkers.find(x => x.id === worker.walker);
   if (w) { w.state = 'leave'; routeTo(gridFor(s.layout), w, DOOR); }
 }
+// ---- Extra checkouts ----
+// Each extra checkout has its own cashier, who serves on their own. They call the next person in
+// the shared line (never the one standing at the main counter, who belongs to the main register).
+const laneOf = (s, id) => (s.lanes[id] ??= { serving: null, calling: null });
+function stepLanes(s, dt, events) {
+  const grid = gridFor(s.layout);
+  for (const f of checkoutsOf(s.layout)) {
+    const lane = laneOf(s, f.id), spots = laneSpots(f), cashier = laneCashier(s, f.id);
+    const cw = cashier && s.walkers.find(x => x.id === cashier.walker);
+    const atSpot = cw && !cw.route.length && Math.hypot(cw.x - spots.cashier.x, cw.z - spots.cashier.z) < 0.05 && !isPossessed(s, cashier);
+    if (atSpot) cw.heading = spots.cashier.heading;
+    if (atSpot && !cashier.dismissPending && cashier.status === 'idle' && !lane.serving && !lane.calling) {
+      const next = s.queue.map(id => shopperById(s, id)).find(sh => sh && sh.state === 'queued' && sh.queueSpot !== 0 && !sh.atCounter);
+      const nw = next && s.walkers.find(x => x.id === next.walker);
+      if (nw && routeTo(grid, nw, spots.customer).ok) {
+        lane.calling = next.id; next.lane = f.id; next.queueSpot = -1; next.atCounter = false;
+        s.queue = s.queue.filter(id => id !== next.id);
+        cashier.status = 'working';
+        events.push({ type: 'laneCalled', shopper: next, worker: cashier, lane: f.id });
+        routeQueue(s);
+      }
+    }
+    if (lane.calling && !lane.serving) {
+      const sh = shopperById(s, lane.calling), w = sh && s.walkers.find(x => x.id === sh.walker);
+      if (!sh || sh.state !== 'queued' || !cashier) { releaseLane(s, f.id, events); continue; }
+      if (w && !w.route.length) {
+        w.heading = spots.customer.heading;
+        const total = sh.basket.reduce((sum, id) => sum + itemPrice(s, sh, id), 0), duration = AUTO_SERVE_TIME / serveSpeedOf(s, cashier);
+        lane.serving = { txId: 'tx' + s.nextTx++, shopper: sh.id, total, remaining: duration, duration, worker: cashier.id, lane: f.id };
+        lane.calling = null; sh.state = 'paying';
+        events.push({ type: 'autoServeStarted', shopper: sh, serving: lane.serving, worker: cashier, lane: f.id });
+      }
+    }
+    if (lane.serving) {
+      lane.serving.remaining = Math.max(0, lane.serving.remaining - dt);
+      if (lane.serving.remaining === 0) events.push(...finalizeSale(s, f.id).events);
+    }
+  }
+}
+// A checkout stops (its cashier left or moved): whoever it called or was serving goes back to the
+// line, just behind the person at the main counter, and nothing is paid twice.
+function releaseLane(s, id, events) {
+  const lane = s.lanes[id]; if (!lane) return;
+  const who = lane.serving?.shopper ?? lane.calling;
+  lane.serving = null; lane.calling = null;
+  const sh = who != null && shopperById(s, who);
+  if (sh && sh.state !== 'leaving') {
+    sh.state = 'queued'; sh.lane = null; sh.queueSpot = undefined; sh.atCounter = false;
+    if (!s.queue.includes(sh.id)) s.queue.splice(Math.min(1, s.queue.length), 0, sh.id);
+    events.push({ type: 'serviceInterrupted', shopper: sh });
+    routeQueue(s);
+  }
+}
+
 // One worker's step: walk, arrive, and (for a cashier at the register) claim and start serving jobs.
 function stepWorker(s, worker, dt, events) {
   const w = s.walkers.find(x => x.id === worker.walker);
@@ -585,11 +646,11 @@ export function hire(s, candidateId, { role } = {}) {
   if (!interviewDone(s, c)) return no('Interview ' + c.name + ' first: ask what they are best at and how they want to be paid.');
   role = role ?? c.role;
   if (!ROLES[role]) return no('Choose a job for ' + c.name + '.');
-  if (s.staff.filter(w => w.status !== 'leaving').length >= STAFF_LIMIT) return no('Your shop has room for ' + STAFF_LIMIT + ' staff.');
+  if (s.staff.filter(w => w.status !== 'leaving').length >= staffLimit(s)) return no('Your shop has room for ' + staffLimit(s) + ' staff.');
   if (s.cash < dailyWage(role)) return no('Keep at least ' + money(dailyWage(role)) + ' for ' + c.name + "'s wages.");
   const w = { id: s.nextWalker++, role: 'staff', state: 'walk', x: DOOR.x, z: DOOR.z, heading: 0, route: [], speed: 1 };
   s.walkers.push(w);
-  const worker = { id: 's' + s.nextStaffId++, name: c.name, role, trait: c.trait, pay: c.pay, hiredDay: s.day, owed: 0, station: role === 'cashier' && !registerWorker(s) ? 'register' : null, starter: false, look: c.look, walker: w.id, status: 'arriving', task: null, cheerUntil: -1, cheerReadyAt: 0, shift: 0 };
+  const worker = { id: 's' + s.nextStaffId++, name: c.name, role, trait: c.trait, pay: c.pay, hiredDay: s.day, owed: 0, station: role === 'cashier' ? freeStation(s) : null, starter: false, look: c.look, walker: w.id, status: 'arriving', task: null, cheerUntil: -1, cheerReadyAt: 0, shift: 0 };
   s.staff.push(worker);
   s.candidates = s.candidates.filter(x => x !== c);
   const { [c.id]: _done, ...rest } = s.interviews; s.interviews = rest;
@@ -598,16 +659,22 @@ export function hire(s, candidateId, { role } = {}) {
   return ok(events);
 }
 
+// The first checkout with nobody on it: the main register, then any extra checkout.
+function freeStation(s) {
+  if (!registerWorker(s)) return 'register';
+  return checkoutsOf(s.layout).find(f => !laneCashier(s, f.id))?.id ?? null;
+}
 // Put a worker on the register (cashiers only) or take them off it.
 export function assignStation(s, id, station) {
   const worker = workerById(s, id);
   if (!worker || worker.status === 'leaving') return no('That worker has gone home.');
-  if (station !== null && station !== 'register') return no('Unknown station.');
-  if (station === worker.station) return no(worker.name + (station ? ' is already on the register.' : ' is already free.'));
-  if (station === 'register') {
-    if (worker.role !== 'cashier') return no('Only a cashier can work the register.');
-    const other = registerWorker(s);
-    if (other && other !== worker) return no(other.name + ' is already on the register.');
+  const lane = station && station !== 'register' ? s.layout.fixtures.find(f => f.id === station && f.kind === 'checkout') : null;
+  if (station !== null && station !== 'register' && !lane) return no('Unknown station.');
+  if (station === worker.station) return no(worker.name + (station === 'register' ? ' is already on the register.' : station ? ' is already on that checkout.' : ' is already free.'));
+  if (station) {
+    if (worker.role !== 'cashier') return no('Only a cashier can work a checkout.');
+    const other = station === 'register' ? registerWorker(s) : laneCashier(s, station);
+    if (other && other !== worker) return no(other.name + (station === 'register' ? ' is already on the register.' : ' is already on that checkout.'));
   }
   const events = [];
   interrupt(s, worker, events);
@@ -633,7 +700,9 @@ export function dropWorker(s, id, x, z) {
   const grid = gridFor(s.layout), w = s.walkers.find(v => v.id === worker.walker);
   const nearRegister = Math.hypot(x - CASHIER_SPOT.x, z - CASHIER_SPOT.z) < 1.6;
   let spot = null, station = null;
+  const laneNear = worker.role === 'cashier' && checkoutsOf(s.layout).find(f => Math.hypot(x - laneSpots(f).cashier.x, z - laneSpots(f).cashier.z) < 1.2 && (!laneCashier(s, f.id) || laneCashier(s, f.id) === worker));
   if (nearRegister && worker.role === 'cashier' && (!registerWorker(s) || registerWorker(s) === worker)) { spot = CASHIER_SPOT; station = 'register'; }
+  else if (laneNear) { spot = laneSpots(laneNear).cashier; station = laneNear.id; }
   else {
     // Nearest open floor cell to where they were dropped.
     const start = toCell(x, z); let best = null, bestD = Infinity;
@@ -873,6 +942,11 @@ export function checkPlacement(s, cand, ignoreId = null) {
   if (kind.needsProduct && !(Number.isInteger(cand.product) && PRODUCTS[cand.product])) return { ok: false, reason: 'Choose what the shelf will sell.' };
   // New shelves need room to grow: buy a new room first (moving the shelves you have is fine).
   if (cand.kind === 'shelf' && ignoreId == null && (s.layout.plots ?? ['base']).length < 2) return { ok: false, reason: 'Grow your shop first! Buy a new room, then you can add more shelves.', needsRoom: true };
+  // Extra checkouts also need a bigger shop, and there can be a few of them at most.
+  if (cand.kind === 'checkout' && ignoreId == null) {
+    if ((s.layout.plots ?? ['base']).length < 2) return { ok: false, reason: 'Grow your shop first! Buy a new room, then you can add another checkout.', needsRoom: true };
+    if (checkoutsOf(s.layout).length >= MAX_EXTRA_CHECKOUTS) return { ok: false, reason: 'Your shop has room for ' + MAX_EXTRA_CHECKOUTS + ' extra checkouts.' };
+  }
   if (kind.needsProduct && PRODUCTS[cand.product].unlockedBy && !owns(s, PRODUCTS[cand.product].unlockedBy)) return { ok: false, reason: PRODUCTS[cand.product].name + ' needs the ' + unlockName(PRODUCTS[cand.product].unlockedBy) + ' first.' };
   const r = fixtureRect(cand), cells = cellRect(cand);
   const pts = [];
@@ -890,6 +964,14 @@ export function checkPlacement(s, cand, ignoreId = null) {
   const next = { ...s.layout, rev: -1, fixtures: fixturesNext };
   const now = gridFor(s.layout), grid = gridFor(next), seen = reachableFrom(grid);
   for (const [spot, why] of MUST_REACH) if (!reaches(seen, spot.x, spot.z)) return { ok: false, reason: why };
+  // Every checkout needs room for its customer in front and its cashier behind, both reachable.
+  for (const f of fixturesNext) if (f.kind === 'checkout') {
+    const mine = f.id === (ignoreId ?? '__new');
+    for (const [spot, who] of [[laneSpots(f).customer, 'customers'], [laneSpots(f).cashier, 'the cashier']]) {
+      const blocked = !onFloor(spot.x, spot.z, 0.29, next) || fixturesNext.some(g => g !== f && overlaps({ minX: spot.x - .3, maxX: spot.x + .3, minZ: spot.z - .3, maxZ: spot.z + .3 }, cellRect(g)));
+      if (blocked || !reaches(seen, spot.x, spot.z)) return { ok: false, reason: mine ? 'There is no room for ' + who + ' at that checkout. Try turning it, or another spot.' : 'That would block a checkout.' };
+    }
+  }
   const ports = shelfPorts(next);
   for (const f of fixturesNext) if (f.kind === 'shelf' || f.kind === 'freezer') {
     if (!ports.some(p => p.fixture === f.id && reaches(seen, p.x, p.z))) return { ok: false, reason: f.id === (ignoreId ?? '__new') ? "Shoppers couldn't reach that shelf there." : 'That would block the ' + PRODUCTS[f.product].name + ' shelf.' };
@@ -937,6 +1019,11 @@ function replan(s, movedId = null) {
     if (movedId && task?.type === 'restock' && task.target === movedId && task.phase === 'carry') {
       const f = fixtureById(s, movedId), port = f && nearestPort(s, f.product, w, movedId);
       if (!port || !routeTo(grid, w, port).ok) w.route = [];
+    } else if (worker.station && worker.station !== 'register') {
+      // A cashier on an extra checkout follows it when it moves, and is free again if it is sold.
+      if (!s.layout.fixtures.some(f => f.id === worker.station)) worker.station = null;
+      const spot = spotFor(s, worker);
+      if (!routeTo(grid, w, spot).ok) w.route = [];
     } else if (w.route.length) { const dest = w.route[w.route.length - 1]; if (!routeTo(grid, w, dest).ok) w.route = []; }
   }
 }
@@ -947,7 +1034,7 @@ export function placeFixture(s, kind, { x, z, rot = 0, product } = {}) {
   const c = checkPlacement(s, cand);
   if (!c.ok) return no(c.reason);
   s.building.undo.push(snapshotFor(s));
-  const id = (kind === 'shelf' ? 'shelf' : 'decor') + s.layout.nextId;
+  const id = (kind === 'shelf' ? 'shelf' : kind === 'checkout' ? 'checkout' : 'decor') + s.layout.nextId;
   const f = { id, ...cand, day: s.day };
   s.layout = { ...s.layout, rev: s.layout.rev + 1, nextId: s.layout.nextId + 1, fixtures: [...s.layout.fixtures, f] };
   s.cash -= c.cost; s.banked -= c.cost; s.today.building = (s.today.building ?? 0) + c.cost;
@@ -965,6 +1052,7 @@ export function moveFixture(s, id, { x, z, rot } = {}) {
   if (FIXTURE_KINDS[f.kind].fixed) return no('The ' + FIXTURE_KINDS[f.kind].name.toLowerCase() + " can't be moved yet.");
   const cand = { ...f, x: x ?? f.x, z: z ?? f.z, rot: rot ?? f.rot };
   if (cand.x === f.x && cand.z === f.z && cand.rot === f.rot) return no('It is already there.');
+  if (f.kind === 'checkout' && (s.lanes?.[id]?.serving || s.lanes?.[id]?.calling)) return no('A customer is using this checkout. Wait until they have paid.');
   const c = checkPlacement(s, cand, id);
   if (!c.ok) return no(c.reason);
   s.building.undo.push(snapshotFor(s));
@@ -981,6 +1069,7 @@ export function sellFixture(s, id) {
   const slots = slotsOfFixture(f).map(x => x.id), mine = new Set(slots);
   if (s.shoppers.some(sh => sh.basket.some(x => mine.has(x)) || (sh.target && mine.has(sh.target.slotId)))) return no('A shopper is using this shelf. Wait until they have paid.');
   if (s.tasks.some(t => t.type === 'restock' && t.target === id && t.qty > 0)) return no('A clerk is bringing a box to this shelf. Wait until they finish.');
+  if (f.kind === 'checkout' && (s.lanes?.[id]?.serving || s.lanes?.[id]?.calling)) return no('A customer is using this checkout. Wait until they have paid.');
   const empty = new Set(s.stock.empty), units = slots.filter(x => !empty.has(x)).length;
   if (f.kind === 'shelf' && units > 0) {
     const k = PRODUCTS[f.product].id, room = storeroomCap(s) - (s.stock.storeroom[k] ?? 0);
