@@ -199,7 +199,8 @@ const checkout={x:5.4,z:-3.9};shadow(checkout.x,checkout.z,2.7,1.65);obstacle(ch
 function buildRegister(){
   const pos=node('checkout model',checkout.x,0,checkout.z);
   if(fixtureModel('register',pos)){
-    const basket=node('checkout basket',6.26,1.19,-3.49);
+    const basket=node('checkout basket',6.44,1.19,-4.35);
+    basket.scaling.setAll(.6);
     if(!fixtureModel('basket',basket))basket.dispose();
     return;
   }
@@ -321,7 +322,8 @@ const built=new Map();
 const sigOf=f=>[f.kind,f.x,f.z,f.rot,f.product].join('|');
 function drawShelf(f,root){
   const p=products[f.product];
-  if(!fixtureModel('shelf',root)){
+  const curated=fixtureModel('shelf',root);
+  if(!curated){
     box('shelf plinth',0,.12,0,1.8,.24,2.8,M.deep,root);
     box('shelf back',0,1.0,0,.15,1.84,2.75,M.wall,root);
     for(const end of [-1,1])box('shelf upright',0,1.0,end*1.35,1.78,1.88,.09,M.teal,root);
@@ -330,7 +332,8 @@ function drawShelf(f,root){
   }
   sign('label '+p.name+' A',p.name.toUpperCase(),money(p.price)+' EACH',.12,2.24,0,2.68,.5,-Math.PI/2,p.theme,root);
   sign('label '+p.name+' B',p.name.toUpperCase(),money(p.price)+' EACH',-.12,2.24,0,2.68,.5,Math.PI/2,p.theme,root);
-  box('sign post',0,2.24,0,.2,.5,2.6,M.deep,root);
+  const signBase=curated?1.68:1.99;
+  box('sign post',0,(signBase+2.49)/2,0,.2,2.49-signBase,2.6,M.deep,root);
   sign('end label '+p.name,p.name.toUpperCase(),money(p.price),0,1.2,-1.411,1.62,.53,0,p.theme,root);
 }
 function drawDecor(f,root){

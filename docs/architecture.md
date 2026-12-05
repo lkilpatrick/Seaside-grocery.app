@@ -253,3 +253,7 @@ The asset manifest maps shopper looks and staff roles to Mini Characters rigs. E
 Mini Market meshes fit the existing fixture footprints and stock heights. Fixture roots and invisible selection proxies stay independent of the art. The same curated shell is used for the rotating Build preview. The placement result still comes from the simulation. Procedural fixtures and box previews cover missing assets.
 
 Shelf stock uses one thin instance mesh per product where supported. The existing logical slot roots still drive picking and visibility. A shelf edit, pickup or restock updates the visible matrices. Held and checkout items still use individual product models.
+
+### v0.17.1 · Fixture alignment
+
+The basket sits inside the register worktop and the sign backing meets the top of the shelf shell. Both changes are in the view.

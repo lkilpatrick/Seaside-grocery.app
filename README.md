@@ -64,6 +64,10 @@ Every product now belongs to a department (Produce, Bakery, Chilled, Pantry, Clo
 
   Combined bonuses are capped.
 
+## v0.17.1 · Finishing touches
+
+The shopping basket sits on the counter. Each shelf sign has a support.
+
 ## v0.17.0 · A shop makeover
 
 The shop has new shelves, a checkout counter, a freezer, and little displays. You can see the shelf shape as you turn it in Build mode. Thanks to Kenney for Mini Market 1.0 (CC0).
