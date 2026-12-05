@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.17.1 · A shop makeover')).toBeVisible();
+  await expect(page.getByText('Version 0.18.0 · Your shop, your pace')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -856,10 +856,8 @@ async function aimAt(page: Page, info: any, x: number, z: number) {
   if (info.project.name === 'mobile-chromium') await page.touchscreen.tap(q.x, q.y);
   else await page.mouse.move(q.x, q.y, {steps: 4});
 }
-async function placeHere(page: Page, info: any, x: number, z: number) {
-  const q = await floorAt(page, x, z);
-  if (info.project.name === 'mobile-chromium') await page.getByRole('button',{name:'✓ Place'}).click();
-  else await page.mouse.click(q.x, q.y);
+async function placeHere(page: Page, _info: any, _x: number, _z: number) {
+  await page.getByRole('button', {name: '✓ Place'}).click();
 }
 
 test('build mode: pause, place and turn a new milk shelf, refuse the entrance, undo, and shoppers use the new shelf', async ({page},info) => {
@@ -938,8 +936,7 @@ test('build mode: move a stocked shelf (stock goes with it) and sell a shelf for
   await page.getByRole('button',{name:'✥ Move'}).click();
   await aimAt(page, info, 6.0, 3.5);
   await expect(page.locator('#build-status')).toHaveText('✓ Fits here · moving is free');
-  if (info.project.name === 'mobile-chromium') await page.getByRole('button',{name:'✓ Move here'}).click();
-  else { const t = await floorAt(page, 6.0, 3.5); await page.mouse.click(t.x, t.y); }
+  await page.getByRole('button',{name:'✓ Move here'}).click();
   await expect.poll(async () => { const f = (await S(page)).layout.fixtures.find((x: any) => x.id === 'shelf2'); return [f.x, f.z]; }).toEqual([6, 3.5]);
   expect((await page.evaluate(() => (window as any).seaside.stock('shelf2'))).onShelf).toBe(12);
   // Sell the bread shelf: 75% back for an old shelf, and its stock goes to the storeroom.
@@ -1216,5 +1213,107 @@ test('curated crew walks, can be selected, and hides its body during possession'
       scene.skeletons.filter((rig: any) => old.skeletons.includes(rig.uniqueId)).length;
   }, oldRigs);
   expect(oldRigCount).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('settings follow the player from home to the shop and can be reset', async ({page}) => {
+  await page.goto('/');
+  await page.getByRole('button', {name:'Settings'}).click();
+  await page.getByRole('checkbox', {name:'Mute sounds'}).check();
+  await page.getByRole('checkbox', {name:'Larger text'}).check();
+  await page.getByRole('button', {name:'Done'}).click();
+  await ready(page,'manager');
+  await expect(page.locator('#sound')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', {name:'Settings'}).click();
+  await expect(page.getByRole('checkbox', {name:'Larger text'})).toBeChecked();
+  await page.getByRole('button', {name:'Restore defaults'}).click();
+  await expect(page.getByRole('checkbox', {name:'Mute sounds'})).not.toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', {name:'Settings'})).toBeFocused();
+});
+
+test('shop list and modal controls work by keyboard in a narrow viewport', async ({page}, info) => {
+  await page.setViewportSize({width:320,height:620});
+  const errors=await ready(page,'manager');
+  await expect.poll(async () => (await S(page)).shoppers[0]?.state).toBe('waiting-help');
+  const list=page.getByRole('button',{name:'Shop list'});
+  await list.press('Enter');
+  const dialog=page.getByRole('dialog',{name:'Shop list'});
+  await dialog.getByRole('button',{name:'Milk',exact:true}).press('Enter');
+  await page.getByRole('button',{name:/Pick 1 for Alex/}).press('Enter');
+  await expect(page.locator('#order-list')).toContainText('Milk 1/1');
+  await list.press('Enter');
+  await dialog.getByRole('button',{name:'Register',exact:true}).press('Enter');
+  await page.evaluate(() => (window as any).seaside.forcePayment('card'));
+  const serve=page.getByRole('button',{name:'Serve customer'});
+  await expect(serve).toBeEnabled();
+  await serve.press('Enter');
+  await expect(page.locator('#panel')).toBeVisible();
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => !!document.activeElement?.closest('#panel'))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#panel')).toBeHidden();
+  await serve.press('Enter');
+  const answer=page.locator('#answer');
+  await answer.pressSequentially('3.50');
+  await answer.press('Enter');
+  await expect(page.locator('#sales')).toHaveText('1');
+  await expect(page.locator('#panel')).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await info.attach('320-wide-manager', {body:await page.screenshot(),contentType:'image/png'});
+  await page.setViewportSize({width:620,height:320});
+  await expect(page.locator('#manager-list')).toBeInViewport();
+  await page.getByRole('button',{name:'Order stock'}).click();
+  await expect(page.locator('#order-panel')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button',{name:'Order stock'})).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(620);
+  expect(errors).toEqual([]);
+});
+
+test('speed switches to fast and build mode still pauses the clock', async ({page}) => {
+  await ready(page,'manager');
+  await page.getByRole('button',{name:'Speed: 1×'}).click();
+  await expect(page.getByRole('button',{name:'Speed: 2×'})).toBeVisible();
+  await page.getByRole('button',{name:/Build$/}).click();
+  const time=(await S(page)).time;
+  await page.waitForTimeout(500);
+  expect((await S(page)).time).toBe(time);
+  await page.getByRole('button',{name:'✓ Done'}).click();
+  await expect(page.getByRole('button',{name:'Speed: 2×'})).toBeVisible();
+  await expect.poll(async ()=>(await S(page)).time).toBeGreaterThan(time);
+});
+
+test('an interrupted canvas gesture leaves the next manager tap usable', async ({page},info) => {
+  await ready(page,'manager');
+  const q=await screenOf(page,'shelf',2);
+  await page.mouse.move(q.x,q.y);
+  await page.mouse.down();
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.mouse.up();
+  await expect(page.locator('#select-card')).toBeHidden();
+  await tapUntil(page,info,'shelf',2,'Milk');
+});
+
+test('Pip can take a payment with the keypad in phone landscape', async ({page}, info) => {
+  if(info.project.name==='mobile-chromium')await page.setViewportSize({width:740,height:360});
+  const errors=await ready(page,'manager');
+  await expect.poll(async () => (await S(page)).shoppers[0]?.state, {timeout:30000}).toBe('waiting-help');
+  await page.getByRole('button',{name:'Shop list'}).click();
+  await page.getByRole('dialog',{name:'Shop list'}).getByRole('button',{name:'Milk',exact:true}).click();
+  await page.getByRole('button',{name:/Pick 1 for Alex/}).click();
+  await page.getByRole('button',{name:'Shop list'}).click();
+  await page.getByRole('dialog',{name:'Shop list'}).getByRole('button',{name:/Pip/}).click();
+  await page.getByRole('button',{name:'🎮 Take control'}).click();
+  await expect(page.locator('#possess-chip')).toContainText('You are Pip');
+  await place(page,5.4,-2);
+  await pay(page,'card');
+  for(const digit of ['3','.','5','0'])await page.locator('[data-digit="'+digit+'"]').click();
+  await info.attach('possessed-checkout', {body:await page.screenshot(),contentType:'image/png'});
+  await page.getByRole('button',{name:'Confirm'}).click();
+  await expect(page.locator('#sales')).toHaveText('1');
+  await expect(page.locator('#panel')).toBeHidden();
+  await page.getByRole('button',{name:'Return to manager view'}).click();
+  await expect(page.locator('body')).toHaveAttribute('data-mode','manager');
   expect(errors).toEqual([]);
 });

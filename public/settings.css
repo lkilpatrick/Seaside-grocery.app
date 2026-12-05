@@ -1,0 +1,12 @@
+.settings-dialog,.shop-dialog{border:0;border-radius:18px;background:#fffaeb;color:#163d46;width:min(92vw,440px);max-height:85dvh;padding:20px;overflow:auto;box-shadow:0 8px 32px #102f3c66;color-scheme:light}
+.settings-dialog::backdrop,.shop-dialog::backdrop{background:#102f3cbb}
+.settings-dialog h2,.shop-dialog h2{margin:0 0 12px}
+.settings-dialog label{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:650}
+.settings-dialog input{width:20px;height:20px;accent-color:#226d70}
+.settings-dialog button,.shop-dialog button,#settings-open{min-height:44px;padding:8px 13px;border:0;border-radius:9px;background:#226d70;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.settings-dialog button,.shop-dialog button{margin:4px 4px 4px 0}
+.settings-dialog :focus-visible,.shop-dialog :focus-visible,#settings-open:focus-visible{outline:3px solid #b90053;outline-offset:3px}
+body[data-setting-large] :is(.settings-dialog,.shop-dialog){font-size:1.2rem}
+body[data-setting-motion] *,body[data-setting-motion] *::before,body[data-setting-motion] *::after{animation-duration:.001ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+body[data-setting-large] main{font-size:1.2rem}
+body[data-setting-large] .play{white-space:normal!important}

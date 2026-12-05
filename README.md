@@ -98,3 +98,7 @@ The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) an
 
 ## Deployment
 Connect this repository to Cloudflare Workers Builds. Production branch: `main`. Root: repository root. Build command: blank. Deploy command: `npx wrangler deploy`. Only `public/` is published. For local preview, run `python3 -m http.server 8000 --directory public`.
+
+## v0.18.0 · Your shop, your pace
+
+Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers and the register. Settings on the home page and in the shop let you mute sounds, reduce motion, make text bigger and swap touch controls.

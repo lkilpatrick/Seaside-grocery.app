@@ -232,3 +232,53 @@ body:has(#select-card:not([hidden])) #guide,body[data-build] #guide{display:none
 .chip-row button{min-height:38px;padding:6px 10px;background:#e3eee6;color:var(--ink);border:2px solid transparent}
 .chip-row button[aria-pressed=true]{border-color:#226d70}
 .chip-row .swatch{width:38px;padding:0}
+
+/* Manager and touch controls share the same minimum target size. */
+:root{--manager-dock:58px;--safe-bottom:max(10px,env(safe-area-inset-bottom))}
+:focus-visible{outline:3px solid #d21868;outline-offset:3px}
+#speed,#settings-open,#sound{min-width:44px;min-height:44px}
+#speed{position:fixed;z-index:6;right:max(12px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 122px);background:var(--glass);color:white;border:1px solid var(--line)}
+body[data-mode=walk] #speed,body[data-build] #speed{display:none}
+#paused-chip{top:calc(max(10px,env(safe-area-inset-top)) + 174px)}
+#settings-open{padding:5px;font-size:19px}
+#patience-label{font-size:11px;color:#fff8df;text-transform:none;letter-spacing:0;white-space:nowrap}
+#mgr-bar{bottom:var(--safe-bottom);max-width:calc(100% - max(12px,env(safe-area-inset-left)) - max(12px,env(safe-area-inset-right)))}
+#mgr-bar button{min-width:44px;min-height:48px}
+#select-card{bottom:calc(var(--safe-bottom) + var(--manager-dock));max-height:min(48dvh,420px);overflow:auto;overscroll-behavior:contain}
+#build-bar{bottom:var(--safe-bottom);max-height:min(52dvh,440px);overflow:auto;overscroll-behavior:contain}
+#build-fixture,#build-undo,#build-done,#build-products button,#build-actions button,#sel-actions button{min-height:44px}
+#build-fixture{max-width:100%;font:inherit;color:var(--ink);background:#e9f2ec;border:1px solid #668786;border-radius:8px;padding:7px}
+#panel,#day-panel,#staff-panel,#order-panel,#save-notice{padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) var(--safe-bottom) max(10px,env(safe-area-inset-left));overscroll-behavior:contain}
+:is(#panel,#day-panel,#staff-panel,#order-panel,#save-notice) article{width:min(100%,500px);max-height:calc(100dvh - max(10px,env(safe-area-inset-top)) - var(--safe-bottom));overflow:auto;overscroll-behavior:contain}
+:is(#panel,#day-panel,#staff-panel,#order-panel,#save-notice) article button{min-height:44px;min-width:44px}
+#panel .keypad button{min-height:44px}
+#shop-list-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#shop-list-items button{margin:0;min-width:0;overflow-wrap:anywhere}
+body[data-setting-large] :is(#hint,#order-list,#sel-title,#sel-text,#sel-note,#sel-actions button,#build-status,#build-actions button,#mgr-bar button){font-size:1.08rem;line-height:1.25}
+body[data-setting-simple] :is(#streak,.tipjar,#guide small,.stock-bar){display:none!important}
+body[data-setting-simple] #mgr-bar button{font-weight:800}
+@media(max-width:620px){
+  #mgr-bar{width:100%;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+  body[data-mode=manager]:not([data-build]) #mgr-bar{display:grid}
+  #mgr-bar button{white-space:normal;overflow-wrap:anywhere;padding:5px 1px;min-width:0}
+  #mgr-bar button[hidden]{display:none}
+  #order-card{max-width:calc(100vw - 146px)}
+  #hud{left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));gap:4px}
+  #hud .brand,#hud .stats{gap:4px;padding:4px}
+  #hud .brand-mark{display:none}
+}
+@media(max-width:430px){
+  #hud .stats>.tipjar,#hud .stats>div:nth-child(3){display:none}
+  #hud .stats>div{min-width:0}
+  body[data-setting-large] #mgr-bar button{font-size:.78rem}
+  .build-top{flex-wrap:wrap;gap:4px}
+}
+@media(pointer:coarse){
+  body[data-setting-left] #mobile-move{left:auto;right:max(12px,env(safe-area-inset-right))}
+  body[data-setting-left] :is(#action,#mobile-look-label,#look-speed){right:auto;left:max(12px,env(safe-area-inset-left))}
+}
+@media(max-height:480px){
+  #select-card{max-height:44dvh}
+  #build-bar{max-height:50dvh}
+  #panel article{padding:10px}
+}
