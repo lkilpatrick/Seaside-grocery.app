@@ -18,7 +18,7 @@ export const OBJECTIVES = [
   { id: 'possess', day: 1, text: 'Tap Pip, then Take control. You can be Pip!', done: e => e.type === 'possessed' },
   { id: 'return', day: 1, text: 'Tap Return to manager to come back.', highlight: '#view-toggle', done: e => e.type === 'possessionEnded' && e.reason === 'returned' },
   { id: 'closeDay', day: 1, text: 'Serve everyone to finish the day!', done: e => e.type === 'dayClosed' },
-  { id: 'hire', day: 2, text: 'Tap Staff and hire a stock clerk to fill the shelves.', highlight: '#staff-btn', done: e => e.type === 'staffHired' && e.worker.role === 'clerk' },
+  { id: 'hire', day: 2, text: 'Tap Staff, interview someone, and hire a stock clerk.', highlight: '#staff-btn', done: e => e.type === 'staffHired' && e.worker.role === 'clerk' },
   { id: 'restock', day: 2, text: 'Tap a shelf and press Restock now.', done: e => e.type === 'restockRequested' || (e.type === 'restocked' && !e.worker) },
   { id: 'order', day: 2, text: 'Tap Order and buy a box from Harbor Wholesale.', highlight: '#order-btn', done: e => e.type === 'orderPlaced' && !e.auto, reward: 300 },
   { id: 'build', day: 3, text: 'Tap Build and add a plant or a bench.', highlight: '#build-btn', done: e => e.type === 'fixturePlaced', reward: 500 },

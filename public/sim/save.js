@@ -6,7 +6,7 @@ import { UPGRADES, PRODUCTS } from './catalog.js';
 import { FIXTURE_KINDS, PLOTS } from './layout.js';
 import { SAVE_MAX } from './stock.js';
 import { validateOrders } from './supply.js';
-import { ROLES, TRAITS, STAFF_LIMIT } from './staff.js';
+import { ROLES, TRAITS, STAFF_LIMIT, PAY, QUESTIONS } from './staff.js';
 
 export const KEY_V1 = 'seaside-groceries-save-v1';
 export const KEY = 'seaside-groceries-save-v2';
@@ -26,10 +26,16 @@ export function validateProgress(p) {
     served: isInt(p.served) ? p.served : 0,
     best: isInt(p.best) ? p.best : 0,
     rng: isInt(p.rng, 1) && p.rng <= 0xffffffff ? p.rng : undefined,
+    shopSeed: isInt(p.shopSeed, 1) && p.shopSeed <= 0xffffffff ? p.shopSeed : undefined,
     // Staff (v0.6): older saves have none; they get Pip on their next load.
     staff: Array.isArray(p.staff) ? p.staff.filter(w => w && typeof w.id === 'string' && ROLES[w.role] && TRAITS[w.trait])
       .slice(0, STAFF_LIMIT + 1)
-      .map(w => ({ id: w.id, name: String(w.name ?? 'Helper').slice(0, 14) || 'Helper', role: w.role, trait: w.trait, station: w.station === 'register' && w.role === 'cashier' ? 'register' : null, starter: !!w.starter, look: isInt(w.look) ? w.look : 0 })) : undefined,
+      .map(w => ({ id: w.id, name: String(w.name ?? 'Helper').slice(0, 14) || 'Helper', role: w.role, trait: w.trait, station: w.station === 'register' && w.role === 'cashier' ? 'register' : null, starter: !!w.starter, look: isInt(w.look) ? w.look : 0,
+        // A weekly or monthly pay agreement (issue #30). Older workers have none and keep being paid daily.
+        ...(PAY[w.pay] && !w.starter ? { pay: w.pay, hiredDay: isInt(w.hiredDay, 1) ? w.hiredDay : 1, owed: isInt(w.owed) ? w.owed : 0 } : {}) })) : undefined,
+    interviews: p.interviews && typeof p.interviews === 'object' && !Array.isArray(p.interviews)
+      ? Object.fromEntries(Object.entries(p.interviews).filter(([id, qs]) => /^c\d+-\d$/.test(id) && Array.isArray(qs)).slice(0, 6)
+        .map(([id, qs]) => [id, [...new Set(qs.filter(q => QUESTIONS[q]))]])) : undefined,
     staffGranted: p.staffGranted === true,
     autoServe: p.autoServe === true,
     nextStaffId: isInt(p.nextStaffId, 1) ? p.nextStaffId : undefined,

@@ -3,6 +3,7 @@
 // every shelf can be reached from the door, and every closed day reconciles to the cent.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { hired } from './interview.mjs';
 import { createState, commands as C, progressOf, stockTotals, gridFor, reachableFrom, reaches, shelfPorts, DOOR, PRODUCTS, saveProgress, loadProgress } from '../public/sim/index.js';
 
 const memory = () => ({ data: {}, getItem(k) { return this.data[k] ?? null; }, setItem(k, v) { this.data[k] = String(v); }, removeItem(k) { delete this.data[k]; } });
@@ -28,7 +29,7 @@ const ACTIONS = [
   ['cancel', 1, s => { const o = s.orders.find(x => x.status === 'ordered'); if (o) C.cancelOrder(s, o.id); }],
   ['auto', 1, (s, r) => C.setAutoServe(s, r() < 0.7)],
   ['autoOrder', 1, (s, r) => C.setAutoOrder(s, Math.floor(r() * 6), { on: r() < 0.6, threshold: 8, cases: 1 })],
-  ['hire', 1, s => { if (s.candidates[0]) C.hire(s, s.candidates[0].id); }],
+  ['hire', 1, s => { if (s.candidates[0]) hired(s, s.candidates[0].id); }],
   ['dismiss', 1, s => { const w = s.staff.find(x => !x.starter && x.status !== 'leaving'); if (w) C.dismiss(s, w.id); }],
   ['build', 1, (s, r) => { if (!C.beginBuild(s).ok) return; C.placeFixture(s, r() < 0.5 ? 'plant' : 'bench', { x: -6 + r() * 12, z: -5 + r() * 10, rot: r() < 0.5 ? 0 : 90 }); C.endBuild(s); }],
   ['restock', 1, s => { const f = s.layout.fixtures.find(x => x.kind === 'shelf'); if (f) C.requestRestock(s, f.id); }],

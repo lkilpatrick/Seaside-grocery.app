@@ -2,6 +2,7 @@
 // and the shop postcard (export/import) round-trips without touching the current shop.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { hired } from './interview.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createState, progressOf, commands as C, stockTotals } from '../public/sim/index.js';
 import { loadProgress, saveProgress, lastSaved, exportShop, importShop, migrate, MIGRATIONS, KEY, KEY_BACKUP, KEY_V1, POSTCARD_MAX } from '../public/sim/save.js';
@@ -84,7 +85,7 @@ test('mid-delivery, mid-restock and mid-checkout: reload and finish, and nothing
   const s = createState({ seed: 'reload', progress: { day: 3, cash: 20000, owned: [] } });
   // Hire a clerk and order milk: the order is paid now and saved straight away.
   const clerk = s.candidates.find(c => c.role === 'clerk') ?? Object.assign(s.candidates[0], { role: 'clerk' });
-  C.hire(s, clerk.id);
+  hired(s, clerk.id);
   assert.ok(C.placeOrder(s, [{ product: 2, cases: 2 }]).ok);
   const paid = s.banked;
   saveProgress(store, progressOf(s));

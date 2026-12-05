@@ -284,3 +284,17 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
 - The helping hand stacks its gift on the shelf when there is no clerk.
 - `public/whats-new.js` shows the once-per-release card.
 - `test/release.test.mjs` holds the ten-day release runs. See `docs/release.md`.
+
+## Job interviews and pay agreements (v0.22.0, issue #30)
+
+- **Candidates** (`candidatesFor` in `sim/staff.js`) now also have a `pay` preference ('weekly' or 'monthly'). It comes from its own seed, so names, jobs and traits did not change. `progress.shopSeed` keeps the shop's seed, so the same people are looking for work after a reload (before, the page's new seed changed them).
+- **Interviews:**
+  - `askCandidate(s, id, question)` records the question in `s.interviews` (saved, cleared each new day) and returns the answer from `answerOf`.
+  - `hire(s, id, {role})` refuses until both required questions are asked. The manager chooses the role, and `STRENGTHS[trait].role` is only a suggestion.
+  - The answer to "best at" is the worker's trait, the same thing that changes how they work, so there is no hidden second bonus. `strong` now fills shelves 30% faster (`stockSpeedOf`).
+- **Pay agreements:**
+  - New hires save `{pay, hiredDay, owed}`. At closing, a worker with an agreement adds the day's wage to `owed`, and on payday (`isPayday`: every 7 or 30 days counting the hire day) `owed` is paid.
+  - Workers without an agreement (older saves) are still paid daily.
+  - Profit still counts wages as they are earned (`todayWages`), and the cash paid is reconciled as before. The summary adds `payday` and `owedLater`.
+  - Leaving moves `owed` into `wagesDue`, which is saved and paid at that closing. A short payday pays what it can and the rest waits in `wagesDue`, as in #14.
+- The view: the Staff room's interview card (`renderInterview` in `game.js`) and the agreement line on each team member.

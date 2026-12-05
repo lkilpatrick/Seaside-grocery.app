@@ -8,6 +8,7 @@ import { gridFor, routeTo, stepWalker, toCell, cellCenter, walkable, reachableFr
 import {
   ROLES, TRAITS, STAFF_LIMIT, CASHIER_SPOT, IDLE_SPOTS, CHEER_TIME, CHEER_COOLDOWN, walkSpeedOf, serveSpeedOf, workerById,
   registerWorker, isPossessed, POSSESS_BOOST, addTask, nextTaskFor, claimTask, startTask, releaseTask, finishTask, taskById, pruneTasks, candidatesFor,
+  stockSpeedOf, QUESTIONS, REQUIRED_QUESTIONS, answerOf, isPayday,
 } from './staff.js';
 import {
   dayGoal, owns, unlockedProducts, patienceFor, slotById, slotsFor, stars,
@@ -410,14 +411,27 @@ export function closeDay(s) {
   s.cash += tips; s.tipJar = 0;
   // Payday, settled exactly once per day (the day number is the settlement id, and it is saved).
   // Wages never take the cash below zero: anything that can't be paid waits for the next payday.
-  const todayWages = wagesSoFar(s), owed = todayWages + s.wagesDue, paidBefore = s.paidDays.includes(s.day);
+  // Workers hired after an interview (issue #30) are paid on their weekly or monthly payday:
+  // what they earn each day is added to what the shop owes them, and paid in full on payday.
+  // Everyone else is paid every day, as before.
+  const todayWages = wagesSoFar(s), paidBefore = s.paidDays.includes(s.day);
+  let owed = s.wagesDue + (t.departedWages ?? 0), payday = [];
+  for (const w of s.staff) {
+    if (w.status === 'leaving') continue;
+    if (!w.pay) { owed += wageOf(w); continue; }
+    if (paidBefore) continue;
+    w.owed = (w.owed ?? 0) + wageOf(w);
+    if (isPayday(w, s.day) && w.owed > 0) { owed += w.owed; payday.push({ id: w.id, name: w.name, amount: w.owed, pay: w.pay }); w.owed = 0; }
+  }
+  if (paidBefore) owed = 0;
   const paid = paidBefore ? 0 : Math.min(owed, Math.max(0, s.cash));
   if (!paidBefore) {
     s.cash -= paid; s.wagesDue = owed - paid; t.wages = paid;
     s.paidDays = [...s.paidDays.slice(-9), s.day];
     for (const w of s.staff) w.shift = 0;
   }
-  const payslips = s.staff.filter(w => w.status !== 'leaving' && !w.starter).map(w => ({ id: w.id, name: w.name }));
+  const owedLater = s.staff.reduce((n, w) => n + (w.status !== 'leaving' && w.pay ? w.owed ?? 0 : 0), 0);
+  const payslips = s.staff.filter(w => w.status !== 'leaving' && !w.starter && (!w.pay || payday.some(p => p.id === w.id))).map(w => ({ id: w.id, name: w.name }));
   // The day's money story. Stock bought, building and upgrades are spending on things the shop keeps
   // (not costs of running it); the cost of the things sold is what counts against profit.
   const gross = t.earn - t.cogs;
@@ -425,7 +439,7 @@ export function closeDay(s) {
     day: s.day, sales: t.sales, earn: t.earn, tips, firstTry: t.firstTry,
     best: t.best, auto: t.auto, stars: stars(s), cashAfter: s.cash, supplies: t.supplies ?? 0, building: t.building ?? 0,
     upgrades: t.upgrades ?? 0, cogs: t.cogs, wages: paid, wagesOwed: owed, wagesDue: s.wagesDue, gross,
-    startCash: s.dayStartCash, endCash: s.cash, payslips,
+    startCash: s.dayStartCash, endCash: s.cash, payslips, payday, owedLater,
   };
   // Operating profit counts today's wages, whether or not they could all be paid yet.
   summary.todayWages = todayWages;
@@ -465,6 +479,7 @@ export function startDay(s) {
   const rescue = helpingHand(s);
   s.bankedStock = stockSnapshot(s);
   s.candidates = candidatesFor(s.seed, s.day, s.staff.map(w => w.name));
+  s.interviews = {};
   s.orderCount = Math.max(s.orderCount, TUTORIAL_ORDERS.length);
   s.spawnedToday = 0; s.nextSpawnAt = s.time;
   return ok([{ type: 'dayStarted', day: s.day, goal: dayGoal(s) }, ...(rescue ? [rescue] : [])]);
@@ -518,6 +533,8 @@ function interrupt(s, worker, events) {
 function sendHome(s, worker) {
   // A helper who leaves is still paid for the time they worked today (at closing).
   s.today.departedWages = (s.today.departedWages ?? 0) + wageOf(worker); worker.shift = 0;
+  // Anything still owed on a weekly or monthly agreement is paid at today's closing (issue #30).
+  if (worker.owed) { s.wagesDue += worker.owed; worker.owed = 0; }
   worker.status = 'leaving'; worker.station = null; worker.dismissPending = false;
   const w = s.walkers.find(x => x.id === worker.walker);
   if (w) { w.state = 'leave'; routeTo(gridFor(s.layout), w, DOOR); }
@@ -550,16 +567,32 @@ function stepWorker(s, worker, dt, events) {
 }
 
 // Hire someone from today's candidates. They walk in from the door to their station.
-export function hire(s, candidateId) {
+// Ask a job seeker one interview question (issue #30). Answers are stable and asking again is fine.
+export function askCandidate(s, candidateId, question) {
   const c = s.candidates.find(x => x.id === candidateId);
   if (!c) return no('That person already found a job.');
+  if (!QUESTIONS[question]) return no('Ask one of the interview questions.');
+  const asked = s.interviews[c.id] ?? [];
+  if (!asked.includes(question)) s.interviews = { ...s.interviews, [c.id]: [...asked, question] };
+  return ok([{ type: 'interviewAnswer', candidate: c, question, answer: answerOf(c, question) }]);
+}
+export const interviewDone = (s, c) => REQUIRED_QUESTIONS.every(q => (s.interviews[c.id] ?? []).includes(q));
+
+// Hire after the interview, into the job the manager chooses (the suggestion is only advice).
+export function hire(s, candidateId, { role } = {}) {
+  const c = s.candidates.find(x => x.id === candidateId);
+  if (!c) return no('That person already found a job.');
+  if (!interviewDone(s, c)) return no('Interview ' + c.name + ' first: ask what they are best at and how they want to be paid.');
+  role = role ?? c.role;
+  if (!ROLES[role]) return no('Choose a job for ' + c.name + '.');
   if (s.staff.filter(w => w.status !== 'leaving').length >= STAFF_LIMIT) return no('Your shop has room for ' + STAFF_LIMIT + ' staff.');
-  if (s.cash < dailyWage(c.role)) return no('Keep at least ' + money(dailyWage(c.role)) + ' for ' + c.name + "'s first payday.");
+  if (s.cash < dailyWage(role)) return no('Keep at least ' + money(dailyWage(role)) + ' for ' + c.name + "'s wages.");
   const w = { id: s.nextWalker++, role: 'staff', state: 'walk', x: DOOR.x, z: DOOR.z, heading: 0, route: [], speed: 1 };
   s.walkers.push(w);
-  const worker = { id: 's' + s.nextStaffId++, name: c.name, role: c.role, trait: c.trait, station: c.role === 'cashier' && !registerWorker(s) ? 'register' : null, starter: false, look: c.look, walker: w.id, status: 'arriving', task: null, cheerUntil: -1, cheerReadyAt: 0, shift: 0 };
+  const worker = { id: 's' + s.nextStaffId++, name: c.name, role, trait: c.trait, pay: c.pay, hiredDay: s.day, owed: 0, station: role === 'cashier' && !registerWorker(s) ? 'register' : null, starter: false, look: c.look, walker: w.id, status: 'arriving', task: null, cheerUntil: -1, cheerReadyAt: 0, shift: 0 };
   s.staff.push(worker);
   s.candidates = s.candidates.filter(x => x !== c);
+  const { [c.id]: _done, ...rest } = s.interviews; s.interviews = rest;
   const events = [{ type: 'staffHired', worker }];
   walkTo(s, worker, spotFor(s, worker), events);
   return ok(events);
@@ -749,7 +782,7 @@ function stepClerk(s, worker, w, arrived, dt, events) {
   if (task.type !== 'restock' || !arrived) return;
   const f = fixtureById(s, task.target);
   if (!f) { abandonRestock(s, worker, task, events); return; }
-  task.wait += dt;
+  task.wait += dt * stockSpeedOf(s, worker);
   if (task.phase === 'fetch' && task.wait >= FETCH_TIME) {
     task.phase = 'carry'; task.wait = 0;
     worker.carrying = { product: f.product, qty: task.qty };

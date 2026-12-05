@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { hired } from './interview.mjs';
 import {
   createState, commands as C, progressOf, saveProgress, loadProgress, gridFor, findPath, shelfPorts, fixtureRect, slotsOfFixture,
   stockOf, stockTotals, fixtureById, PRODUCTS, DOOR, FIXTURE_KINDS, allSlots, takenSlots, patienceFor, STOREROOM_CAP,
@@ -42,7 +43,7 @@ test('build mode stops time; placing a shelf costs once, starts empty and gets r
   balanced(s);
   C.endBuild(s);
   // A clerk fills the new shelf, and shoppers can reach it.
-  C.hire(s, (s.candidates.find(c => c.role === 'clerk') ?? Object.assign(s.candidates[0], { role: 'clerk' })).id);
+  hired(s, (s.candidates.find(c => c.role === 'clerk') ?? Object.assign(s.candidates[0], { role: 'clerk' })).id);
   assert.ok(C.requestRestock(s, f.id).ok);
   const ev = run(s, 90);
   assert.ok(ev.some(e => e.type === 'restocked' && e.fixture === f.id));

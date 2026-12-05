@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { hired } from './interview.mjs';
 import { createState, commands as C, progressOf } from '../public/sim/index.js';
 import { CASHIER_SPOT } from '../public/sim/staff.js';
 import { gridFor, toCell, walkable } from '../public/sim/nav.js';
@@ -8,7 +9,7 @@ const run = (s, seconds, opts = {}, step = 0.1) => { const ev = []; for (let t =
 const day2 = (seed, extra = {}) => createState({ seed, progress: { day: 2, cash: 10000, owned: [], ...extra } });
 const walkerOf = (s, worker) => s.walkers.find(w => w.id === worker.walker);
 const untilServing = s => { for (let t = 0; t < 200 && !s.register.serving; t += 0.1) C.tick(s, 0.1); return s.register.serving; };
-const hireRole = (s, role) => { const c = s.candidates.find(x => x.role === role) ?? Object.assign(s.candidates[0], { role }); return C.hire(s, c.id).events[0].worker; };
+const hireRole = (s, role) => { const c = s.candidates.find(x => x.role === role) ?? Object.assign(s.candidates[0], { role }); return hired(s, c.id).events[0].worker; };
 
 test('taking control mid-sale safely cancels the job: the customer goes back to the front, nobody is charged', () => {
   const s = day2(11);
