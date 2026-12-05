@@ -1,3 +1,4 @@
+import { setupShopFile } from './shop-file.js';
 export const SETTINGS_KEY = 'seaside-groceries-settings-v1';
 export const defaults = Object.freeze({ mute: false, motion: false, large: false, left: false, simple: false });
 
@@ -18,6 +19,7 @@ export function setupSettings(onChange = () => {}) {
     <label><input name="large" type="checkbox"> Larger text</label>
     <label><input name="left" type="checkbox"> Left-handed controls</label>
     <label><input name="simple" type="checkbox"> Simple view</label>
+    <h3>Your shop</h3><div class="settings-shop"></div>
     <button type="button" id="settings-reset">Restore defaults</button>
     <button value="done">Done</button></form>`;
   document.body.append(dialog);
@@ -33,7 +35,9 @@ export function setupSettings(onChange = () => {}) {
   const read = () => readSettings({ getItem: key => localStorage.getItem(key) });
   form.onchange = () => apply(Object.fromEntries(Object.keys(defaults).map(key => [key, form.elements.namedItem(key).checked])), true);
   dialog.querySelector('#settings-reset').onclick = () => apply(defaults, true);
-  button.onclick = () => { dialog.showModal(); onChange(read()); };
+  let shopFile = null;
+  try { shopFile = setupShopFile(dialog.querySelector('.settings-shop'), { onLoaded: () => setTimeout(() => location.reload(), 600) }); } catch (_) {}
+  button.onclick = () => { shopFile?.refresh(); dialog.showModal(); onChange(read()); };
   dialog.onclose = () => onChange(read());
   window.addEventListener('storage', event => { if (event.key === SETTINGS_KEY) apply(read()); });
   apply(read());

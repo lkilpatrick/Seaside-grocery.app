@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   const errors: string[] = [];
@@ -7,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.18.0 · Your shop, your pace')).toBeVisible();
+  await expect(page.getByText('Version 0.19.0 · Your shop is safe')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -41,7 +42,7 @@ async function place(page: Page, x: number, z: number) {
 async function pay(page: Page, type: 'card'|'cash') {
   await page.evaluate(t => { (window as any).seaside.forcePayment(t); document.getElementById('action')!.click(); }, type);
 }
-test('game initializes and renders @live', async ({page}, info) => {
+test('game initializes and renders @live @smoke', async ({page}, info) => {
   await ready(page);
   await expect(page.locator('#money')).toHaveText('$100.00');
   await expect(page.locator('#basket')).toHaveText('Basket: empty');
@@ -1318,4 +1319,52 @@ test('Pip can take a payment with the keypad in phone landscape', async ({page},
   await page.getByRole('button',{name:'Return to manager view'}).click();
   await expect(page.locator('body')).toHaveAttribute('data-mode','manager');
   expect(errors).toEqual([]);
+});
+
+test('@smoke shop postcard: save to a file, refuse a bad file, load a good one after saying yes', async ({page}) => {
+  const fixture = JSON.parse(readFileSync('test/fixtures/save-v0.14.0.json', 'utf8')).save;
+  await page.goto('/');
+  await page.evaluate(s => localStorage.setItem('seaside-groceries-save-v2', JSON.stringify({ ...s, savedAt: Date.now() - 3 * 60000 })), fixture);
+  await page.reload();
+  const box = page.locator('#home-shop-file');
+  await expect(box.locator('.last-saved')).toHaveText('Last saved: 3 minutes ago');
+  // Save: a small JSON file with only the shop in it.
+  const [download] = await Promise.all([page.waitForEvent('download'), box.getByRole('button', { name: /Save shop to a file/ }).click()]);
+  expect(download.suggestedFilename()).toBe('seaside-shop-day-4.json');
+  const card = JSON.parse(readFileSync(await download.path(), 'utf8'));
+  expect(card.kind).toBe('seaside-groceries-shop');
+  expect(card.shop.cash).toBe(fixture.cash);
+  const before = await page.evaluate(() => localStorage.getItem('seaside-groceries-save-v2'));
+  // A bad file is refused and nothing changes.
+  await box.locator('.postcard-file').setInputFiles({ name: 'oops.json', mimeType: 'application/json', buffer: Buffer.from('{"hello":1}') });
+  await expect(box.locator('.postcard-note')).toHaveText('That file is not a shop postcard.');
+  expect(await page.evaluate(() => localStorage.getItem('seaside-groceries-save-v2'))).toBe(before);
+  // A good postcard asks first; "Keep my shop" changes nothing.
+  const other = { ...card, shop: { ...card.shop, day: 9, cash: 98765 } };
+  await box.locator('.postcard-file').setInputFiles({ name: 'shop.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(other)) });
+  await expect(box.locator('.postcard-confirm')).toContainText('(Day 4, $312.75) for the postcard shop (Day 9, $987.65)');
+  await box.getByRole('button', { name: 'Keep my shop' }).click();
+  expect(await page.evaluate(() => localStorage.getItem('seaside-groceries-save-v2'))).toBe(before);
+  await box.locator('.postcard-file').setInputFiles({ name: 'shop.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(other)) });
+  await box.getByRole('button', { name: 'Yes, load it' }).click();
+  await expect(page.locator('#my-shop')).toBeVisible();
+  const saved = await page.evaluate(() => ({ main: JSON.parse(localStorage.getItem('seaside-groceries-save-v2')!), backup: JSON.parse(localStorage.getItem('seaside-groceries-save-v2-backup')!) }));
+  expect([saved.main.day, saved.main.cash, saved.backup.day]).toEqual([9, 98765, 4]);
+  // And the game opens the postcard shop.
+  await page.goto('/game.html');
+  await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
+  await expect(page.locator('#day')).toHaveText('9');
+});
+
+test('a damaged save with a good backup opens the backup, and Settings shows when it was saved', async ({page}) => {
+  const fixture = JSON.parse(readFileSync('test/fixtures/save-v0.18.0.json', 'utf8')).save;
+  await page.goto('/');
+  await page.evaluate(s => { localStorage.setItem('seaside-groceries-save-v2', '{"version":2,"day":'); localStorage.setItem('seaside-groceries-save-v2-backup', JSON.stringify({ ...s, savedAt: Date.now() })); }, fixture);
+  await page.goto('/game.html');
+  await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
+  await expect(page.locator('#save-notice')).toBeHidden();
+  await expect(page.locator('#day')).toHaveText(String(fixture.day));
+  await expect(page.locator('#money')).toHaveText('$312.75');
+  await page.locator('#settings-open').click();
+  await expect(page.locator('.settings-dialog .last-saved')).toHaveText(/Last saved: just now|Not saved/);
 });

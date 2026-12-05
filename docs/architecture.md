@@ -271,3 +271,7 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
 - Serve a manager-only day. Take control of Pip, complete a checkout and return to the manager view.
 - Adjust sound, motion, text size and handedness. Return home and reopen the shop to check persistence and restore defaults.
 - Repeat on iOS Safari and Android Chrome with display cutouts if devices are available.
+
+## Durable saves (v0.19.0, issue #19)
+
+`sim/save.js` writes verified snapshots with a revision and a backup, migrates through a registry with fixtures for each release, and exports and imports "shop postcards". `public/shop-file.js` is the shared postcard and "Last saved" UI (home page and Settings). Full details in `docs/saves.md`.

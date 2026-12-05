@@ -60,12 +60,18 @@ export function validateProgress(p) {
   };
 }
 
-// v1 (Seaside Days v0.3.0): { day, cash, owned, served, best }.
-const MIGRATIONS = {
+// Migration registry: one step per save format, applied in order up to STATE_VERSION.
+// Format 1 is Seaside Days v0.3.0: { day, cash, owned, served, best } with no version field.
+// Format 2 (v0.4.0 onward) only ever gained optional fields, which validateProgress fills in,
+// so every v2 save from any release loads directly. A new format must add a step here and a
+// fixture in test/fixtures/ (see docs/saves.md).
+export const MIGRATIONS = {
   1: v1 => ({ version: 2, day: v1.day, cash: v1.cash, owned: v1.owned, served: v1.served, best: v1.best }),
 };
 export function migrate(data) {
-  let d = data, v = d?.version ?? 1;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  let d = data, v = d.version ?? 1;
+  if (!Number.isInteger(v) || v < 1 || v > STATE_VERSION) return null;
   while (v < STATE_VERSION) {
     if (!MIGRATIONS[v]) return null;
     d = MIGRATIONS[v](d); v = d.version;
@@ -96,15 +102,58 @@ export function loadProgress(storage) {
   return { progress: null, source: 'new' };
 }
 
-export function saveProgress(storage, progress) {
+// Writes a validated snapshot. The previous readable save becomes the backup, the
+// revision counts up, and the new save is read back: if it does not read back
+// cleanly, the previous one is put back and the save reports failure.
+export function saveProgress(storage, progress, now = Date.now()) {
   const clean = validateProgress(progress);
   if (!clean) return { ok: false, reason: 'invalid' };
+  let previous = null;
   try {
-    const previous = storage.getItem(KEY);
-    if (previous != null && read(storage, KEY).progress) storage.setItem(KEY_BACKUP, previous);
-    storage.setItem(KEY, JSON.stringify({ version: STATE_VERSION, ...clean, savedAt: Date.now() }));
-    return { ok: true };
-  } catch (_) { return { ok: false, reason: 'storage' }; }
+    previous = storage.getItem(KEY);
+    const good = previous != null && read(storage, KEY).progress;
+    if (good) storage.setItem(KEY_BACKUP, previous);
+    const rev = (good ? envelope(previous).rev : envelope(storage.getItem(KEY_BACKUP)).rev) + 1;
+    const text = JSON.stringify({ version: STATE_VERSION, rev, savedAt: now, ...clean });
+    storage.setItem(KEY, text);
+    if (storage.getItem(KEY) !== text || !read(storage, KEY).progress) throw new Error('verify');
+    return { ok: true, rev, savedAt: now };
+  } catch (e) {
+    if (e?.message === 'verify') { try { if (previous != null) storage.setItem(KEY, previous); else storage.removeItem(KEY); } catch (_) {} }
+    return { ok: false, reason: 'storage' };
+  }
+}
+
+// Revision and time of a stored save text (0 when unknown).
+function envelope(text) {
+  try { const d = JSON.parse(text); return { rev: Number.isInteger(d?.rev) && d.rev >= 0 ? d.rev : 0, savedAt: Number.isFinite(d?.savedAt) ? d.savedAt : null }; }
+  catch (_) { return { rev: 0, savedAt: null }; }
+}
+// When the shop was last saved on this device, or null.
+export function lastSaved(storage) {
+  try { const raw = storage.getItem(KEY); return raw != null && read(storage, KEY).progress ? envelope(raw) : null; } catch (_) { return null; }
+}
+
+// A "shop postcard": the whole shop as a small JSON file the player can keep.
+// Only game data goes in (no device, browser or personal details), and loading one
+// only ever reads and checks it: the current shop changes only after the player says yes.
+export const POSTCARD_KIND = 'seaside-groceries-shop';
+export const POSTCARD_MAX = 256 * 1024;
+export function exportShop(progress, now = Date.now()) {
+  const shop = validateProgress(progress);
+  if (!shop) return null;
+  return JSON.stringify({ kind: POSTCARD_KIND, version: STATE_VERSION, exportedAt: new Date(now).toISOString(), shop }, null, 1);
+}
+export function importShop(text) {
+  const no = reason => ({ ok: false, reason });
+  if (typeof text !== 'string') return no('That file is not a shop postcard.');
+  if (text.length > POSTCARD_MAX) return no('That file is too big to be a shop postcard.');
+  let d;
+  try { d = JSON.parse(text); } catch (_) { return no('That file is not a shop postcard.'); }
+  if (!d || typeof d !== 'object' || d.kind !== POSTCARD_KIND || !d.shop || typeof d.shop !== 'object' || Array.isArray(d.shop)) return no('That file is not a shop postcard.');
+  if (Number.isInteger(d.version) && d.version > STATE_VERSION) return no('That postcard is from a newer version of the game. Update the game first.');
+  const progress = validateProgress(migrate({ ...d.shop, version: d.version }));
+  return progress ? { ok: true, progress } : no('That postcard is damaged, so it cannot be loaded.');
 }
 
 export function resetProgress(storage) {

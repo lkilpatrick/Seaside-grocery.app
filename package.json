@@ -4,7 +4,7 @@
   "scripts": {
     "test": "playwright test",
     "test:unit": "node --test test/*.test.mjs",
-    "test:live": "playwright test --grep @live",
+    "test:live": "playwright test --grep @live --project=desktop --project=mobile-chromium",
     "check:assets": "node scripts/check-assets.mjs",
     "assets:inventory": "node scripts/asset-inventory.mjs"
   },

@@ -10,3 +10,12 @@ body[data-setting-large] :is(.settings-dialog,.shop-dialog){font-size:1.2rem}
 body[data-setting-motion] *,body[data-setting-motion] *::before,body[data-setting-motion] *::after{animation-duration:.001ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
 body[data-setting-large] main{font-size:1.2rem}
 body[data-setting-large] .play{white-space:normal!important}
+
+.settings-dialog h3{margin:14px 0 4px;font-size:1rem}
+.shop-file p{margin:6px 0}.shop-file .last-saved{font-weight:800}.shop-file-help{font-size:.92em}
+.shop-file button{min-height:44px;padding:8px 13px;border:0;border-radius:9px;background:#226d70;color:#fff;font:inherit;font-weight:700;cursor:pointer;margin:4px 4px 4px 0}
+.shop-file button:disabled{opacity:.5;cursor:default}
+.shop-file .postcard-no{background:#fff;color:#226d70;border:2px solid #226d70}
+.postcard-confirm{background:#fff3c4;border-radius:12px;padding:8px 10px;margin-top:6px}
+.postcard-confirm[hidden]{display:none}.postcard-note:empty{display:none}
+#home-tip{background:#fff3c4;border-radius:10px;padding:8px 10px}#home-tip[hidden]{display:none}
