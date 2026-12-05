@@ -146,6 +146,17 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
 - **Weekly or monthly pay:** new helpers earn the same each day, but are paid on their payday (every 7 or 30 game days). The Staff room shows what they have earned so far and their next payday. If someone leaves, everything they are owed is paid at closing. Helpers hired before this update keep being paid every day.
 - Today's job seekers are now the same people after a reload.
 
+## Clearer tutorial (v0.30.0)
+From playing the whole tutorial on an iPad:
+- **Pelly points at things in the shop:** a bouncing arrow and a pulsing ring mark the register, Pip, the shelf to use or a plot for sale, and the camera glides over if it is off screen.
+- **Pelly helps inside screens:** the staff room (interview, pick Stock clerk, Hire), the order screen (+ then pay) and the first checkout ("Tap the numbers, like 3 . 5 0") each show Pelly's line and glow the next button.
+- **Hiring a stock clerk can't go wrong:** during that step the clerk job starts picked.
+- **One voice at a time:** the hint bar stays quiet while Pelly is talking.
+- **Day 1 teaches the math first:** Auto serve appears at Pelly's Auto serve step. As Pip, Pelly suggests trying Checkout before going back; once Pip serves, the last step says to help shoppers find their things.
+- **"Open the next day" is at the top** of the closing card, above the upgrades.
+- **Restock step** asks for a shelf that is not full (and the arrow picks one).
+- **Fixed:** the register screen no longer has the till's little display poking through it.
+
 ## Easy Auto serve (v0.29.0)
 - **One-tap Auto serve button** under the speed button. On Day 1 it appears (glowing) when Pelly asks you to turn on Auto serve; from Day 2 it is always there when you have a cashier.
 - **Taps on cards are never lost:** cards (like the register card) used to rebuild every second or two in a busy shop, and on an iPad a tap that landed during a rebuild did nothing. Now a card holds still while a finger is on it.

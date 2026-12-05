@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.29.0 · Easy Auto serve')).toBeVisible();
+  await expect(page.getByText('Version 0.30.0 · Clearer tutorial')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -508,8 +508,8 @@ test('Day 1 can be finished from the manager view without walking, using auto se
   await expect.poll(() => page.evaluate(() => (window as any).seaside.state().shoppers[0]?.state), {timeout:30000}).toBe('waiting-help');
   await helpTutorial();
   await tapScreen(page,info,'register');
-  await page.getByRole('button',{name:'Auto serve: Off'}).click();
-  await expect(page.getByRole('button',{name:'Auto serve: On'})).toHaveAttribute('aria-pressed','true');
+  await page.locator('#sel-actions').getByRole('button',{name:'Auto serve: Off'}).click();
+  await expect(page.locator('#sel-actions').getByRole('button',{name:'Auto serve: On'})).toHaveAttribute('aria-pressed','true');
   await expect(async () => {
     await helpTutorial();
     expect(await page.locator('#day-panel').isVisible()).toBe(true);
@@ -544,7 +544,7 @@ test('Back keeps the same payment, and Pip cannot serve while you are', async ({
   // While the register is open, switching on auto serve does not start a second service.
   await page.getByRole('button',{name:'Back'}).click();
   await openRegister(page,info);
-  await page.getByRole('button',{name:'Auto serve: Off'}).click();
+  await page.locator('#sel-actions').getByRole('button',{name:'Auto serve: Off'}).click();
   await expect.poll(() => page.evaluate(() => !!(window as any).seaside.state().register.serving), {timeout:20000}).toBe(true);
   await expect(page.getByRole('button',{name:'Serve customer'})).toBeDisabled();
   await expect(page.locator('#select-card')).toContainText('Pip is serving Alex');
@@ -1008,7 +1008,7 @@ test('buy the seaside annex, build a sunscreen shelf in it, and it is still ther
   // You can walk into the annex where the wall used to be.
   await page.getByRole('button',{name:'Walk in'}).click();
   await page.evaluate(() => (window as any).seaside.place(7.8, -1, Math.PI / 2));
-  if (info.project.name !== 'mobile-chromium') { await page.keyboard.down('w'); await page.waitForTimeout(1500); await page.keyboard.up('w'); expect((await page.evaluate(() => (window as any).seaside.camera())).x).toBeGreaterThan(8.2); }
+  if (info.project.name !== 'mobile-chromium') { await page.keyboard.down('w'); await expect.poll(async () => (await page.evaluate(() => (window as any).seaside.camera())).x, {timeout: 15000}).toBeGreaterThan(8.2); await page.keyboard.up('w'); }
   await page.reload();
   await expect(page.locator('#loading')).toBeHidden({timeout:30000});
   expect((await S(page)).layout.plots).toEqual(['base','annex']);
@@ -1116,9 +1116,15 @@ test('a brand new manager follows Pelly: look, a shelf, help, serve, Pip helps, 
   await expect(page.locator('#select-card')).toBeHidden();
   // Serve Alex at the register (the math).
   await expect.poll(async () => (await S(page)).shoppers[0]?.atCounter, {timeout:30000}).toBe(true);
+  // A bouncing arrow marks the register, and the hint bar stays quiet while Pelly talks.
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.guideArrow())).toMatchObject({x: 5.4, z: -3.9});
+  await expect(page.locator('#hint')).toBeHidden();
   await openRegister(page, info);
+  // Day 1 teaches the math first: no Auto serve on the register card yet.
+  await expect(page.locator('#sel-actions').getByRole('button',{name:/^Auto serve/})).toHaveCount(0);
   await page.evaluate(() => (window as any).seaside.forcePayment('card'));
   await page.getByRole('button',{name:'Serve customer'}).click();
+  await expect(page.locator('#panel .panel-guide')).toContainText('Add up the prices');
   await page.locator('#answer').fill('3.50');
   await page.getByRole('button',{name:'Confirm'}).click();
   await expect.poll(async () => (await S(page)).guide.done).toContain('serve');
@@ -1136,9 +1142,9 @@ test('a brand new manager follows Pelly: look, a shelf, help, serve, Pip helps, 
   await expect(page.locator('#staff-btn')).toBeVisible();
   await page.getByRole('button',{name:'🧾 Pip'}).click();
   await page.getByRole('button',{name:'🎮 Take control'}).click();
-  await expect(page.locator('#guide-text')).toHaveText('Tap Return to manager to come back.');
+  await expect(page.locator('#guide-text')).toHaveText("You're Pip! Tap Checkout to serve someone, then tap Return to manager.");
   await page.getByRole('button',{name:'Return to manager view'}).click();
-  await expect(guide).toHaveText('Serve everyone to finish the day!');
+  await expect(guide).toHaveText('Help shoppers find their things. Pip will serve them!');
   expect(errors).toEqual([]);
 });
 
@@ -1614,4 +1620,40 @@ test('the register card holds still while a finger is on it, so a tap is never l
   expect(await before!.evaluate((e: Element) => e.isConnected)).toBe(true);
   await page.mouse.up();
   await expect.poll(() => page.evaluate(() => (window as any).seaside.state().register.auto)).toBe(true);
+});
+
+test('on Day 2 Pelly walks you through hiring a stock clerk and ordering a box, inside the panels', async ({page},info) => {
+  test.setTimeout(120000);
+  const day1 = ['look','shelf','help','serve','auto','possess','return','closeDay'];
+  await seedStock(page, 12, false, 30, { guide: { done: day1, paid: [], skipped: false, name: 'Pelly', color: '#f4f1ea', hat: 'captain' } });
+  await page.goto('/game.html?guide=keep');
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  await expect(page.locator('#guide-text')).toHaveText('Tap Staff, interview someone, and hire a stock clerk.');
+  await page.locator('#staff-btn').click();
+  await expect(page.locator('#staff-panel .panel-guide')).toContainText('stock clerk');
+  const interview = page.locator('#staff-candidates').getByRole('button',{name:/^Interview /}).first();
+  await expect(interview).toHaveClass(/guide-glow/);
+  await interview.click();
+  await page.getByRole('button',{name:'What are you best at?'}).click();
+  await page.getByRole('button',{name:'Would you like to be paid every week or every month?'}).click();
+  // The clerk job starts picked, and the Hire button glows.
+  await expect(page.getByRole('button',{name:/Stock clerk/})).toHaveAttribute('aria-pressed','true');
+  const hire = page.getByRole('button',{name:/^✓ Hire .* as stock clerk/});
+  await expect(hire).toHaveClass(/guide-glow/);
+  await hire.click();
+  await page.getByRole('button',{name:'Back to the shop'}).click();
+  await expect(page.locator('#guide-text')).toHaveText('Tap a shelf that is not full, then press Restock now.');
+  // The arrow points at a shelf that can be restocked (milk, which is not full).
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.guideArrow()?.x)).toBe(-1);
+  await tapUntil(page, info, 'shelf', 2, 'Milk');
+  await page.getByRole('button',{name:'📦 Restock now'}).click();
+  await expect(page.locator('#guide-text')).toHaveText('Tap Order and buy a box from Harbor Wholesale.');
+  await page.getByRole('button',{name:'Close',exact:true}).click().catch(() => {});
+  await page.locator('#order-btn').click();
+  await expect(page.locator('#order-panel .panel-guide')).toContainText('Tap + to add a box');
+  const plus = page.locator('#supply-list button.guide-glow');
+  await expect(plus).toHaveCount(1);
+  await plus.click();
+  await expect(page.locator('#order-panel .panel-guide')).toContainText('pay for your box');
+  await expect(page.locator('#order-place')).toHaveClass(/guide-glow/);
 });
