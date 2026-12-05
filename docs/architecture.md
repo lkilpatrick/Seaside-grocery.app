@@ -299,6 +299,13 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
   - Leaving moves `owed` into `wagesDue`, which is saved and paid at that closing. A short payday pays what it can and the rest waits in `wagesDue`, as in #14.
 - The view: the Staff room's interview card (`renderInterview` in `game.js`) and the agreement line on each team member.
 
+## Comic look (v0.25.0)
+
+- **Shading:** `BANDS` is now two hard steps plus a small shine. Shadows get screen-space halftone dots (`HALFTONE`: a 45 degree grid of round dots, only where the light is in the shadow step).
+- **Ink:** near-black `INK`, sampled at 8 neighbors `lineWidth` pixels away (1.5 to 3, from screen height). Depth silhouettes are full strength; normal creases are capped at 0.35 so boxy models are not outlined facet by facet. Distance fade keeps at least 40% of the line.
+- **Color:** the ink pass also lifts saturation by 1.28; drawn mode uses contrast 1.12.
+- **Ceiling:** lowered to overlap the wall tops; the old 2.5 cm slit showed as a dotted ink line in walk view.
+
 ## Drawn look (v0.24.0)
 
 - **Where:** `public/render/look.js`, only rendering. `setupLook(B, scene, camerasOf)` returns `{ set, isOn, hasOutlines }`; `game.js` calls `set()` from the settings callback (`classic` pref or `?look=classic` turns it off).
