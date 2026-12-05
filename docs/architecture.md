@@ -257,3 +257,17 @@ Shelf stock uses one thin instance mesh per product where supported. The existin
 ### v0.17.1 · Fixture alignment
 
 The basket sits inside the register worktop and the sign backing meets the top of the shelf shell. Both changes are in the view.
+
+## v0.18.0 · Mobile controls and accessibility
+
+The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the total simulated time per frame. The build and modal pause paths share that clock. Audio waits for a trusted input event and reads the same mute setting as the homepage.
+
+`public/settings.js` stores preferences under `seaside-groceries-settings-v1`. It leaves gameplay data on the existing save key. Shop list routes to existing manager selection cards. Build supports the arrow keys for placement and a fixture picker for moving or selling. Place and Move here explicitly commit changes. Interrupted gestures clear the pointer state and cancel a held worker without moving them.
+
+### Phone verification checklist
+
+- Use widths from 320 to 430 CSS px in portrait and rotate to landscape during play. Check that the manager buttons, context card, Build controls and checkout keypad fit and scroll.
+- Tap a shelf, pan, then pinch. Interrupt a drag by switching apps or opening a menu, and tap another shelf after returning.
+- Serve a manager-only day. Take control of Pip, complete a checkout and return to the manager view.
+- Adjust sound, motion, text size and handedness. Return home and reopen the shop to check persistence and restore defaults.
+- Repeat on iOS Safari and Android Chrome with display cutouts if devices are available.

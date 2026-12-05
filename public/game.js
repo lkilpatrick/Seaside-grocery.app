@@ -1,4 +1,5 @@
 import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
+import { setupSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
 (async () => {
 'use strict';
@@ -537,7 +538,8 @@ sphere('player hand',0,0,.09,.14,.12,.22,M.skin,hand);
 const carried=node('held product',-.075,.07,.24,hand);
 const reticle=mesh('item highlight','CreateTorus',{diameter:.43,thickness:.025,tessellation:18},0,0,0,material('target gold','#F9D05D',{emissive:'#B98C28'}));reticle.setEnabled(false);
 const keys=new Set(),pressedPointers=new Map();
-const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
+let reduceMotion=motionPreference.matches, audioUnlocked=false;
 let vx=0,vz=0,look=null,audio=null,successTimer=null;
 const touchMode=matchMedia('(pointer: coarse)');
 const stick=$('mobile-move'),stickBase=$('stick-base'),knob=$('stick-knob');
@@ -567,10 +569,9 @@ function persist(){if(!saveAllowed)return;const r=saveProgress(storage,progressO
 // Runs a simulation command, then lets the view react to what happened.
 function run(name,...args){const r=Cmd[name](S,...args);if(r.ok)for(const e of r.events)onEvent(e);return r;}
 function applyUpgrades(){if(owned.has('bunting'))buildBunting();if(owned.has('aquarium'))buildAquarium();if(owned.has('freezer'))buildFreezer();if(owned.has('bell'))buildBell();}
-function tone(ok=true){if(!soundOn)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio ||=new AC();if(audio.state==='suspended')audio.resume().catch(()=>{});const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.setValueAtTime(ok?620:190,audio.currentTime);o.frequency.exponentialRampToValueAtTime(ok?900:130,audio.currentTime+.1);g.gain.setValueAtTime(.045,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.14);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.16);}catch(_){}}
-function chime(notes,type='triangle',len=.13){if(!soundOn)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio ||=new AC();if(audio.state==='suspended')audio.resume().catch(()=>{});
+function tone(ok=true){if(!soundOn||!audioUnlocked)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio ||=new AC();if(audio.state==='suspended')audio.resume().catch(()=>{});const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.setValueAtTime(ok?620:190,audio.currentTime);o.frequency.exponentialRampToValueAtTime(ok?900:130,audio.currentTime+.1);g.gain.setValueAtTime(.045,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.14);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.16);}catch(_){}}
+function chime(notes,type='triangle',len=.13){if(!soundOn||!audioUnlocked)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio ||=new AC();if(audio.state==='suspended')audio.resume().catch(()=>{});
   notes.forEach((f,i)=>{const t=audio.currentTime+i*len*.85,o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.06,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+len*1.6);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+len*1.7);});}catch(_){}}
-$('sound').onclick=()=>{soundOn=!soundOn;$('sound').setAttribute('aria-pressed',String(soundOn));$('sound').textContent=soundOn?'♪':'×';if(soundOn)tone();};
 const validOrder=()=>!!head();
 function updateOrder(){
   const list=$('order-list');list.replaceChildren();const order=F();
@@ -583,6 +584,7 @@ function moodFace(f){return f>.6?'😀':f>.3?'🙂':f>0?'😐':'😴';}
 function updateMood(){
   const o=F(),f=o?Math.max(0,o.patience/o.maxPatience):1;
   $('mood').textContent=o?moodFace(f):'';
+  $('patience-label').textContent=!o?'':f>.6?'Happy':f>.3?'Waiting':f>0?'Please hurry':'Tired';
   const bar=$('patience-bar');bar.style.transform='scaleX('+f.toFixed(3)+')';bar.className=f>.6?'':f>.3?'mid':'low';
   $('streak').hidden=S.today.streak<2;$('streak').textContent='🔥 '+S.today.streak+' in a row';
 }
@@ -732,6 +734,7 @@ function showCheckout(c){
   clearBelt();basketProducts(S,shopperById(S,c.shopper)).slice(0,6).forEach((p,i)=>{const slot=node('belt item',4.43+(i%3)*.48,1.19,-4.12+Math.floor(i/3)*.42,beltRoot);productModel(products[p],slot,.80);});
   monitor(c.card?'CARD PAYMENT':'CASH PAYMENT',c.card?'ENTER TOTAL':'PAID '+money(c.paid));
   say(meshOf(shopperById(S,c.shopper)),c.card?'💳 Card, please!':'💵 Here you go!');
+  overlayOrigins.set($('panel'),document.activeElement);
   $('panel').hidden=false;clearInput();$('undo').disabled=true;
   if(!matchMedia('(pointer: coarse)').matches)$('answer').focus({preventScroll:true});
 }
@@ -1068,12 +1071,22 @@ function renderBuild(){
     const b=document.createElement('button');b.type='button';b.textContent=products[i].emoji+' '+products[i].name;b.setAttribute('aria-pressed',String(tool.product===i));
     b.onclick=()=>{tool.product=i;buildProduct=i;showGhost();renderBuild();};prods.append(b);
   }
+  const fixtureSelect=$('build-fixture');
+  fixtureSelect.hidden=!!tool;
+  fixtureSelect.replaceChildren(new Option('Choose a fixture',''));
+  const labels=new Map();
+  for(const f of S.layout.fixtures)if(!FIXTURE_KINDS[f.kind].fixed){
+    const label=f.product!=null?products[f.product].name:FIXTURE_KINDS[f.kind].name;
+    const count=(labels.get(label)||0)+1;labels.set(label,count);
+    fixtureSelect.add(new Option(count>1?label+' '+count:label,f.id));
+  }
+  fixtureSelect.value=buildSel??'';
   const st=$('build-status'),acts=$('build-actions');acts.replaceChildren();st.className='';
   const btn=(label,fn,{primary=false,enabled=true,cls=''}={})=>{const b=cardButton(label,fn,enabled,primary);if(cls)b.classList.add(cls);acts.append(b);return b;};
   if(tool){
     const kind=FIXTURE_KINDS[tool.kind],chk=showGhost();
     if(kind.needsProduct&&tool.product==null)st.textContent='What will this shelf sell? Choose below.';
-    else if(tool.x==null)st.textContent=(tool.mode==='move'?'Tap where the ':'Tap the floor where the ')+kind.name.toLowerCase()+' should go.';
+    else if(tool.x==null)st.textContent=(tool.mode==='move'?'Tap where the ':'Tap the floor where the ')+kind.name.toLowerCase()+' should go. You can use the arrow keys.';
     else if(chk.ok){st.textContent='✓ Fits here'+(chk.cost?' · '+money(chk.cost):' · moving is free');st.className='good';}
     else{st.textContent='✕ '+chk.reason;st.className='bad';}
     btn('⟳ Turn',()=>{tool.rot=tool.rot===90?0:90;showGhost();renderBuild();});
@@ -1097,12 +1110,10 @@ function placeTool(){
   if(!r.ok){setBuildStatus(r.reason);tone(false);return;}
   tool=null;showGhost();renderBuild();
 }
-function buildTapAt(clientX,clientY,mouse){
+function buildTapAt(clientX,clientY){
   if(tool){
     const p=floorPoint(clientX,clientY);if(!p)return;
     const x=snap(p.x),z=snap(p.z);
-    // With a mouse, clicking the spot the ghost is already on places it.
-    if(mouse&&tool.x===x&&tool.z===z&&showGhost()?.ok){placeTool();return;}
     tool.x=x;tool.z=z;renderBuild();return;
   }
   const r=canvas.getBoundingClientRect();
@@ -1129,7 +1140,10 @@ function exitBuild(){
   persist();refresh();
 }
 $('build-btn').onclick=enterBuild;$('build-done').onclick=exitBuild;$('build-undo').onclick=()=>{const r=run('undoBuild');if(!r.ok)toast(r.reason);};
-function modalOpen(){return !$('panel').hidden||!$('day-panel').hidden||!$('save-notice').hidden||!$('staff-panel').hidden||!$('order-panel').hidden;}
+const overlayIds=['save-notice','order-panel','staff-panel','day-panel','panel'];
+function activeOverlay(){return overlayIds.map($).find(el=>!el.hidden);}
+function modalOpen(){return !!activeOverlay()||!!document.querySelector('dialog[open]');}
+
 // If the saved shop could not be read, ask before replacing it.
 if(!saveAllowed){
   $('save-notice').hidden=false;
@@ -1182,7 +1196,7 @@ function resetStick(){
   stickBase.classList.remove('active');stickBase.style.transform='';knob.style.transform='translate(-50%,-50%)';
   if(old&&stick.hasPointerCapture(old.id))stick.releasePointerCapture(old.id);
 }
-function clearInput(){keys.clear();pressedPointers.clear();const old=look;look=null;if(old&&canvas.hasPointerCapture(old.id))canvas.releasePointerCapture(old.id);resetStick();vx=0;vz=0;document.querySelectorAll('[data-key]').forEach(b=>b.classList.remove('active'));}
+function clearInput(){cancelManagerGesture();keys.clear();pressedPointers.clear();const old=look;look=null;if(old&&canvas.hasPointerCapture(old.id))canvas.releasePointerCapture(old.id);resetStick();vx=0;vz=0;document.querySelectorAll('[data-key]').forEach(b=>b.classList.remove('active'));}
 function updateStick(x,y){
   if(!joystick)return;
   const dx=x-joystick.x,dy=y-joystick.y,d=Math.hypot(dx,dy),radius=joystick.radius;
@@ -1210,8 +1224,29 @@ for(const event of ['pointerup','pointercancel','lostpointercapture'])stick.addE
 });
 
 window.addEventListener('keydown',e=>{
-  const k=e.key.toLowerCase();if(modalOpen()){if(k==='escape'&&!$('panel').hidden&&!$('close').disabled)close();return;}
+  const k=e.key.toLowerCase();
+  if(document.querySelector('dialog[open]'))return;
+  const overlay=activeOverlay();
+  if(overlay){
+    if(k==='escape')closeOverlay(overlay);
+    if(k==='tab'){
+      const stops=[...overlay.querySelectorAll('button,input,select,textarea,a[href],summary,[tabindex]')]
+        .filter(el=>!el.disabled&&el.tabIndex>=0&&el.getClientRects().length);
+      const first=stops[0],last=stops.at(-1);
+      if(e.shiftKey&&document.activeElement===first&&last){e.preventDefault();last.focus();}
+      if(!e.shiftKey&&document.activeElement===last&&first){e.preventDefault();first.focus();}
+    }
+    return;
+  }
+  if(e.target.closest?.('input,textarea,select,[contenteditable]'))return;
+  if(k==='escape'&&selected&&!building&&mode==='manager'){select(null);$('manager-list').focus();return;}
   if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','shift'].includes(k))e.preventDefault();
+  if(building&&tool&&['arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
+    tool.x=snap((tool.x??mgr.target.x)+(Number(k==='arrowright')-Number(k==='arrowleft'))*.5);
+    tool.z=snap((tool.z??mgr.target.z)+(Number(k==='arrowup')-Number(k==='arrowdown'))*.5);
+    renderBuild();
+    return;
+  }
   if(k==='escape'&&building&&!e.repeat){if(tool){tool=null;showGhost();renderBuild();}else exitBuild();return;}
   if(k==='escape'&&mode==='walk'&&!e.repeat){returnToManager();return;}
   if(k==='e'&&!e.repeat){interact();return;}keys.add(k);
@@ -1295,7 +1330,9 @@ function renderSelection(){
   const card=$('select-card'),pos=selectedPosition(selected);
   if(!selected||!pos||mode!=='manager'||building){card.hidden=true;selRing.setEnabled(false);return;}
   selRing.setEnabled(true);selRing.position.set(pos.x,.04,pos.z);selRing.scaling.set(pos.w,1,pos.d);
-  const actions=$('sel-actions');actions.replaceChildren();let title='',text='',note='';
+  const actions=$('sel-actions'),focused=actions.contains(document.activeElement)?document.activeElement:null;
+  const focusName=focused?.getAttribute('aria-label')||focused?.textContent;
+  actions.replaceChildren();let title='',text='',note='';
   if(selected.kind==='shelf'){
     const f=selected.fixture?fixtureById(S,selected.fixture):fixtureForProduct(S,selected.product),st=f&&stockOf(S,f.id);
     if(!st){select(null);return;}
@@ -1391,6 +1428,11 @@ function renderSelection(){
   }
   actions.append(cardButton('Close',()=>select(null)));
   const gl=selected.kind!=='guide'&&cardGuide();if(gl)actions.prepend(gl);
+  card.hidden=false;
+  if(focused?.tagName==='BUTTON'){
+    const buttons=[...actions.querySelectorAll('button:not(:disabled)')];
+    (buttons.find(b=>(b.getAttribute('aria-label')||b.textContent)===focusName)||buttons[0])?.focus({preventScroll:true});
+  }
   $('sel-title').textContent=title;$('sel-text').textContent=text;$('sel-note').textContent=note;$('sel-note').hidden=!note;card.hidden=false;refreshGuide();
 }
 function updateToggle(){
@@ -1450,12 +1492,24 @@ function returnToManager(){
   if(was){const back=savedPose||poseOf();savedPose=null;const w=S.walkers.find(x=>x.id===was.walker);glide(closeTo(w?w.x:back.x,w?w.z:back.z),back,()=>toast(was.name+' is back to work.',1600));}
 }
 $('center-view').onclick=()=>{centerCamera();updateCutaway();};
+$('speed').onclick=()=>{simClock.speed=simClock.speed===1?2:1;const speed=simClock.speed+'×';$('speed').textContent=speed;$('speed').setAttribute('aria-label','Speed: '+speed);};
 $('pause').onclick=()=>{userPaused=!userPaused;barLabel('pause',userPaused?'▶':'⏸',userPaused?'Play':'Pause');$('pause').setAttribute('aria-pressed',String(userPaused));$('paused-chip').hidden=!userPaused;if(userPaused)clearInput();};
 // Touch and mouse gestures for the manager camera. A small movement threshold separates taps from drags.
 const touches=new Map();let gesture=null;
 const TAP_SLOP=9;
 // The Helping Hand: press and hold a worker for half a second to pick them up, then drag and drop.
 const HOLD_MS=450;let holdTimer=null,carrying=null;
+function cancelManagerGesture(){
+  clearTimeout(holdTimer);holdTimer=null;gesture=null;
+  if(carrying){
+    const {mesh,worker}=carrying,w=S.walkers.find(x=>x.id===worker.walker);
+    mesh.carried=false;mesh.tag=null;
+    if(w){mesh.x=w.x;mesh.z=w.z;mesh.root.position.set(w.x,0,w.z);}
+    carrying=null;
+  }
+  const ids=[...touches.keys()];touches.clear();
+  for(const id of ids)if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+}
 function floorPoint(clientX,clientY){const r=canvas.getBoundingClientRect();const ray=scene.createPickingRay(clientX-r.left,clientY-r.top,B.Matrix.Identity(),mgr);if(Math.abs(ray.direction.y)<1e-4)return null;const t=-ray.origin.y/ray.direction.y;return t>0?{x:ray.origin.x+ray.direction.x*t,z:ray.origin.z+ray.direction.z*t}:null;}
 function staffAt(clientX,clientY){const r=canvas.getBoundingClientRect();const hit=scene.pick(clientX-r.left,clientY-r.top,m=>!!m.metadata?.pick?.staff&&m.isEnabled(),false,mgr);return hit?.hit?workerById(S,hit.pickedMesh.metadata.pick.staff):null;}
 function startCarry(worker){
@@ -1473,6 +1527,7 @@ canvas.addEventListener('pointerdown',e=>{
   if(mode!=='manager'||modalOpen())return;
   e.preventDefault();canvas.setPointerCapture(e.pointerId);
   touches.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,t:performance.now(),button:e.button,shift:e.shiftKey});
+  if(carrying){cancelManagerGesture();return;}
   if(touches.size===1&&e.button===0&&!building){const worker=staffAt(e.clientX,e.clientY);if(worker)holdTimer=setTimeout(()=>{if(gesture?.kind==='one'&&!gesture.moved)startCarry(worker);},HOLD_MS);}
   else{clearTimeout(holdTimer);holdTimer=null;}
   if(touches.size===1)gesture={kind:'one',moved:false};
@@ -1499,9 +1554,10 @@ canvas.addEventListener('pointermove',e=>{
 });
 function endTouch(e){
   if(!touches.has(e.pointerId))return;
+  if(e.type!=='pointerup'){cancelManagerGesture();return;}
   const t=touches.get(e.pointerId);touches.delete(e.pointerId);clearTimeout(holdTimer);holdTimer=null;
   if(gesture?.kind==='carry'&&carrying){endCarry(e.clientX,e.clientY);if(touches.size===0)gesture=null;return;}
-  if(e.type==='pointerup'&&gesture?.kind==='one'&&!gesture.moved&&performance.now()-t.t<600&&t.button===0){if(building)buildTapAt(e.clientX,e.clientY,e.pointerType==='mouse');else pickAt(e.clientX,e.clientY);}
+  if(e.type==='pointerup'&&gesture?.kind==='one'&&!gesture.moved&&performance.now()-t.t<600&&t.button===0){if(building)buildTapAt(e.clientX,e.clientY);else pickAt(e.clientX,e.clientY);}
   // Lifting one finger of a pinch must not turn the other finger into a tap.
   if(touches.size===0)gesture=null;else if(gesture)gesture={kind:'one',moved:true};
 }
@@ -1524,7 +1580,8 @@ function held(k){return keys.has(k)||[...pressedPointers.values()].includes(k);}
 function playCharacter(c,pose,speed=1){
   const next=c.clips[reduceMotion?'idle':pose]||c.clips.idle;
   if(!next)return;
-  if(next!==c.clip){
+  if(next!==c.clip||c.motionPaused!==reduceMotion){
+    c.motionPaused=reduceMotion;
     c.clip?.stop();
     c.clip=next;
     next.start(true,speed);
@@ -1565,7 +1622,9 @@ function tick(){
   // people following it keep real-time pace on slow devices (the clock caps catch-up).
   const realDt=Math.min(engine.getDeltaTime()/1000,.5),dt=Math.min(realDt,.10);clock+=dt;
   // Customers, doors and decorations keep moving even while a panel is open.
-  if(userPaused){if(mode==='manager')hint(managerHint());return;}
+  stepTween(realDt);
+  if(document.hidden)return;
+
   for(const [id,m] of people){animCustomer(m,dt,realDt);if(m.state==='gone'){disposeCustomer(m);people.delete(id);}}
   if(selected?.kind==='customer'){const m=people.get(selected.walker);if(m)selRing.position.set(m.x,.04,m.z);}
   if(selected?.kind==='register'&&S.register.serving&&mode==='manager'){const f=document.querySelector('.serve-progress i');if(f)f.style.transform='scaleX('+(1-S.register.serving.remaining/S.register.serving.duration).toFixed(3)+')';}
@@ -1580,16 +1639,15 @@ function tick(){
     if(decor.bunting){const k=.75+Math.sin(clock*3)*.25;decor.bunting.bulbMat.emissiveColor.set(k,k*.88,k*.45);}
   }
   if(decor.bell){decor.bell.rotation.z=near&&!reduceMotion?Math.sin(clock*18)*.3:decor.bell.rotation.z*.9;}
-  stepTween(realDt);
   if(deliveryPile&&performance.now()>deliveryUntil){deliveryPile.dispose();deliveryPile=null;}
   if(!reduceMotion)for(const t of stockTags.values())if(t.plane.isEnabled()){const k=t.low?1+Math.sin(performance.now()/260)*.07:1;t.plane.scaling.set(k,k,1);}
   if(!$('possess-chip').hidden!==(mode==='walk'&&!!S.possessed))updateToggle();
-  if(simClock.paused)return;
+  if(simClock.paused||document.querySelector('dialog[open]'))return;
   // The simulation advances in fixed steps, whatever the frame rate.
   // In first person the player is a body in the shop too: customers walk around them.
   const possessed=mode==='walk'&&S.possessed?{x:cam.position.x,z:cam.position.z,heading:cam.rotation.y}:null;
   const bodies=mode==='walk'&&!possessed?[{id:'player',x:cam.position.x,z:cam.position.z}]:[];
-  advanceClock(simClock,realDt,step=>{for(const e of Cmd.tick(S,step,{people:bodies,possessed}).events)onEvent(e);});
+  if(!userPaused)advanceClock(simClock,realDt,step=>{for(const e of Cmd.tick(S,step,{people:bodies,possessed}).events)onEvent(e);});
   if(navDebug)drawNavDebug();
   moodTimer-=dt;if(moodTimer<=0){moodTimer=.25;updateMood();}
   if(mode==='manager'){
@@ -1633,7 +1691,7 @@ function tick(){
   }
 }
 function resize(){const dpr=touchMode.matches?1:Math.max(1,Math.min(1.4,window.devicePixelRatio||1));engine.setHardwareScalingLevel(1/dpr);engine.resize();cam.fov=canvas.clientWidth<canvas.clientHeight?(touchMode.matches?1.48:1.24):1.12;const portrait=canvas.clientWidth<canvas.clientHeight;mgr.fovMode=portrait?B.Camera.FOVMODE_HORIZONTAL_FIXED:B.Camera.FOVMODE_VERTICAL_FIXED;mgr.fov=portrait?1.25:.9;}
-window.addEventListener('resize',resize);resize();
+window.addEventListener('resize',()=>{clearInput();resize();});resize();
 // Automated tests run without the guide unless they ask for it (?guide=replay).
 if(params.get('guide')==='skip'||(navigator.webdriver&&!params.has('guide')&&!loaded.progress?.guide))Cmd.skipGuide(S);if(params.get('guide')==='replay')Cmd.replayGuide(S);
 // Use a guide link once: reloading the page must not start the lessons again.
@@ -1652,6 +1710,72 @@ if(fixtureModel('fruit-display',cornerDisplay))backCornerPlant.setEnabled(false)
 syncPlots();syncFixtures();applyUpgrades();centerCamera();scene.activeCamera=mgr;document.body.dataset.mode='manager';arms.setEnabled(false);avatarShoes.setEnabled(false);updateCutaway();refresh();
 if(S.day>1)toast('Welcome back! Day '+S.day+': serve '+dayGoal(S)+' customers.',2600);
 else toast('Welcome, manager! Your first shoppers will ask for help. Tap Walk in any time to step inside.',3200);
+
+function closeOverlay(overlay){
+  if(overlay.id==='panel'&&!$('close').disabled)close();
+  else if(overlay.id==='order-panel')closeOrders();
+  else if(overlay.id==='staff-panel')closeStaff();
+}
+let focusedOverlay=null;
+const overlayOrigins=new Map();
+function syncOverlay(){
+  const overlay=activeOverlay();
+  if(overlay===focusedOverlay)return;
+  const last=focusedOverlay;
+  focusedOverlay=overlay;
+  if(overlay&&!overlayOrigins.has(overlay))overlayOrigins.set(overlay,document.activeElement);
+  for(const el of document.body.children)el.inert=!!overlay&&el!==overlay;
+  if(overlay){
+    clearInput();
+    const focusTarget=overlay.id==='panel'&&!touchMode.matches?$('answer'):overlay.querySelector('h2');
+    if(focusTarget){focusTarget.tabIndex=focusTarget.tagName==='INPUT'?0:-1;focusTarget.focus({preventScroll:true});}
+  }else if(last){
+    const origin=overlayOrigins.get(last);
+    if(origin?.isConnected&&origin.getClientRects().length)origin.focus({preventScroll:true});
+  }
+  if(last?.hidden)overlayOrigins.delete(last);
+}
+const modalObserver=new MutationObserver(syncOverlay);
+for(const id of overlayIds)modalObserver.observe($(id),{attributes:true,attributeFilter:['hidden']});
+syncOverlay();
+
+$('build-fixture').onchange=event=>{buildSel=event.target.value||null;sellConfirm=null;renderBuild();};
+const shopDialog=$('shop-dialog');
+$('manager-list').onclick=()=>{
+  clearInput();
+  const list=$('shop-list-items');
+  list.replaceChildren();
+  const add=(label,selection)=>list.append(cardButton(label,()=>{
+    shopDialog.close();
+    select(selection);
+    $('sel-actions').querySelector('button:not(:disabled)')?.focus();
+  }));
+  add('Register',{kind:'register'});
+  add('Shop rating: '+shellsFor(S.reputation)+' of 5 shells',{kind:'rating'});
+  add('Storeroom',{kind:'storeroom'});
+  for(const f of S.layout.fixtures)if(f.product!=null)add(products[f.product].name,{kind:'shelf',fixture:f.id});
+  for(const w of S.staff)if(w.status!=='leaving')add(w.name+' · '+ROLES[w.role].name+(w.station==='register'?' · At register':''),{kind:'staff',id:w.id});
+  for(const shopper of S.shoppers)if(shopper.state!=='leaving')add(shopper.name,{kind:'customer',walker:shopper.walker});
+  for(const plot of PLOT_IDS)if(!S.layout.plots.includes(plot))add(PLOTS[plot].name,{kind:'plot',plot});
+  shopDialog.showModal();
+};
+const settings=setupSettings(prefs=>{
+  soundOn=!prefs.mute;
+  reduceMotion=prefs.motion||motionPreference.matches;
+  $('sound').setAttribute('aria-pressed',String(soundOn));
+  $('sound').textContent=soundOn?'♪':'×';
+  if(!soundOn)audio?.suspend().catch(()=>{});
+  if(document.querySelector('dialog[open]'))clearInput();
+});
+motionPreference.addEventListener('change',()=>{reduceMotion=motionPreference.matches||document.body.hasAttribute('data-setting-motion');});
+function unlockAudio(event){
+  if(!event.isTrusted)return;
+  audioUnlocked=true;
+  for(const type of ['pointerdown','keydown'])window.removeEventListener(type,unlockAudio,true);
+}
+for(const type of ['pointerdown','keydown'])window.addEventListener(type,unlockAudio,true);
+$('sound').onclick=()=>{settings.toggleMute();if(soundOn)tone();};
+
 scene.onBeforeRenderObservable.add(tick);
 scene.executeWhenReady(()=>{$('loading').hidden=true;});
 engine.runRenderLoop(()=>scene.render());

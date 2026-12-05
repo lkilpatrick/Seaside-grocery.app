@@ -298,3 +298,18 @@ test('a new day starts with no leftover shoppers, reservations or line', () => {
   assert.deepEqual(s.queue, []);
   assert.equal(focusShopper(s), null);
 });
+
+test('fast speed doubles steps without increasing the catch-up cap', () => {
+  const clock = createClock();
+  const sizes = [];
+  const record = step => sizes.push(step);
+  assert.equal(advanceClock(clock, .2, record), 2);
+  clock.speed = 2;
+  assert.equal(advanceClock(clock, .2, record), 4);
+  assert.equal(advanceClock(clock, 30, record), 5);
+  assert.ok(sizes.every(step => step === .1));
+  assert.equal(advanceClock(clock, .2, () => { clock.paused = true; }), 1);
+  assert.equal(advanceClock(clock, 30, record), 0);
+  clock.paused = false;
+  assert.equal(advanceClock(clock, .05, record), 1);
+});
