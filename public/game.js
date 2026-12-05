@@ -1,6 +1,7 @@
 import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
 import { setupSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
+import { shouldShow, showWhatsNew } from './whats-new.js';
 (async () => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -803,7 +804,7 @@ function onEvent(e){
       toast('🎉 '+S.guide.name+': Great job!'+(e.reward?' Here is '+money(e.reward)+' for the shop.':''),2200);break;
     case 'priceReaction':say(meshOf(e.shopper),REACTION[e.feel]+' '+products[e.product].emoji+(e.feel==='tooPricey'?' too pricey!':''));break;
     case 'priceSet':persist();toast(products[e.product].name+' now '+money(e.price)+' '+REACTION[e.feel]+' '+{bargain:'Shoppers will love it!',fair:'A fair price.',pricey:'A bit pricey: shoppers grumble.',tooPricey:"Too pricey: shoppers won't buy it."}[e.feel],2200);if(selected)renderSelection();break;
-    case 'helpingHand':toast('🎁 Harbor Wholesale sent a free box of '+products[e.product].name+' to help you get going!',3200);break;
+    case 'helpingHand':toast('🎁 Harbor Wholesale sent a free box of '+products[e.product].name+(e.stacked?' and put it on the shelf':'')+' to help you get going!',3200);break;
     case 'plotBought':syncPlots();persist();confetti();chime([523,659,784,1047]);
       toast('The '+e.plot.name.toLowerCase()+' is open!'+(e.plot.unlocks.length?' Build a shelf there for '+e.plot.unlocks.map(i=>products[i].emoji+' '+products[i].name).join(' and ')+'.':' Build something there!'),3200);refresh();break;
     case 'fixturePlaced':case 'fixtureMoved':case 'fixtureSold':case 'buildUndone':
@@ -1782,7 +1783,10 @@ for(const type of ['pointerdown','keydown'])window.addEventListener(type,unlockA
 $('sound').onclick=()=>{settings.toggleMute();if(soundOn)tone();};
 
 scene.onBeforeRenderObservable.add(tick);
-scene.executeWhenReady(()=>{$('loading').hidden=true;});
+scene.executeWhenReady(()=>{$('loading').hidden=true;
+  // Once after an update, a returning player sees what's new (automated tests only when they ask with ?news).
+  try{if((!navigator.webdriver||params.has('news'))&&$('save-notice').hidden&&shouldShow(storage,{hasSave:!!loaded.progress}))showWhatsNew();}catch(_){}
+});
 engine.runRenderLoop(()=>scene.render());
 canvas.addEventListener('webglcontextlost',()=>fail('Graphics paused. Reload the page to reopen the shop.'));
 })();

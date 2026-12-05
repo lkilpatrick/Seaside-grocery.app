@@ -31,6 +31,7 @@ export function validateProgress(p) {
       .slice(0, STAFF_LIMIT + 1)
       .map(w => ({ id: w.id, name: String(w.name ?? 'Helper').slice(0, 14) || 'Helper', role: w.role, trait: w.trait, station: w.station === 'register' && w.role === 'cashier' ? 'register' : null, starter: !!w.starter, look: isInt(w.look) ? w.look : 0 })) : undefined,
     staffGranted: p.staffGranted === true,
+    autoServe: p.autoServe === true,
     nextStaffId: isInt(p.nextStaffId, 1) ? p.nextStaffId : undefined,
     // Stock (v0.8): older saves have none and start with full shelves. Counts must be whole and not negative.
     stock: p.stock && typeof p.stock === 'object' ? {

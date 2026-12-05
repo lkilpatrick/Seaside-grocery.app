@@ -135,8 +135,12 @@ test('a shop with no money and nothing to sell gets a free box, at most every 3 
   const ev = C.startDay(s).events;
   const gift = ev.find(e => e.type === 'helpingHand');
   assert.ok(gift); assert.equal(gift.units, 12); assert.equal(gift.product, 0, 'apples are the cheapest');
-  assert.equal(s.stock.storeroom.apples, 12);
-  s.stock.storeroom.apples = 0; s.stock.delivered -= 12; s.dayDone = true; C.closeDay(s);
+  // No clerk yet, so the supplier also stacks the shelf (issue #20).
+  assert.equal(gift.stacked, 12);
+  assert.equal(s.stock.storeroom.apples, 0);
+  const back = allSlots(s.layout).filter(x => x.product === 0 && !s.stock.empty.includes(x.id)).map(x => x.id);
+  assert.equal(back.length, 12);
+  s.stock.empty.push(...back); s.stock.delivered -= 12; s.dayDone = true; C.closeDay(s);
   assert.ok(!C.startDay(s).events.some(e => e.type === 'helpingHand'), 'not again the next day');
 });
 

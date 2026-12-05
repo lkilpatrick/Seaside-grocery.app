@@ -282,7 +282,12 @@ function stepShopper(s, sh, dt, grid, events) {
     if (!sh.target) {
       if (!sh.todo.length) {
         if (sh.basket.length) enqueue(s, sh, events);
-        else { sh.state = 'leaving'; w.state = 'leave'; routeTo(grid, w, DOOR); s.today.visits.push(visitOf(sh, false)); events.push({ type: 'leftEmpty', shopper: sh }); }
+        else {
+          sh.state = 'leaving'; w.state = 'leave'; routeTo(grid, w, DOOR); s.today.visits.push(visitOf(sh, false)); events.push({ type: 'leftEmpty', shopper: sh });
+          // Closing time (issue #20): when the shelves are bare, the day still ends after twice the
+          // usual number of visits, instead of shoppers coming and leaving for ever.
+          if (!s.dayDone && s.today.visits.length >= 2 * dayGoal(s)) { s.dayDone = true; events.push({ type: 'dayComplete', closingTime: true }); }
+        }
         return;
       }
       const product = sh.todo[0], slot = freeSlotFor(s, product, takenSlots(s)), port = nearestPort(s, product, w);
@@ -1018,8 +1023,15 @@ function helpingHand(s) {
   if (!shelved.length) return null;
   const p = shelved.sort((a, b) => PRODUCTS[a].cost - PRODUCTS[b].cost)[0];
   toStoreroom(s, p, RESCUE.gift); s.stock.delivered += RESCUE.gift; addToPool(s, p, RESCUE.gift, 0);
+  // With no clerk to carry it out, the supplier stacks the shelf too (issue #20: otherwise
+  // a broke shop with no clerk had stock it could never sell).
+  let stacked = 0;
+  if (!s.staff.some(w => w.role === 'clerk' && w.status !== 'leaving')) {
+    const k = PRODUCTS[p].id;
+    for (const f of fixtures(s).filter(f => f.product === p)) { const n = transfer(s, f.id, s.stock.storeroom[k]); s.stock.storeroom[k] -= n; stacked += n; }
+  }
   s.lastRescueDay = s.day;
-  return { type: 'helpingHand', product: p, units: RESCUE.gift };
+  return { type: 'helpingHand', product: p, units: RESCUE.gift, stacked };
 }
 
 // ---- The guide (issue #16) ----

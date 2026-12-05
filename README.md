@@ -110,3 +110,11 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
 - **Safer saves:** every save is checked after it is written, the previous good save is kept as a backup, and a damaged save opens the backup instead.
 - **Add to Home Screen:** the game is now installable. iPhone and iPad players get a tip, because Safari can forget a website's saves after a week away.
 - Under the hood: save fixtures from v0.3.0 to v0.18.0, randomised book-keeping tests, and WebKit (Safari engine) smoke tests. See `docs/saves.md`.
+
+## Ready for opening day (v0.20.0)
+- **Pip remembers Auto serve** when you come back to your shop.
+- **No more stuck days:** a full line in a big shop always reaches the counter, and a shop with bare shelves closes at closing time instead of waiting for ever.
+- **A helping hand that helps:** if you have no money and nothing to sell, the free box from Harbor Wholesale goes straight onto the shelf when you have no clerk yet.
+- **What's new:** after an update, returning players see a short card once.
+- The home page gets Babylon.js ready while you read, credits Babylon.js and Kenney, and says there is no tracking.
+- Release checks, performance numbers, rollback steps and the playtest plan are in `docs/release.md`.

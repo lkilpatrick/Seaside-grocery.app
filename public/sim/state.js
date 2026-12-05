@@ -32,7 +32,8 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     tipJar: 0,
     today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, guide: 0, units: {}, visits: [] },
     // The register (issue #7): Auto serve uses the starter helper until you hire a cashier.
-    register: { auto: false, serving: null },
+    // Auto serve is remembered across reloads (issue #20: Pip kept stopping after a reload).
+    register: { auto: progress?.autoServe === true, serving: null },
     // Shoppers in the shop today, the line at the register, and items the player handed over.
     shoppers: [],
     queue: [],
@@ -187,6 +188,7 @@ export function progressOf(s) {
     day: s.day, cash: s.banked, owned: [...s.owned], served: s.served, best: s.best, rng: s.rng,
     staff: s.staff.filter(w => w.status !== 'leaving').map(w => ({ id: w.id, name: w.name, role: w.role, trait: w.trait, station: w.station, starter: w.starter, look: w.look })),
     staffGranted: s.staffGranted, nextStaffId: s.nextStaffId,
+    autoServe: s.register.auto,
     stock: s.bankedStock,
     reputation: s.reputation, lastReport: s.lastReport, guide: guideForSave(s.guide),
     prices: { ...s.prices }, wagesDue: s.wagesDue, paidDays: [...s.paidDays], lastRescueDay: s.lastRescueDay,
