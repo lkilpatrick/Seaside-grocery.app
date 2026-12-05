@@ -14,7 +14,13 @@
     "character.female-c": {"url": "characters/character-female-c.glb", "pack": "mini-characters", "file": "Models/GLB format/character-female-c.glb", "scale": 2.29381, "rotationY": 0, "offset": [0, 0, 0], "bounds": [1.76, 1.78, 1.15], "tris": 780, "animations": {"idle": "idle", "walk": "walk", "carry": "holding-both", "serve": "interact-right", "wave": "emote-yes"}},
     "character.male-a": {"url": "characters/character-male-a.glb", "pack": "mini-characters", "file": "Models/GLB format/character-male-a.glb", "scale": 2.65276, "rotationY": 0, "offset": [0, 0, 0], "bounds": [2.03, 1.78, 0.9], "tris": 771, "animations": {"idle": "idle", "walk": "walk", "carry": "holding-both", "serve": "interact-right", "wave": "emote-yes"}},
     "character.male-d": {"url": "characters/character-male-d.glb", "pack": "mini-characters", "file": "Models/GLB format/character-male-d.glb", "scale": 2.46537, "rotationY": 0, "offset": [0, 0, 0], "bounds": [1.89, 1.78, 0.84], "tris": 759, "animations": {"idle": "idle", "walk": "walk", "carry": "holding-both", "serve": "interact-right", "wave": "emote-yes"}},
-    "character.worker": {"url": "characters/character-worker.glb", "pack": "mini-characters", "file": "Models/GLB format/character-worker.glb", "scale": 2.16019, "rotationY": 0, "offset": [0, 0, 0], "bounds": [1.66, 1.78, 1], "tris": 893, "animations": {"idle": "idle", "walk": "walk", "carry": "holding-both", "serve": "interact-right", "wave": "emote-yes"}}
+    "character.worker": {"url": "characters/character-worker.glb", "pack": "mini-characters", "file": "Models/GLB format/character-worker.glb", "scale": 2.16019, "rotationY": 0, "offset": [0, 0, 0], "bounds": [1.66, 1.78, 1], "tris": 893, "animations": {"idle": "idle", "walk": "walk", "carry": "holding-both", "serve": "interact-right", "wave": "emote-yes"}},
+    "fixture.shelf": {"url": "fixtures/shelf-boxes.glb", "pack": "mini-market", "file": "Models/GLB format/shelf-boxes.glb", "scale": 1, "rotationY": 0, "offset": [0, 0, 0], "bounds": [1.8, 1.68, 2.8], "tris": 204},
+    "fixture.register": {"url": "fixtures/cash-register.glb", "pack": "mini-market", "file": "Models/GLB format/cash-register.glb", "scale": 1, "rotationY": 3.14159, "offset": [0, 0, 0], "bounds": [2.5, 1.93, 1.3], "tris": 203},
+    "fixture.freezer": {"url": "fixtures/freezer.glb", "pack": "mini-market", "file": "Models/GLB format/freezer.glb", "scale": 1, "rotationY": 0, "offset": [0, 0, 0], "bounds": [2.4, 0.84, 0.9], "tris": 180},
+    "fixture.shells": {"url": "fixtures/display-bread.glb", "pack": "mini-market", "file": "Models/GLB format/display-bread.glb", "scale": 1, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.8, 0.82, 0.8], "tris": 98},
+    "fixture.basket": {"url": "fixtures/shopping-basket.glb", "pack": "mini-market", "file": "Models/GLB format/shopping-basket.glb", "scale": 1, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.35, 0.25, 0.35], "tris": 288},
+    "fixture.fruit-display": {"url": "fixtures/display-fruit.glb", "pack": "mini-market", "file": "Models/GLB format/display-fruit.glb", "scale": 0.72, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.43, 0.37, 0.43], "tris": 650}
   },
   "products": {
     "apple": "product.apple",
@@ -24,6 +30,14 @@
     "peas": "product.peas",
     "icecream": "product.icecream",
     "fish": "product.fish"
+  },
+  "fixtures": {
+    "shelf": "fixture.shelf",
+    "register": "fixture.register",
+    "freezer": "fixture.freezer",
+    "shells": "fixture.shells",
+    "basket": "fixture.basket",
+    "fruit-display": "fixture.fruit-display"
   },
   "characters": {
     "shoppers": ["character.female-a", "character.female-c", "character.male-a", "character.male-d"],

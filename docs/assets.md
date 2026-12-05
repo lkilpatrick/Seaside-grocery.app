@@ -38,3 +38,11 @@ Same pattern: add the file under `fixtures/` or `characters/`, register it, and 
 Register each GLB under `character.*` and list it in `characters.shoppers` or map a staff role to it. Fit the model to roughly 1.78 m with its feet at the origin and its face pointing toward +Z in the shop. Map `idle`, `walk`, `carry` and `serve` to the exact GLB clip names. The optional `wave` clip plays for cheers and farewells. Verify that clips leave horizontal position to the simulation.
 
 The cashier and clerk share the worker GLB. The role materials use recolored copies of the original palette for the body mesh. If the worker GLB changes, check its body mesh name and outfit UVs against those textures. Run the asset inventory and targeted character browser tests.
+
+### Fixture models
+
+Use the fixture kind in `manifest.fixtures` to share a model between the shop and the Build preview. Register the source pack, filename, pivot and rotation. Check the footprint with `sizeOf` and stock heights with `slotsOfFixture` in `public/sim/layout.js`.
+
+The adapted Mini Market GLBs contain the first fixture mesh from each source. Remove the display bread and spare stock nodes from the source before fitting. The double-sided shelf is oriented along Z at rotation zero and measures 1.8 by 2.8 metres. Align its three decks at 0.52, 1.00 and 1.48 metres. Fit the checkout and freezer to 2.5 by 1.3 and 2.4 by 0.9 metres. Keep the checkout belt surface near 1.14 metres and the freezer stock surface near 0.84 metres. Export GLB with the pack's palette beside it.
+
+Run `npm run assets:inventory` and update the asset ledger, then check the layout from above and in first person. Turn a build preview, confirm its validity colour and place it. Check that products still sit on their slots when the fixture moves, rotates or reloads.

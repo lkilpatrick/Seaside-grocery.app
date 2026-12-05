@@ -117,7 +117,7 @@ for(const z of [-3.8,1.1,5.9]){
   box('side window sill',7.68,1.25,z,.38,.11,2.5,M.wood);
 }
 function plant(x,z){const p=node('potted plant',x,0,z);cylinder('pot',0,.24,0,.48,.33,.48,M.coral,p);cylinder('soil',0,.49,0,.40,.40,.025,M.edge,p);for(let i=0;i<6;i++){const a=i*Math.PI/3;const o=sphere('leaf',Math.cos(a)*.19,.75+(i%2)*.14,Math.sin(a)*.19,.19,.64,.12,M.plant,p);o.rotation.z=Math.cos(a)*.5;o.rotation.x=Math.sin(a)*.5;}shadow(x,z,.65,.65);obstacle(x,z,.45,.45);return p;}
-plant(-7,6.5);plant(7,6.5);plant(-7,-6.6);
+const backCornerPlant=plant(-7,6.5);plant(7,6.5);plant(-7,-6.6);
 box('entry mat',0,.02,-6.7,3.3,.04,1.0,M.deep);sign('entry sign','WELCOME','FRESH FOOD & FRIENDLY FACES',0,2.58,-7.35,4.4,.75,Math.PI);
 const products=PRODUCTS;
 // Curated Kenney models replace the drawn shapes when they load (see docs/assets.md).
@@ -139,9 +139,50 @@ function productModel(p,parent,scale=1){
   }
   return o;
 }
-const items=[];
-// One product model per slot. The simulation decides which slots are on the shelf.
-function addSlotModel(slot){const p=products[slot.product];const root=node(p.name,slot.x,slot.y,slot.z);root.rotation.y=slot.axis==='x'?(slot.side===1?-Math.PI/2:Math.PI/2):(slot.side===1?Math.PI:0);productModel(p,root);items.push({mesh:root,p,slot});}
+const items=[],stockMeshes=new Map();
+const batchStock=engine.getCaps().instancedArrays;
+let stockDirty=false;
+// Slot roots still provide the positions and visibility used for picking.
+function addSlotModel(slot){
+  const p=products[slot.product],root=node(p.name,slot.x,slot.y,slot.z);
+  root.rotation.y=slot.axis==='x'?(slot.side===1?-Math.PI/2:Math.PI/2):(slot.side===1?Math.PI:0);
+  if(!batchStock)productModel(p,root);
+  items.push({mesh:root,p,slot});stockDirty=true;
+}
+function syncStockMeshes(){
+  if(!batchStock||!stockDirty)return;
+  stockDirty=false;
+  const matrices=new Map();
+  for(const {mesh,p} of items){
+    if(!mesh.isEnabled())continue;
+    if(!matrices.has(p.id))matrices.set(p.id,[]);
+    matrices.get(p.id).push(mesh.computeWorldMatrix(true));
+  }
+  for(const p of products){
+    const slots=matrices.get(p.id);
+    let batch=stockMeshes.get(p.id);
+    if(!slots?.length){batch?.setEnabled(false);continue;}
+    if(!batch){
+      const model=productModel(p,null);
+      const parts=model.getChildMeshes().filter(m=>m.getTotalVertices()>0);
+      for(const part of parts)part.computeWorldMatrix(true);
+      const asset=parts[0].metadata?.asset;
+      batch=B.Mesh.MergeMeshes(parts,true,true,undefined,false,true);
+      batch.metadata=asset?{asset}:null;
+      model.dispose(false,false);
+      batch.name=p.name+' shelf stock';batch.isPickable=false;
+      stockMeshes.set(p.id,batch);
+    }
+    const buffer=new Float32Array(slots.length*16);
+    slots.forEach((matrix,i)=>matrix.copyToArray(buffer,i*16));
+    batch.thinInstanceSetBuffer('matrix',buffer,16,true);
+    batch.setEnabled(true);
+  }
+}
+function fixtureModel(kind,parent){
+  const id=assets.manifest.fixtures?.[kind];
+  return id&&assets.instantiate(id,parent,'shop '+kind);
+}
 // Front doors: customers come in from the boardwalk through sliding glass doors.
 const outside=texMaterial('boardwalk',512,512,(ctx,W,H)=>{
   const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#9fd6e6');g.addColorStop(.55,'#e4f3ee');g.addColorStop(.56,'#c9a979');g.addColorStop(1,'#a8845a');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
@@ -155,13 +196,22 @@ for(const s of [-1,1])box('door frame side',s*1.18,1.1,-7.36,.14,2.2,.16,M.wood)
 const doors=[-1,1].map(s=>{const d=box('sliding door',s*.55,1.1,-7.3,1.08,2.16,.04,M.glass);d.material=material('door glass','#CBEFF0',{alpha:.32});box('door handle',-s*.42,0,-.03,.04,.5,.04,M.metal,d);return {mesh:d,side:s,open:0};});
 // Register and belt, with a readable, live monitor and staged groceries.
 const checkout={x:5.4,z:-3.9};shadow(checkout.x,checkout.z,2.7,1.65);obstacle(checkout.x,checkout.z,2.5,1.30);
-box('register body',5.4,.52,-3.9,2.5,1.04,1.30,M.deep);
-box('wood counter lip',5.4,1.06,-3.9,2.60,.12,1.4,M.wood);
-box('conveyor',5.05,1.14,-3.9,1.70,.07,1.02,M.dark);
-for(let i=0;i<9;i++)box('belt seam',4.31+i*.18,1.18,-3.9,.017,.012,1.0,M.metal);
-box('scanner',5.94,1.13,-3.9,.35,.10,.53,M.metal);
-box('scanner glass',5.94,1.19,-3.9,.24,.015,.37,M.dark);
-box('cash register base',6.22,1.20,-4.27,.56,.20,.40,M.white);
+function buildRegister(){
+  const pos=node('checkout model',checkout.x,0,checkout.z);
+  if(fixtureModel('register',pos)){
+    const basket=node('checkout basket',6.26,1.19,-3.49);
+    if(!fixtureModel('basket',basket))basket.dispose();
+    return;
+  }
+  pos.dispose();
+  box('register body',5.4,.52,-3.9,2.5,1.04,1.30,M.deep);
+  box('wood counter lip',5.4,1.06,-3.9,2.60,.12,1.4,M.wood);
+  box('conveyor',5.05,1.14,-3.9,1.70,.07,1.02,M.dark);
+  for(let i=0;i<9;i++)box('belt seam',4.31+i*.18,1.18,-3.9,.017,.012,1.0,M.metal);
+  box('scanner',5.94,1.13,-3.9,.35,.10,.53,M.metal);
+  box('scanner glass',5.94,1.19,-3.9,.24,.015,.37,M.dark);
+  box('cash register base',6.22,1.20,-4.27,.56,.20,.40,M.white);
+}
 box('monitor stand',6.22,1.45,-4.27,.14,.4,.14,M.dark);
 box('monitor bezel',6.22,1.72,-4.27,.76,.52,.13,M.dark);
 const screen=texMaterial('checkout monitor',512,320,()=>{},true);
@@ -271,11 +321,13 @@ const built=new Map();
 const sigOf=f=>[f.kind,f.x,f.z,f.rot,f.product].join('|');
 function drawShelf(f,root){
   const p=products[f.product];
-  box('shelf plinth',0,.12,0,1.8,.24,2.8,M.deep,root);
-  box('shelf back',0,1.0,0,.15,1.84,2.75,M.wall,root);
-  for(const end of [-1,1])box('shelf upright',0,1.0,end*1.35,1.78,1.88,.09,M.teal,root);
-  for(const y of [.46,.94,1.42]){box('wood shelf',0,y,0,1.8,.10,2.8,M.wood,root);for(const side of [-1,1])box('shelf lip',side*.87,y+.03,0,.07,.10,2.75,M.edge,root);}
-  box('shelf top',0,1.93,0,1.86,.12,2.86,M.teal,root);
+  if(!fixtureModel('shelf',root)){
+    box('shelf plinth',0,.12,0,1.8,.24,2.8,M.deep,root);
+    box('shelf back',0,1.0,0,.15,1.84,2.75,M.wall,root);
+    for(const end of [-1,1])box('shelf upright',0,1.0,end*1.35,1.78,1.88,.09,M.teal,root);
+    for(const y of [.46,.94,1.42]){box('wood shelf',0,y,0,1.8,.10,2.8,M.wood,root);for(const side of [-1,1])box('shelf lip',side*.87,y+.03,0,.07,.10,2.75,M.edge,root);}
+    box('shelf top',0,1.93,0,1.86,.12,2.86,M.teal,root);
+  }
   sign('label '+p.name+' A',p.name.toUpperCase(),money(p.price)+' EACH',.12,2.24,0,2.68,.5,-Math.PI/2,p.theme,root);
   sign('label '+p.name+' B',p.name.toUpperCase(),money(p.price)+' EACH',-.12,2.24,0,2.68,.5,Math.PI/2,p.theme,root);
   box('sign post',0,2.24,0,.2,.5,2.6,M.deep,root);
@@ -284,22 +336,23 @@ function drawShelf(f,root){
 function drawDecor(f,root){
   if(f.kind==='plant'){const p=plant(0,0);p.parent=root;}
   else if(f.kind==='bench'){box('bench seat',0,.45,0,1.4,.09,.5,M.wood,root);box('bench back',0,.75,.22,1.4,.4,.07,M.wood,root);for(const x of [-.6,.6])box('bench leg',x,.22,0,.08,.44,.44,M.deep,root);}
-  else if(f.kind==='shells'){box('shell table',0,.4,0,.8,.8,.8,M.teal,root);box('shell top',0,.82,0,.86,.05,.86,M.wood,root);
+  else if(f.kind==='shells'){
+    if(!fixtureModel('shells',root)){box('shell table',0,.4,0,.8,.8,.8,M.teal,root);box('shell top',0,.82,0,.86,.05,.86,M.wood,root);}
     const cols=[M.cream,M.pink,M.coral,M.white];for(let i=0;i<5;i++){const a=i*1.26;const sh=sphere('seashell',Math.cos(a)*.22,.9,Math.sin(a)*.22,.18,.09,.14,cols[i%cols.length],root);sh.rotation.y=a;}
     sphere('conch',0,.95,0,.16,.14,.26,M.pink,root);}
 }
 function buildFixture(f){
-  const kind=FIXTURE_KINDS[f.kind],before=new Set(scene.materials);
+  const before=new Set(scene.materials);
   const root=node('fixture '+f.id,f.x,0,f.z);root.rotation.y=f.rot===90?-Math.PI/2:0;
   if(f.kind==='shelf')drawShelf(f,root);else drawDecor(f,root);
   const {w,d}=sizeOf(f);
   const parts=[shadow(f.x,f.z,w+.15,d+.05)];
   root.computeWorldMatrix(true);
-  const meshes=root.getChildMeshes(false).filter(m=>m.getTotalVertices()>0&&!m.metadata?.pick);
+  const meshes=root.getChildMeshes(false).filter(m=>m.getTotalVertices()>0&&!m.metadata?.asset&&!m.metadata?.pick);
   for(const m of meshes)m.computeWorldMatrix(true);
   const merged=B.Mesh.MergeMeshes(meshes,true,true,undefined,false,true);
   if(merged){merged.isPickable=false;merged.name='fixture '+f.id;parts.push(merged);}
-  root.dispose();
+  parts.push(root);
   const proxy=pickProxy(f.kind+' pick',f.x,f.kind==='shelf'?1:.5,f.z,w+.15,f.kind==='shelf'?2.1:1.1,d+.1,f.kind==='shelf'?{kind:'shelf',product:f.product,fixture:f.id}:{kind:'decor',fixture:f.id});
   parts.push(proxy);
   for(const slot of slotsOfFixture(f))addSlotModel(slot);
@@ -310,7 +363,7 @@ function disposeFixture(id){
   const b=built.get(id);if(!b)return;
   for(const m of b.parts)m.dispose();
   for(const m of b.mats)m.dispose(true,true);
-  for(let i=items.length-1;i>=0;i--)if(items[i].slot.fixture===id){items[i].mesh.dispose();items.splice(i,1);}
+  for(let i=items.length-1;i>=0;i--)if(items[i].slot.fixture===id){items[i].mesh.dispose();items.splice(i,1);stockDirty=true;}
   const t=stockTags.get(id);if(t){t.plane.dispose();t.mat.dispose();t.tex.dispose();stockTags.delete(id);}
   built.delete(id);
 }
@@ -462,8 +515,12 @@ function buildAquarium(){
 function buildFreezer(){
   if(decor.freezer)return;const x=0,z=6.55;
   shadow(x,z,2.55,1.0);obstacle(x,z,2.4,.9);
-  box('freezer body',x,.42,z,2.4,.84,.9,M.white);box('freezer trim',x,.84,z,2.46,.06,.96,M.pink);
-  box('freezer inside',x,.81,z,2.2,.04,.72,material('frost','#D9F3F6'));
+  const model=node('freezer model',x,0,z);
+  if(!fixtureModel('freezer',model)){
+    model.dispose();
+    box('freezer body',x,.42,z,2.4,.84,.9,M.white);box('freezer trim',x,.84,z,2.46,.06,.96,M.pink);
+    box('freezer inside',x,.81,z,2.2,.04,.72,material('frost','#D9F3F6'));
+  }
   sign('freezer sign','ICE CREAM',money(225)+' EACH',x,1.35,z+.38,2.2,.5,0,'#b0577d');
   freezerSlots().forEach(addSlotModel);pickProxy('freezer pick',x,.6,z,2.5,1.2,1.1,{kind:'shelf',product:6,fixture:'freezer'});decor.freezer=true;
 }
@@ -529,8 +586,8 @@ function updateMood(){
 // Shelves show whatever is not in the basket. Called after anything that changes the basket.
 function syncShelves(){
   const inBasket=new Set(S.shoppers.flatMap(x=>x.basket)),empty=new Set(S.stock.empty);
-  for(const item of items){const on=!inBasket.has(item.slot.id)&&!empty.has(item.slot.id);if(item.mesh.isEnabled()!==on)item.mesh.setEnabled(on);}
-  syncStockTags();syncHandBox();
+  for(const item of items){const on=!inBasket.has(item.slot.id)&&!empty.has(item.slot.id);if(item.mesh.isEnabled()!==on){item.mesh.setEnabled(on);stockDirty=true;}}
+  syncStockMeshes();syncStockTags();syncHandBox();
 }
 // ---- Stock signs (issue #10): ⚠️ when a shelf is down to 3, "Out of stock" at 0, 📦 when a box is coming ----
 const stockTags=new Map();
@@ -966,13 +1023,26 @@ function showGridOverlay(on){
 }
 const ghostMat={ok:material('ghost ok','#58C98C',{alpha:.45,emissive:'#2E8F5C'}),bad:material('ghost bad','#E96B5D',{alpha:.5,emissive:'#A33A2C'})};
 const ghost=box('build ghost',0,.5,0,1,1,1,ghostMat.ok);ghost.isPickable=false;ghost.setEnabled(false);
+const ghostRoot=node('curated build ghost');
+let ghostKind=null;
 const ghostPorts=[0,1].map(()=>{const d=cylinder('ghost port',0,.06,0,.5,.5,.04,material('port marker','#F9D05D',{alpha:.8,emissive:'#B98C28'}));d.isPickable=false;d.setEnabled(false);return d;});
 function candidate(){return tool&&tool.x!=null?{kind:tool.kind,x:tool.x,z:tool.z,rot:tool.rot,...(FIXTURE_KINDS[tool.kind].needsProduct?{product:tool.product}:{})}:null;}
 function showGhost(){
   const c=candidate();
-  if(!c||(FIXTURE_KINDS[c.kind].needsProduct&&c.product==null)){ghost.setEnabled(false);ghostPorts.forEach(d=>d.setEnabled(false));return null;}
+  if(!c||(FIXTURE_KINDS[c.kind].needsProduct&&c.product==null)){ghost.setEnabled(false);ghostRoot.setEnabled(false);ghostPorts.forEach(d=>d.setEnabled(false));return null;}
   const chk=Cmd.checkPlacement(S,c,tool.id??null),{w,d}=sizeOf(c),h=c.kind==='shelf'?2:.9;
-  ghost.setEnabled(true);ghost.position.set(c.x,h/2,c.z);ghost.scaling.set(w,h,d);ghost.material=chk.ok?ghostMat.ok:ghostMat.bad;
+  const mat=chk.ok?ghostMat.ok:ghostMat.bad;
+  if(ghostKind!==c.kind){
+    for(const m of ghostRoot.getChildren())m.dispose();
+    fixtureModel(c.kind,ghostRoot);
+    ghostKind=c.kind;
+  }
+  const parts=ghostRoot.getChildMeshes().filter(m=>m.getTotalVertices()>0);
+  const curated=parts.length>0;
+  ghostRoot.setEnabled(curated);ghostRoot.position.set(c.x,0,c.z);
+  ghostRoot.rotation.y=c.rot===90?-Math.PI/2:0;
+  for(const m of parts)m.material=mat;
+  ghost.setEnabled(!curated);ghost.position.set(c.x,h/2,c.z);ghost.scaling.set(w,h,d);ghost.material=mat;
   const ports=c.kind==='shelf'?shelfPorts({fixtures:[{...c,id:'g'}]}):[];
   ghostPorts.forEach((p,i)=>{p.setEnabled(!!ports[i]);if(ports[i])p.position.set(ports[i].x,.06,ports[i].z);});
   return chk;
@@ -1570,9 +1640,12 @@ if(params.get('assets')!=='off'){try{
   const r=await Promise.race([fetch('/assets/manifest.json'),new Promise((_,no)=>setTimeout(()=>no(new Error('manifest timeout')),5000))]);
   if(!r.ok)throw new Error('manifest '+r.status);
   assets=createAssets(B,scene,await r.json());
-  const {products,characters}=assets.manifest;
-  await assets.preload([...new Set([...Object.values(products||{}),...Object.values(characters||{}).flat()])],8000);
+  const {products,characters,fixtures}=assets.manifest;
+  await assets.preload([...new Set([...Object.values(products||{}),...Object.values(characters||{}).flat(),...Object.values(fixtures||{})])],8000);
 }catch(e){console.warn('Drawing the shop without curated models: '+(e?.message||e));}}
+buildRegister();
+const cornerDisplay=node('corner display',-7,0,6.5);
+if(fixtureModel('fruit-display',cornerDisplay))backCornerPlant.setEnabled(false);else cornerDisplay.dispose();
 syncPlots();syncFixtures();applyUpgrades();centerCamera();scene.activeCamera=mgr;document.body.dataset.mode='manager';arms.setEnabled(false);avatarShoes.setEnabled(false);updateCutaway();refresh();
 if(S.day>1)toast('Welcome back! Day '+S.day+': serve '+dayGoal(S)+' customers.',2600);
 else toast('Welcome, manager! Your first shoppers will ask for help. Tap Walk in any time to step inside.',3200);
