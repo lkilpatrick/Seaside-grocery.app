@@ -1751,6 +1751,7 @@ $('manager-list').onclick=()=>{
     $('sel-actions').querySelector('button:not(:disabled)')?.focus();
   }));
   add('Register',{kind:'register'});
+  add('Shop rating: '+shellsFor(S.reputation)+' of 5 shells',{kind:'rating'});
   add('Storeroom',{kind:'storeroom'});
   for(const f of S.layout.fixtures)if(f.product!=null)add(products[f.product].name,{kind:'shelf',fixture:f.id});
   for(const w of S.staff)if(w.status!=='leaving')add(w.name+' · '+ROLES[w.role].name+(w.station==='register'?' · At register':''),{kind:'staff',id:w.id});

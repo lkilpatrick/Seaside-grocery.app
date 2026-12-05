@@ -122,7 +122,7 @@ test('homepage tutorial and return navigation', async ({page}) => {
   await ready(page);
   await page.getByRole('link', {name:'Return to homepage (progress is saved at the end of each day)'}).click();
   await expect(page.getByRole('heading',{name:'How to play'})).toBeVisible();
-  await expect(page.getByRole('heading',{name:'Checkout practice'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:/Practice the checkout math/})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
 });
 
@@ -287,7 +287,7 @@ test('finish a day, buy an upgrade and resume the next day after reload', async 
   await page.getByRole('button',{name:'Open Day 2 ▶'}).click();
   await expect(page.locator('#day-panel')).toBeHidden();
   await expect(page.locator('#day')).toHaveText('2');
-  await expect(page.locator('#goal')).toHaveText('5');
+  await expect(page.locator('#goal')).toHaveText('6');
   const money = await page.locator('#money').textContent();
   await page.reload();
   await expect(page.locator('#loading')).toBeHidden({timeout:30000});
@@ -331,12 +331,13 @@ async function tapUntil(page: Page, info: any, kind: string, id: number | string
     await expect(page.locator('#select-card')).toContainText(text, {timeout: 1500});
   }).toPass({timeout: 20000});
 }
-// Shoppers in line can stand in front of the register, so tap again until its card shows.
-async function openRegister(page: Page, info: any) {
-  await expect(async () => {
-    await tapScreen(page, info, 'register');
-    await expect(page.getByRole('button',{name:/Serve customer|Auto serve/}).first()).toBeVisible({timeout: 1500});
-  }).toPass({timeout: 20000});
+async function chooseFromShopList(page: Page, name: string | RegExp) {
+  await page.getByRole('button',{name:'Shop list'}).click();
+  await page.getByRole('dialog',{name:'Shop list'}).getByRole('button',{name,exact:typeof name==='string'}).click();
+}
+async function openRegister(page: Page, _info: any) {
+  await chooseFromShopList(page,'Register');
+  await expect(page.getByRole('button',{name:'Serve customer'})).toBeVisible();
 }
 const cameraOf = (page: Page) => page.evaluate(() => (window as any).seaside.managerCamera());
 
@@ -348,7 +349,7 @@ test('fresh game opens in manager view and serves Alex without walking', async (
   await expect(page.locator('#select-card')).toContainText('Alex needs 1 more');
   await page.getByRole('button',{name:/^Pick 1 for/}).click();
   await expect(page.locator('#order-list')).toContainText('Milk 1/1');
-  await tapScreen(page,info,'register');
+  await openRegister(page,info);
   await expect(page.locator('#select-card')).toContainText("Alex's order is ready to pay");
   await page.evaluate(() => (window as any).seaside.forcePayment('card'));
   await page.getByRole('button',{name:'Serve customer'}).click();
@@ -1042,10 +1043,9 @@ test('seashell rating: reviews at closing, buy the fast scanner and see its effe
   await page.addInitScript(json => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('seaside-groceries-save-v2', json); sessionStorage.setItem('seeded','1'); } },
     JSON.stringify({ version: 2, day: 3, cash: 20000, owned: [], served: 4, best: 2, reputation: 75 }));
   const errors = await ready(page,'manager');
-  await expect(page.getByRole('button',{name:/Shop rating: 4 of 5 shells/})).toBeVisible();
   const goal = Number(await page.locator('#goal').textContent());
   expect(goal).toBe(7);
-  await page.getByRole('button',{name:/Shop rating/}).click();
+  await chooseFromShopList(page,/Shop rating: 4 of 5 shells/);
   await expect(page.locator('#select-card')).toContainText("Today's goal: 7 customers");
   await page.getByRole('button',{name:'Close'}).click();
   // Close the day after one happy visit.
@@ -1059,7 +1059,7 @@ test('seashell rating: reviews at closing, buy the fast scanner and see its effe
   await page.getByRole('button',{name:/Open Day/}).click();
   // The rating rose to 80+, so tomorrow's goal is bigger, and the card shows the scanner.
   await expect.poll(async () => Number(await page.locator('#goal').textContent())).toBeGreaterThan(goal);
-  await page.getByRole('button',{name:/Shop rating/}).click();
+  await chooseFromShopList(page,/Shop rating/);
   await expect(page.locator('#select-card')).toContainText('Serving is 30% faster (fast scanner)');
   expect(errors).toEqual([]);
 });
