@@ -243,3 +243,7 @@ entering -> shopping -> queued -> paying -> leaving
 - Rendering-only. `public/render/assets.js` loads `.glb` files listed in `public/assets/manifest.json` (one cached request per URL, 4 at a time, time limits) before the shop is built, for at most 8 seconds. `productModel` uses a model when its product type maps to a loaded asset, and otherwise draws the shape as before. Shelf slots, the belt and the held item all go through `productModel`.
 - glTF materials are copied to standard materials with the same colour map (loaded as an ordinary sRGB texture), to match the shop's lights and tone mapping.
 - `npm run check:assets` checks the registry, files, triangle counts, budgets and licence notes; `npm run assets:inventory` refreshes sizes. See `docs/assets.md`.
+
+### v0.16.0 · Character rendering
+
+The asset manifest maps shopper looks and staff roles to Mini Characters rigs. Each visual root follows its simulation walker and keeps the existing selection proxy, bubble and possession behavior. Idle, walk, carry, serve and cheer clips run on per-person animation groups and skeletons. The walk clip moves the rig vertically for its stride while the simulation supplies all horizontal movement. Despawning disposes the groups, body and skeleton. Staff share one material per uniform color. The procedural model fills in for unavailable assets.

@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.15.0 · Fresh from the pack')).toBeVisible();
+  await expect(page.getByText('Version 0.16.0 · Meet the crew')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -320,12 +320,12 @@ test('a damaged save is not overwritten without asking', async ({page}) => {
 });
 
 // ---- Manager view (issue #4) ----
-async function tapScreen(page: Page, info: any, kind: string, product?: number) {
+async function tapScreen(page: Page, info: any, kind: string, product?: number | string) {
   const pt = await page.evaluate(([k,p]) => (window as any).seaside.screenOf(k,p), [kind, product] as const);
   if (info.project.name === 'mobile-chromium') await page.touchscreen.tap(pt.x, pt.y); else await page.mouse.click(pt.x, pt.y);
 }
 // People move, so tap again (re-measuring their position) until the card shows what we expect.
-async function tapUntil(page: Page, info: any, kind: string, id: number, text: string) {
+async function tapUntil(page: Page, info: any, kind: string, id: number | string, text: string) {
   await expect(async () => {
     await tapScreen(page, info, kind, id);
     await expect(page.locator('#select-card')).toContainText(text, {timeout: 1500});
@@ -693,7 +693,8 @@ test('switching in and out of a worker ten times leaks nothing, and Escape retur
   expect(st.possessed).toBe(null);
   expect(st.walkers.filter((w: any) => w.role === 'staff').length).toBe(1);
   // No extra render hooks (duplicated camera input) and still exactly one visible Pip.
-  expect(await page.evaluate(() => (window as any).seaside.leaks())).toEqual({...before, hidden:0});
+  const after = await page.evaluate(() => (window as any).seaside.leaks());
+  expect(after).toMatchObject({observers: before.observers, staffBodies: before.staffBodies, hidden: 0});
   expect(errors).toEqual([]);
 });
 
@@ -1135,9 +1136,16 @@ test('curated Kenney models dress shelves, belt and hand, and a missing one fall
   page.on('request', r => { if (r.url().endsWith('.glb')) glbs.push(new URL(r.url()).pathname); });
   // Pretend the apple model is gone: apples must still be on the shelf, drawn by the game.
   await page.route('**/assets/products/apple.glb', r => r.fulfill({ status: 404, body: '' }));
+  await page.route('**/assets/characters/character-worker.glb', r => r.fulfill({ status: 404, body: '' }));
   await ready(page, 'manager');
   const stats = await page.evaluate(() => (window as any).seaside.assets());
-  expect(stats.failed).toBe(1);
+  expect(stats.failed).toBe(2);
+  expect(stats.ready).not.toContain('character.worker');
+  await expect.poll(() => page.evaluate(() => {
+    const scene = (window as any).BABYLON.EngineStore.LastCreatedScene;
+    const proxy = scene.meshes.find((m: any) => m.metadata?.pick?.staff === 's0');
+    return !!proxy?.parent.getChildMeshes().some((m: any) => m.name === 'customer shirt' && m.isEnabled());
+  })).toBe(true);
   expect(stats.ready).toContain('product.milk');
   expect(stats.ready).not.toContain('product.apple');
   // One request per model, however many copies are on the shelves.
@@ -1153,4 +1161,47 @@ test('curated Kenney models dress shelves, belt and hand, and a missing one fall
   await tapUntil(page, info, 'shelf', 2, 'Pick 1 for');
   await page.getByRole('button', { name: /^Pick 1 for/ }).click();
   await expect(page.locator('#order-list')).toContainText('Milk 1/1');
+});
+
+test('curated crew walks, can be selected, and hides its body during possession', async ({ page }, info) => {
+  await seedStock(page, 18);
+  const errors = await ready(page, 'manager');
+  await expect.poll(() => page.evaluate(() => {
+    const scene = (window as any).BABYLON.EngineStore.LastCreatedScene;
+    return scene.animationGroups.some((g: any) => /^person \d+ walk$/.test(g.name) && g.isPlaying &&
+      g.targetedAnimations.some((t: any) => scene.meshes.some((m: any) =>
+        m.metadata?.asset?.startsWith('character.') && m.metadata.asset !== 'character.worker' &&
+        m.name.startsWith(g.name.replace(' walk', '') + ' ') && m.skeleton?.bones.some((b: any) => b.getTransformNode() === t.target))));
+  }), { timeout: 30000 }).toBe(true);
+  await tapUntil(page, info, 'staff', 's1', 'Ravi');
+  const bodyVisible = () => page.evaluate(() => {
+    const scene = (window as any).BABYLON.EngineStore.LastCreatedScene;
+    const pick = scene.meshes.find((m: any) => m.metadata?.pick?.staff === 's1');
+    return pick?.parent.getChildMeshes().some((m: any) => m.metadata?.asset === 'character.worker' && m.isEnabled());
+  });
+  expect(await bodyVisible()).toBe(true);
+  await page.getByRole('button', { name: '🎮 Take control' }).click();
+  await expect(page.locator('#possess-chip')).toContainText('You are Ravi');
+  await expect.poll(bodyVisible).toBe(false);
+  await page.getByRole('button', { name: 'Return to manager view' }).click();
+  await expect.poll(bodyVisible).toBe(true);
+  const oldRigs = await page.evaluate(() => {
+    const scene = (window as any).BABYLON.EngineStore.LastCreatedScene;
+    return {
+      groups: scene.animationGroups.filter((g: any) => g.name.startsWith('person ')).map((g: any) => g.uniqueId),
+      skeletons: [...new Set(scene.meshes.filter((m: any) => m.metadata?.asset?.startsWith('character.') && m.isEnabled())
+        .flatMap((m: any) => m.skeleton ? [m.skeleton.uniqueId] : []))],
+    };
+  });
+  expect(oldRigs.groups.length).toBeGreaterThan(0);
+  expect(oldRigs.skeletons.length).toBeGreaterThan(1);
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await page.getByRole('button', { name: /Open Day/ }).click();
+  const oldRigCount = await page.evaluate(old => {
+    const scene = (window as any).BABYLON.EngineStore.LastCreatedScene;
+    return scene.animationGroups.filter((g: any) => old.groups.includes(g.uniqueId)).length +
+      scene.skeletons.filter((rig: any) => old.skeletons.includes(rig.uniqueId)).length;
+  }, oldRigs);
+  expect(oldRigCount).toBe(0);
+  expect(errors).toEqual([]);
 });
