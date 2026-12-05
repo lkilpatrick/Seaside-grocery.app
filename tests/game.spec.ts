@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.21.0 · Start small, grow big')).toBeVisible();
+  await expect(page.getByText('Version 0.21.1 · Start small, grow big')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -1436,4 +1436,31 @@ test('a new shop opens with three shelves, and the Shelf card stays locked until
   await page.getByRole('button',{name:/Build a potted plant/}).click();
   await expect(page.locator('#build-status')).toContainText('Tap the floor');
   await page.getByRole('button',{name:'✓ Done'}).click();
+});
+
+test('speech bubble text always fits inside the bubble', async ({page}) => {
+  await ready(page, 'manager');
+  const texts = ['🍎 ✓', '💳 Pip is helping me', 'Can you help me find 🥛 🍎 🍞?', '🛒 Done! To the register', 'Thanks, Ravi the very helpful clerk! 💛', 'Supercalifragilisticexpialidocious-and-even-longer-words'];
+  for (const text of texts) {
+    const r = await page.evaluate(t => (window as any).seaside.fitBubble(t), text);
+    for (const w of r.widths) expect(w, text).toBeLessThanOrEqual(440);
+    expect(r.lines.length * r.px * 1.12, text).toBeLessThanOrEqual(120);
+    expect(r.px).toBeGreaterThanOrEqual(28);
+  }
+  // Short text stays big; a long sentence wraps onto two lines instead of shrinking to nothing.
+  expect((await page.evaluate(() => (window as any).seaside.fitBubble('🍎 ✓'))).px).toBe(58);
+  expect((await page.evaluate(() => (window as any).seaside.fitBubble('Can you help me find 🥛 🍎 🍞 today please?'))).lines.length).toBe(2);
+});
+
+test('people play a steady walk cycle while they walk, not a flicker of restarts', async ({page}) => {
+  await ready(page, 'manager');
+  // Count every time a walk clip starts while shoppers walk in.
+  await page.evaluate(() => { const P = (window as any).BABYLON.AnimationGroup.prototype, o = P.start; (window as any).walkStarts = 0; P.start = function (...a: any[]) { if (/ walk$/.test(this.name)) (window as any).walkStarts++; return o.apply(this, a); }; });
+  const walking = async () => page.evaluate(() => { const s = (window as any).seaside; return s.state().walkers.filter((w: any) => w.role !== 'staff' && w.route?.length).map((w: any) => s.walkClip(w.id)).filter(Boolean); });
+  await expect.poll(async () => (await walking()).some((c: any) => /walk$/.test(c.name) && c.playing), { timeout: 30000 }).toBe(true);
+  await page.waitForTimeout(3000);
+  const starts = await page.evaluate(() => (window as any).walkStarts);
+  const people = (await page.evaluate(() => (window as any).seaside.state().shoppers.length)) + 1;
+  // A few starts per person (walk in, stop at a shelf, walk on), not ten a second.
+  expect(starts).toBeLessThanOrEqual(people * 4);
 });

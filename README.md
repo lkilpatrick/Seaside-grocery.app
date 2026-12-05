@@ -130,3 +130,7 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
 - **More shelves need more room:** the Shelf card in Build mode stays locked (🔒) until you buy a new room. Then you can add shelves for bananas, peas, T-shirts and the new departments, anywhere in the shop. Plants, benches and shell displays can be added any time.
 - You can only order things you have a shelf for.
 - Shops saved before this update keep the shelves they already have.
+
+## Walking and talking (v0.21.1)
+- **Real walk cycles:** shoppers and staff swing their legs in step as they walk, faster at 2× speed. Before, the walk restarted every few frames, so people looked like they were sliding.
+- **Speech bubbles fit:** long messages shrink to fit, or wrap onto two lines, instead of running past the edge of the bubble. Shelf labels, signs and the register screen fit their text the same way.
