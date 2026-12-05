@@ -146,6 +146,11 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
 - **Weekly or monthly pay:** new helpers earn the same each day, but are paid on their payday (every 7 or 30 game days). The Staff room shows what they have earned so far and their next payday. If someone leaves, everything they are owed is paid at closing. Helpers hired before this update keep being paid every day.
 - Today's job seekers are now the same people after a reload.
 
+## Easy Auto serve (v0.29.0)
+- **One-tap Auto serve button** under the speed button. On Day 1 it appears (glowing) when Pelly asks you to turn on Auto serve; from Day 2 it is always there when you have a cashier.
+- **Taps on cards are never lost:** cards (like the register card) used to rebuild every second or two in a busy shop, and on an iPad a tap that landed during a rebuild did nothing. Now a card holds still while a finger is on it.
+- **Touch taps can wiggle a little more** (16 px instead of 9) and still count as a tap.
+
 ## Book corner (v0.28.0)
 - **Book corner** ($40): appears in the upgrades once the shop has a new room. It brings a box of 8 storybooks; build a Storybook shelf ($8 each) to sell them.
 - **A quiet nod to the Mia Kingtide books:** the storybooks are Book 1, *Mia Kingtide: The Octopus' Gift*, with the real cover, and the shop's T-shirts carry the Mia Kingtide wave logo. The game never advertises it: you notice it on the shelf, in the shelf card, or when a shopper says "Ooh, the octopus one!"

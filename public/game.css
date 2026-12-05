@@ -241,6 +241,10 @@ body:has(#select-card:not([hidden])) #guide,body[data-build] #guide{display:none
 #speed,#settings-open,#sound{min-width:44px;min-height:44px}
 #speed{position:fixed;z-index:6;right:max(12px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 122px);background:var(--glass);color:white;border:1px solid var(--line)}
 body[data-mode=walk] #speed,body[data-build] #speed{display:none}
+/* One-tap Auto serve, always next to the speed button (playtest: on an iPad it was hard to reach through the register card). */
+#auto-serve{position:fixed;z-index:6;right:max(12px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 174px);min-height:44px;padding:8px 12px;background:var(--glass);color:white;border:1px solid var(--line);font-size:14px}
+#auto-serve.on{background:#226d70;border-color:#8fe0cc}
+body[data-mode=walk] #auto-serve,body[data-build] #auto-serve{display:none}
 #paused-chip{top:calc(max(10px,env(safe-area-inset-top)) + 174px)}
 #settings-open{padding:5px;font-size:19px}
 #patience-label{font-size:11px;color:#fff8df;text-transform:none;letter-spacing:0;white-space:nowrap}

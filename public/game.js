@@ -704,7 +704,8 @@ function refreshGuide(){
   if(o){if(o.highlight&&o.highlight!=='canvas')target=document.querySelector(o.highlight);
     const re=CARD_TARGET[o.id];if(re)target=[...document.querySelectorAll('#sel-actions button')].find(b=>re.test(b.textContent))||target;
     if(o.id==='possess'&&!target&&selected?.kind==='register')target=[...document.querySelectorAll('#sel-actions button')].find(b=>/🧾/.test(b.textContent));}
-  if(target&&target.offsetParent===null)target=null;
+  // Skip hidden targets (offsetParent is null for fixed-position buttons too, so check the box instead).
+  if(target&&!target.getClientRects().length)target=null;
   if(guideGlow!==target){guideGlow?.classList.remove('guide-glow');target?.classList.add('guide-glow');guideGlow=target;}
 }
 function guideSignal(name){const o=currentObjective(S);if(o&&((name==='looked'&&o.id==='look')||(name==='shelf'&&o.id==='shelf')))run('noteGuide',name);}
@@ -718,7 +719,7 @@ function refresh(){
   barLabel('staff-btn','👥','Staff ('+S.staff.filter(w=>w.status!=='leaving').length+')');
   {const n=openOrders(S).length;barLabel('order-btn','📦',n?'Order · 🚚'+n:'Order');$('order-btn').setAttribute('aria-label',n?'Order stock, '+n+' on the way':'Order stock');}
   $('undo').disabled=!canUndo()||!!S.checkout?.open;
-  refreshRating();refreshGuide();updateOrder();updateMood();syncShelves();if(selected)renderSelection();monitor('IN LINE: '+waiting,validOrder()?'READY TO PAY':S.shoppers.length?'SHOPPING…':'NEXT CUSTOMER');
+  updateAutoButton();refreshRating();refreshGuide();updateOrder();updateMood();syncShelves();if(selected)renderSelection();monitor('IN LINE: '+waiting,validOrder()?'READY TO PAY':S.shoppers.length?'SHOPPING…':'NEXT CUSTOMER');
 }
 function clearBelt(){for(const child of beltRoot.getChildren())child.dispose();}
 function clearHeld(){for(const child of carried.getChildren())child.dispose();}
@@ -1460,7 +1461,19 @@ function clerkDoing(worker){
 }
 function cardButton(label,onClick,enabled=true,primary=false){const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=!enabled;if(primary)b.className='primary';b.onclick=onClick;return b;}
 // The contextual card for whatever is selected. Re-rendered after every change.
+// The card rebuilds whenever the shop changes (every second or two when it is busy). A rebuild
+// swaps in new buttons, and on an iPad a tap whose button is replaced between finger down and
+// finger up is lost (playtest: Auto serve was hard to turn on). So while a finger or mouse button
+// is down on the card, rebuilds wait until just after it lifts.
+let cardHeld=false,cardPending=false,cardRelease=0;
+{const card=document.getElementById('select-card');
+  card.addEventListener('pointerdown',()=>{cardHeld=true;clearTimeout(cardRelease);});
+  const lift=()=>{clearTimeout(cardRelease);cardRelease=setTimeout(()=>{cardHeld=false;if(cardPending){cardPending=false;renderSelection();}},350);};
+  for(const ev of ['pointerup','pointercancel','pointerleave'])card.addEventListener(ev,lift);
+  // Once the click lands the button has done its job: let the card update right away.
+  card.addEventListener('click',()=>{clearTimeout(cardRelease);cardHeld=false;if(cardPending){cardPending=false;setTimeout(renderSelection,0);}},true);}
 function renderSelection(){
+  if(cardHeld&&selected){cardPending=true;return;}
   const card=$('select-card'),pos=selectedPosition(selected);
   if(!selected||!pos||mode!=='manager'||building){card.hidden=true;selRing.setEnabled(false);return;}
   selRing.setEnabled(true);selRing.position.set(pos.x,.04,pos.z);selRing.scaling.set(pos.w,1,pos.d);
@@ -1636,11 +1649,16 @@ function returnToManager(){
   if(was){const back=savedPose||poseOf();savedPose=null;const w=S.walkers.find(x=>x.id===was.walker);glide(closeTo(w?w.x:back.x,w?w.z:back.z),back,()=>toast(was.name+' is back to work.',1600));}
 }
 $('center-view').onclick=()=>{centerCamera();updateCutaway();};
+// One tap to turn Auto serve on or off. On Day 1 it appears when the guide reaches its Auto serve step
+// (Day 1 first teaches serving by hand); from Day 2 it is always there when there is a cashier.
+$('auto-serve').onclick=()=>{run('setAutoServe',!S.register.auto);persist();updateAutoButton();};
+function updateAutoButton(){const b=$('auto-serve');const o=currentObjective(S);b.hidden=!S.staff?.some(w=>w.role==='cashier')||(S.day<2&&o?.id!=='auto'&&!S.guide?.done?.includes('auto')&&!S.register.auto);b.textContent='🧾 Auto serve: '+(S.register.auto?'On':'Off');b.setAttribute('aria-pressed',String(S.register.auto));b.classList.toggle('on',S.register.auto);}
 $('speed').onclick=()=>{simClock.speed=simClock.speed===1?2:1;const speed=simClock.speed+'×';$('speed').textContent=speed;$('speed').setAttribute('aria-label','Speed: '+speed);};
 $('pause').onclick=()=>{userPaused=!userPaused;barLabel('pause',userPaused?'▶':'⏸',userPaused?'Play':'Pause');$('pause').setAttribute('aria-pressed',String(userPaused));$('paused-chip').hidden=!userPaused;if(userPaused)clearInput();};
 // Touch and mouse gestures for the manager camera. A small movement threshold separates taps from drags.
 const touches=new Map();let gesture=null;
-const TAP_SLOP=9;
+// Fingers wiggle more than a mouse: a touch can move 16 px and still count as a tap.
+const TAP_SLOP=matchMedia('(pointer: coarse)').matches?16:9;
 // The Helping Hand: press and hold a worker for half a second to pick them up, then drag and drop.
 const HOLD_MS=450;let holdTimer=null,carrying=null;
 function cancelManagerGesture(){

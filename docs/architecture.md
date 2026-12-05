@@ -299,6 +299,13 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
   - Leaving moves `owed` into `wagesDue`, which is saved and paid at that closing. A short payday pays what it can and the rest waits in `wagesDue`, as in #14.
 - The view: the Staff room's interview card (`renderInterview` in `game.js`) and the agreement line on each team member.
 
+## Easy Auto serve (v0.29.0)
+
+- **HUD button:** `#auto-serve` (under `#speed`) runs `setAutoServe`; `updateAutoButton()` runs first in the HUD refresh so the guide can point at it. Hidden on Day 1 until the guide's `auto` step (which now has `highlight: '#auto-serve'`) or until Auto serve was used.
+- **Card press hold:** `renderSelection()` defers while a pointer is down on `#select-card` (`cardHeld`), and catches up 350 ms after the pointer lifts or right after the click. Before, a rebuild between finger down and up swapped the button out and iPad Safari dropped the tap.
+- **Guide glow:** hidden targets are skipped by `getClientRects()`; `offsetParent` is null for fixed-position buttons, so they never glowed.
+- **Touch slop:** `TAP_SLOP` is 16 px on coarse pointers (9 px with a mouse).
+
 ## Book corner (v0.28.0)
 
 - **Product:** `book` (index 9, appended so existing product indices are unchanged), unlocked by the `bookcorner` upgrade. Upgrades with `needsRoom` refuse until `layout.plots` has a bought room, and the closing-time shop hides them until then. Buying it puts 8 books in the storeroom (like the freezer's first stock).
