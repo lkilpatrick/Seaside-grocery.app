@@ -299,6 +299,16 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
   - Leaving moves `owed` into `wagesDue`, which is saved and paid at that closing. A short payday pays what it can and the rest waits in `wagesDue`, as in #14.
 - The view: the Staff room's interview card (`renderInterview` in `game.js`) and the agreement line on each team member.
 
+## Drawn look (v0.24.0)
+
+- **Where:** `public/render/look.js`, only rendering. `setupLook(B, scene, camerasOf)` returns `{ set, isOn, hasOutlines }`; `game.js` calls `set()` from the settings callback (`classic` pref or `?look=classic` turns it off).
+- **Toon shading:** a `MaterialPluginBase` (`SeasideToon`) registered for every `StandardMaterial`. It bands `diffuseBase` with smoothsteps (`BANDS`, mirrored by `toonBand()` for tests) and tints shade and light, and makes specular a small crisp highlight. `isFlat(m)` skips unlit materials and names like sign, label, bubble, screen, ghost or grid.
+- **Ink outlines:** one `PostProcess` per camera reading the `GeometryBufferRenderer` depth and normals. Edges come from relative depth jumps and normal changes, faded with distance. Cost is per pixel, not per mesh, and skinned characters work without extra geometry.
+- **Image processing:** while drawn, tone mapping is off with slightly more exposure and contrast; classic restores the previous settings.
+- **Why not inverted hulls or CellMaterial:** tried first. Hulls doubled draw calls and broke on skinned characters and windows; CellMaterial replaces materials and loses the Kenney textures.
+- **Cost (swiftshader, start of day):** classic 88 draw calls, 3.1 ms; drawn 177 draw calls (the geometry buffer pass), 3.9 ms.
+- **Assets:** `soften()` in `assets.js` now shares one material per texture, color and culling key.
+
 ## More checkouts (v0.23.0)
 
 - **Fixture and placement:** `checkout` is a buildable fixture (layout `laneSpots(f)`: cashier behind, customer in front, both turned with the fixture). It needs a bought room, at most `MAX_EXTRA_CHECKOUTS` (2). Placement checks that both spots are on the floor, free and reachable.

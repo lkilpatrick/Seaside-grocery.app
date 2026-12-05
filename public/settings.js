@@ -1,6 +1,6 @@
 import { setupShopFile } from './shop-file.js';
 export const SETTINGS_KEY = 'seaside-groceries-settings-v1';
-export const defaults = Object.freeze({ mute: false, motion: false, large: false, left: false, simple: false });
+export const defaults = Object.freeze({ mute: false, motion: false, large: false, left: false, simple: false, classic: false });
 
 export function readSettings(storage) {
   let saved;
@@ -19,6 +19,7 @@ export function setupSettings(onChange = () => {}) {
     <label><input name="large" type="checkbox"> Larger text</label>
     <label><input name="left" type="checkbox"> Left-handed controls</label>
     <label><input name="simple" type="checkbox"> Simple view</label>
+    <label><input name="classic" type="checkbox"> Classic 3D look (no drawn outlines; can be faster on older devices)</label>
     <h3>Your shop</h3><div class="settings-shop"></div>
     <button type="button" id="settings-reset">Restore defaults</button>
     <button value="done">Done</button></form>`;

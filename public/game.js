@@ -1,6 +1,7 @@
 import { checkoutsOf, laneSpots, laneCashier, staffLimit, MAX_EXTRA_CHECKOUTS, QUESTIONS, REQUIRED_QUESTIONS, STRENGTHS, PAY, answerOf, nextPayday, WALK_SPEED, snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
 import { setupSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
+import { setupLook } from './render/look.js';
 import { shouldShow, showWhatsNew } from './whats-new.js';
 (async () => {
 'use strict';
@@ -15,6 +16,8 @@ catch (e) { fail('This browser could not start 3D graphics. Try a newer browser 
 const scene = new B.Scene(engine);
 scene.clearColor = new B.Color4(.69,.86,.87,1);
 scene.ambientColor = new C(.55,.58,.60);
+// The drawn look (issue #53) must be set up before any material is made (see render/look.js).
+const drawnLook=setupLook(B,scene,()=>[cam,mgr]);
 const cam = new B.UniversalCamera('player',new V(1,1.65,-5.8),scene);
 cam.rotation.set(0,0,0); cam.minZ=.04; cam.maxZ=70; cam.fov=1.12; cam.inertia=0; cam.inputs.clear();
 scene.activeCamera=cam;
@@ -1259,7 +1262,7 @@ function drawNavDebug(){
 }
 // Test fixture: only present when automated tests drive the browser, or with ?fixture=1.
 if(navigator.webdriver||params.has('fixture')){
-  window.seaside={assets:()=>assets.stats(),fitBubble:text=>{const c=document.createElement('canvas').getContext('2d');return fitText(c,text,256,78,440,120,58,28);},walkClip:id=>{const m=people.get(id);return m?.clip?{name:m.clip.name,playing:m.clip.isPlaying,speed:m.clip.speedRatio,walkFor:m.walkFor}:null;},
+  window.seaside={assets:()=>assets.stats(),look:()=>({drawn:drawnLook.isOn(),outlines:drawnLook.hasOutlines()}),fitBubble:text=>{const c=document.createElement('canvas').getContext('2d');return fitText(c,text,256,78,440,120,58,28);},walkClip:id=>{const m=people.get(id);return m?.clip?{name:m.clip.name,playing:m.clip.isPlaying,speed:m.clip.speedRatio,walkFor:m.walkFor}:null;},
     state:()=>JSON.parse(JSON.stringify(S)),
     staffMesh:id=>{const w=workerById(S,id);const m=w&&people.get(w.walker);return m?{x:m.x,z:m.z}:null;},
     customerMesh:()=>{const m=meshOf(S.shoppers[0]);return m?{x:m.x,z:m.z}:null;},
@@ -1882,6 +1885,8 @@ const settings=setupSettings(prefs=>{
   $('sound').textContent=soundOn?'♪':'×';
   if(!soundOn)audio?.suspend().catch(()=>{});
   if(document.querySelector('dialog[open]'))clearInput();
+  // The drawn look (issue #53), unless the player chose the classic look (or ?look=classic).
+  drawnLook.set(!prefs.classic&&params.get('look')!=='classic');
 });
 motionPreference.addEventListener('change',()=>{reduceMotion=motionPreference.matches||document.body.hasAttribute('data-setting-motion');});
 function unlockAudio(event){
