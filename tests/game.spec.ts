@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.14.0 · Meet your guide')).toBeVisible();
+  await expect(page.getByText('Version 0.15.0 · Fresh from the pack')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -1128,4 +1128,29 @@ test('practice math on the home page: a hint for a wrong answer, a sticker after
     await page.waitForTimeout(1000);
   }
   await expect(page.locator('#practice-stickers')).toHaveText('⭐');
+});
+
+test('curated Kenney models dress shelves, belt and hand, and a missing one falls back', async ({page},info) => {
+  const glbs: string[] = [];
+  page.on('request', r => { if (r.url().endsWith('.glb')) glbs.push(new URL(r.url()).pathname); });
+  // Pretend the apple model is gone: apples must still be on the shelf, drawn by the game.
+  await page.route('**/assets/products/apple.glb', r => r.fulfill({ status: 404, body: '' }));
+  await ready(page, 'manager');
+  const stats = await page.evaluate(() => (window as any).seaside.assets());
+  expect(stats.failed).toBe(1);
+  expect(stats.ready).toContain('product.milk');
+  expect(stats.ready).not.toContain('product.apple');
+  // One request per model, however many copies are on the shelves.
+  expect(new Set(glbs).size).toBe(glbs.length);
+  expect(stats.copies).toBeGreaterThan(30);
+  const look = () => page.evaluate(() => { const sc = (window as any).BABYLON.EngineStore.LastCreatedScene; const on = (n: string) => sc.meshes.filter((m: any) => m.isEnabled() && m.name.startsWith(n)).length; return { kenneyMilk: on('Milk '), drawnApple: on('apple'), kenneyApple: sc.meshes.filter((m: any) => m.metadata?.asset === 'product.apple').length }; });
+  const seen = await look();
+  expect(seen.kenneyMilk).toBeGreaterThan(5);
+  expect(seen.drawnApple).toBeGreaterThan(5);
+  expect(seen.kenneyApple).toBe(0);
+  // Helping Alex still picks milk from the shelf (the model is only looks).
+  await page.waitForFunction(() => (window as any).seaside.state().shoppers[0]?.state === 'waiting-help', null, { timeout: 30000 });
+  await tapUntil(page, info, 'shelf', 2, 'Pick 1 for');
+  await page.getByRole('button', { name: /^Pick 1 for/ }).click();
+  await expect(page.locator('#order-list')).toContainText('Milk 1/1');
 });

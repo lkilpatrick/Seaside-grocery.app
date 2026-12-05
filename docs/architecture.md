@@ -237,3 +237,9 @@ entering -> shopping -> queued -> paying -> leaving
   - The `?guide=replay` and `?guide=skip` links are used once and removed from the address.
   - Automated tests skip the guide for fresh shops unless they ask for it.
 - **Practice** (`sim/practice.js`, used by the home page): seeded questions for three levels (one price, total of 2–3, change from $5/$10/$20/$50), kind answer reading, hints and stickers (5 right per level). It is stored in `localStorage` under `seaside-practice-v1`, and nothing personal is stored.
+
+## Curated models (v0.15.0, issue #17)
+
+- Rendering-only. `public/render/assets.js` loads `.glb` files listed in `public/assets/manifest.json` (one cached request per URL, 4 at a time, time limits) before the shop is built, for at most 8 seconds. `productModel` uses a model when its product type maps to a loaded asset, and otherwise draws the shape as before. Shelf slots, the belt and the held item all go through `productModel`.
+- glTF materials are copied to standard materials with the same colour map (loaded as an ordinary sRGB texture), to match the shop's lights and tone mapping.
+- `npm run check:assets` checks the registry, files, triangle counts, budgets and licence notes; `npm run assets:inventory` refreshes sizes. See `docs/assets.md`.

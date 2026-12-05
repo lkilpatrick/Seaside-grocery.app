@@ -4,7 +4,7 @@
 <canvas id="game" tabindex="0" aria-label="Your seaside shop. In manager view, tap a shelf, the register or a customer."></canvas>
 <div id="loading" role="status"><strong>🌊 Seaside Groceries</strong><span>Opening the shop…</span></div>
 <div id="hud">
-  <div class="brand"><span class="brand-mark">🌊</span><div><strong>SEASIDE</strong><small>GROCERIES · v0.14.0</small></div><a id="home-link" href="/" aria-label="Return to homepage (progress is saved at the end of each day)">Home</a></div>
+  <div class="brand"><span class="brand-mark">🌊</span><div><strong>SEASIDE</strong><small>GROCERIES · v0.15.0</small></div><a id="home-link" href="/" aria-label="Return to homepage (progress is saved at the end of each day)">Home</a></div>
   <div class="stats"><div><small>STORE MONEY</small><strong id="money">$100.00</strong></div><div class="tipjar"><small>TIP JAR 🪙</small><strong id="tips">$0.00</strong></div><div><small>DAY <span id="day">1</span> · GOAL <span id="goal">4</span></small><strong><span id="sales">0</span> served</strong><button id="rating-btn" type="button" aria-label="Shop rating"></button></div><button id="sound" aria-label="Toggle sound" aria-pressed="true" title="Toggle sound">♪</button></div>
 </div>
 <aside id="order-card"><div class="order-top"><span id="mood" aria-hidden="true">😀</span><span id="customer-name">Customer order</span><span id="streak" hidden></span></div><div class="patience" title="Customer patience. Serve them quickly for a bigger tip!"><i id="patience-bar"></i></div><div id="order-list"></div><div class="basket-row"><span id="basket">Basket: empty</span><span id="queue-count" aria-live="polite"></span><button id="undo" disabled>Undo</button></div></aside>
@@ -26,5 +26,5 @@
 <div id="staff-panel" hidden><article role="dialog" aria-modal="true" aria-labelledby="staff-title"><div class="receipt-head"><span>SEASIDE GROCERIES · STAFF ROOM</span><h2 id="staff-title">Your team <small id="staff-count"></small></h2><p class="staff-note">Time stops while you are in here.</p></div><h3 class="shop-head">On the team</h3><div id="staff-roster"></div><h3 class="shop-head">Looking for work today</h3><div id="staff-candidates"></div><button id="staff-close" type="button">Back to the shop</button></article></div>
 <div id="fx" aria-hidden="true"></div>
 <div id="error" hidden role="alert"></div>
-<script src="https://cdn.jsdelivr.net/npm/babylonjs@7.54.3/babylon.js"></script><script type="module" src="/game.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/babylonjs@7.54.3/babylon.js"></script><script src="https://cdn.jsdelivr.net/npm/babylonjs-loaders@7.54.3/babylonjs.loaders.min.js"></script><script type="module" src="/game.js"></script>
 </body></html>

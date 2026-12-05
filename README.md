@@ -64,6 +64,12 @@ Every product now belongs to a department (Produce, Bakery, Chilled, Pantry, Clo
 
   Combined bonuses are capped.
 
+## Fresh from the pack (v0.15.0)
+- **Real little groceries:** apples, bananas, bread, milk, peas, ice cream and fish are now proper 3D models from Kenney's free **Food Kit** (CC0). They show on the shelves, on the checkout belt and in your hand. T-shirts and sunscreen keep their drawn shapes for now (no matching model in the packs).
+- The shop is lighter to draw: about half the draw calls and a quarter of the triangles of the drawn shapes.
+- If a model cannot load, the game draws that product itself, so the shop always opens. `game.html?assets=off` shows the drawn version.
+- Art credit: models by Kenney (www.kenney.nl), CC0. Sources and the replacement steps are in `public/assets/LICENSES.md` and `docs/assets.md`.
+
 ## Meet your guide (v0.14.0)
 - **Pelly the pelican:** shows new managers around, one short sentence at a time, and highlights the button to press.
   - The steps: look around, tap a shelf, help a shopper, serve at the register, turn on Auto serve, become Pip and come back, finish the day. Later: hire a clerk, restock, order, build, make a profit, grow the shop, and reach 4 shells.
