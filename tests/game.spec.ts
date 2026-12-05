@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.22.0 · Job interviews')).toBeVisible();
+  await expect(page.getByText('Version 0.23.0 · More checkouts')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -1525,4 +1525,29 @@ test('job interview: ask, compare two people, choose a job, hire; Not today is f
   await page.reload();
   await expect(page.locator('#loading')).toBeHidden({timeout:30000});
   expect((await S(page)).staff.find((x: any) => x.name === cands[1].name).pay).toBe(cands[1].pay);
+});
+
+test('after growing the shop, build a second checkout, hire a cashier for it, and they serve the line', async ({page},info) => {
+  test.setTimeout(150000);
+  await seedStock(page, 18, true, 30, { plots: ['annex'], day: 6, cash: 60000, autoServe: true });
+  await ready(page, 'manager');
+  await page.getByRole('button',{name:/Build$/}).click();
+  await page.getByRole('button',{name:/Build a checkout/}).click();
+  await aimAt(page, info, 10.5, -2);
+  await expect(page.locator('#build-status')).toHaveText('✓ Fits here · $120.00');
+  await placeHere(page, info, 10.5, -2);
+  await expect.poll(async () => (await S(page)).layout.fixtures.some((f: any) => f.kind === 'checkout')).toBe(true);
+  await page.getByRole('button',{name:'✓ Done'}).click();
+  const lane = (await S(page)).layout.fixtures.find((f: any) => f.kind === 'checkout').id;
+  // Hire a cashier: Pip has the main register, so they go to checkout 2.
+  await page.getByRole('button',{name:/Staff/}).click();
+  await expect(page.locator('#staff-count')).toContainText('of 6');
+  const cand = await page.evaluate(() => (window as any).seaside.state().candidates[0]);
+  await interviewAndHire(page, cand, 'cashier');
+  await page.getByRole('button',{name:'Back to the shop'}).click();
+  const station = (await S(page)).staff.find((w: any) => w.name === cand.name).station;
+  expect(station).toBe(lane);
+  // They call someone from the line and serve them.
+  await expect.poll(async () => { const s = await S(page); return !!(s.lanes?.[lane]?.serving || s.lanes?.[lane]?.calling); }, { timeout: 90000 }).toBe(true);
+  await expect.poll(async () => (await S(page)).today.sales, { timeout: 60000 }).toBeGreaterThan(0);
 });

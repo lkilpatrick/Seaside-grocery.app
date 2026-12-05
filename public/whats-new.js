@@ -1,9 +1,10 @@
 // A short "What's new" card, shown once after the game updates (issue #20).
 // New players never see it: there is nothing "new" on your first day.
-export const RELEASE = '0.22.0';
+export const RELEASE = '0.23.0';
 export const WHATS_NEW = {
   title: "What's new in your shop",
   items: [
+    ['🛒', 'Grown your shop? Build another checkout and hire a cashier for it!'],
     ['💬', 'Interview job seekers: ask what they are best at and how they want to be paid.'],
     ['🧑‍🤝‍🧑', 'Real little shoppers and helpers walk around your shop.'],
     ['🛒', 'New shelves, a shiny register and real groceries to sell.'],

@@ -1,7 +1,7 @@
 // The authoritative game state: plain, serializable data with no Babylon or
 // DOM objects. Everything the shop knows lives here.
 import { PRODUCTS, START_CASH } from './catalog.js';
-import { allSlots, asLayout, defaultLayout, fixedFixtures, fixtureRect, FIXTURE_KINDS, decorCount, PLOTS, onFloor } from './layout.js';
+import { laneSpots, allSlots, asLayout, defaultLayout, fixedFixtures, fixtureRect, FIXTURE_KINDS, decorCount, PLOTS, onFloor } from './layout.js';
 import { seedFrom } from './rng.js';
 import { CASHIER_SPOT, IDLE_SPOTS, candidatesFor } from './staff.js';
 import { newStock, stockSnapshot, SAVE_MAX } from './stock.js';
@@ -44,6 +44,8 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     orderCount: 0,
     lastName: null,
     checkout: null,
+    // Extra checkouts at work today (never saved: like the main register, a reload restarts the day).
+    lanes: {},
     dayDone: false,
     closed: false,
     nextTx: 1,
@@ -128,9 +130,12 @@ export function loadLayout(progress) {
 export const layoutForSave = layout => ({ nextId: layout.nextId, fixtures: layout.fixtures.filter(f => !f.fixed).map(({ id, kind, x, z, rot, product, day }) => ({ id, kind, x, z, rot, ...(product != null ? { product } : {}), day })) });
 // Puts a worker in the shop at their station (start of day), without walking in.
 export function addStaffToFloor(s, r) {
-  const idleIndex = s.staff.filter(w => w.station !== 'register').length;
-  const spot = r.station === 'register' ? CASHIER_SPOT : IDLE_SPOTS[idleIndex % IDLE_SPOTS.length];
-  const w = { id: s.nextWalker++, role: 'staff', state: 'walk', x: spot.x, z: spot.z, heading: r.station === 'register' ? Math.PI : 0, route: [], speed: 1 };
+  // A cashier saved on an extra checkout starts there, if that checkout still exists.
+  const lane = r.station && r.station !== 'register' ? (s.layout?.fixtures ?? []).find(f => f.id === r.station && f.kind === 'checkout') : null;
+  if (r.station && r.station !== 'register' && !lane) r = { ...r, station: null };
+  const idleIndex = s.staff.filter(w => !w.station).length;
+  const spot = r.station === 'register' ? CASHIER_SPOT : lane ? laneSpots(lane).cashier : IDLE_SPOTS[idleIndex % IDLE_SPOTS.length];
+  const w = { id: s.nextWalker++, role: 'staff', state: 'walk', x: spot.x, z: spot.z, heading: r.station === 'register' ? Math.PI : lane ? spot.heading : 0, route: [], speed: 1 };
   s.walkers.push(w);
   const worker = { id: r.id, name: r.name, role: r.role, trait: r.trait, station: r.station ?? null, starter: !!r.starter, look: r.look ?? 0, walker: w.id, status: 'idle', task: null, cheerUntil: -1, cheerReadyAt: 0, shift: 0,
     ...(r.pay ? { pay: r.pay, hiredDay: r.hiredDay, owed: r.owed ?? 0 } : {}) };

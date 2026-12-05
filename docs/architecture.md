@@ -298,3 +298,13 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
   - Profit still counts wages as they are earned (`todayWages`), and the cash paid is reconciled as before. The summary adds `payday` and `owedLater`.
   - Leaving moves `owed` into `wagesDue`, which is saved and paid at that closing. A short payday pays what it can and the rest waits in `wagesDue`, as in #14.
 - The view: the Staff room's interview card (`renderInterview` in `game.js`) and the agreement line on each team member.
+
+## More checkouts (v0.23.0)
+
+- **Fixture and placement:** `checkout` is a buildable fixture (layout `laneSpots(f)`: cashier behind, customer in front, both turned with the fixture). It needs a bought room, at most `MAX_EXTRA_CHECKOUTS` (2). Placement checks that both spots are on the floor, free and reachable.
+- **Stations:** a cashier's `station` is `'register'` or a checkout's fixture id, saved and validated, falling back to free if that checkout is gone. `freeStation` gives a new cashier the main register, then a free checkout. `staffLimit(s)` grows by 2 per bought room.
+- **Serving (`stepLanes`):**
+  - Each checkout with its cashier in place calls the first person in the shared line who is not at the main counter, and serves them in `s.lanes[id].serving` (not saved, like the main register).
+  - The sale goes through the same `finalizeSale` (with the lane id), so booking, tips, stock and the transaction-id guard are shared.
+  - If the cashier leaves or moves, `releaseLane` puts the customer back in line behind the main counter.
+  - A checkout in use can't be moved or sold. Moving one re-routes its cashier, and selling frees them.

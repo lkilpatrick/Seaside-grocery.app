@@ -78,6 +78,9 @@ export const FIXTURE_KINDS = {
   plant: { name: 'Potted plant', emoji: '🪴', w: 0.6, d: 0.6, cost: 300, decor: true },
   bench: { name: 'Bench', emoji: '🪑', w: 1.4, d: 0.6, cost: 600, decor: true },
   shells: { name: 'Seashell display', emoji: '🐚', w: 0.8, d: 0.8, cost: 800, decor: true },
+  // An extra checkout (needs a bigger shop): a counter with a till, a cashier behind it and a
+  // customer in front. Its cashier serves on their own.
+  checkout: { name: 'Checkout', emoji: '🛒', w: 2.0, d: 0.8, cost: 12000, lane: true },
   register: { name: 'Register', w: 2.5, d: 1.3, fixed: true },
   freezer: { name: 'Ice cream freezer', w: 2.4, d: 0.9, fixed: true },
   aquarium: { name: 'Fish tank', w: 0.9, d: 2.0, fixed: true },
@@ -118,6 +121,16 @@ export function asLayout(x) {
 }
 export const sizeOf = f => { const k = FIXTURE_KINDS[f.kind]; return f.rot === 90 ? { w: k.d, d: k.w } : { w: k.w, d: k.d }; };
 export const fixtureRect = f => { const { w, d } = sizeOf(f); return rect(f.x, f.z, w, d, f.kind); };
+// Extra checkouts (issue: more than one register): where the customer and the cashier stand.
+// Turn 0: cashier behind (+z) facing the customer, customer in front (-z) facing the counter.
+export const MAX_EXTRA_CHECKOUTS = 2;
+export const LANE_GAP = 0.95;
+export function laneSpots(f) {
+  // Turned (the view turns fixtures by -90°): the cashier ends up on the -x side, the customer on +x.
+  if (f.rot === 90) return { cashier: { x: f.x - LANE_GAP, z: f.z, heading: Math.PI / 2 }, customer: { x: f.x + LANE_GAP, z: f.z, heading: -Math.PI / 2 } };
+  return { cashier: { x: f.x, z: f.z + LANE_GAP, heading: Math.PI }, customer: { x: f.x, z: f.z - LANE_GAP, heading: 0 } };
+}
+export const checkoutsOf = layout => (layout?.fixtures ?? []).filter(f => f.kind === 'checkout');
 // Build grid (issue #12 fix): buildable fixtures take whole 0.5 m grid squares, so the
 // green footprint in build mode always lines up with the grid. The model sits in the middle
 // of its squares; walking still uses the model's real size (fixtureRect).

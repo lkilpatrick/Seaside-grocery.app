@@ -145,3 +145,9 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
   - Great at filling shelves: fills shelves 30% faster.
 - **Weekly or monthly pay:** new helpers earn the same each day, but are paid on their payday (every 7 or 30 game days). The Staff room shows what they have earned so far and their next payday. If someone leaves, everything they are owed is paid at closing. Helpers hired before this update keep being paid every day.
 - Today's job seekers are now the same people after a reload.
+
+## More checkouts (v0.23.0)
+- **Build a second (and third) checkout** once your shop has a new room: Build → 🛒 Checkout ($120). It needs room for a cashier behind it and a customer in front.
+- **Every checkout needs a cashier.** Hire one, and the first free checkout is theirs. You can also tap a cashier and choose "Put on checkout 2", or drag them behind it.
+- **One line for everyone:** the person at the front waits for the main register (so you can still do the math there yourself), and the extra checkouts call the next people forward. Each extra cashier serves on their own.
+- **Bigger team:** two more staff for every room you buy (up to 10).

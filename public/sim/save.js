@@ -6,7 +6,7 @@ import { UPGRADES, PRODUCTS } from './catalog.js';
 import { FIXTURE_KINDS, PLOTS } from './layout.js';
 import { SAVE_MAX } from './stock.js';
 import { validateOrders } from './supply.js';
-import { ROLES, TRAITS, STAFF_LIMIT, PAY, QUESTIONS } from './staff.js';
+import { ROLES, TRAITS, MAX_STAFF, PAY, QUESTIONS } from './staff.js';
 
 export const KEY_V1 = 'seaside-groceries-save-v1';
 export const KEY = 'seaside-groceries-save-v2';
@@ -29,8 +29,8 @@ export function validateProgress(p) {
     shopSeed: isInt(p.shopSeed, 1) && p.shopSeed <= 0xffffffff ? p.shopSeed : undefined,
     // Staff (v0.6): older saves have none; they get Pip on their next load.
     staff: Array.isArray(p.staff) ? p.staff.filter(w => w && typeof w.id === 'string' && ROLES[w.role] && TRAITS[w.trait])
-      .slice(0, STAFF_LIMIT + 1)
-      .map(w => ({ id: w.id, name: String(w.name ?? 'Helper').slice(0, 14) || 'Helper', role: w.role, trait: w.trait, station: w.station === 'register' && w.role === 'cashier' ? 'register' : null, starter: !!w.starter, look: isInt(w.look) ? w.look : 0,
+      .slice(0, MAX_STAFF + 1)
+      .map(w => ({ id: w.id, name: String(w.name ?? 'Helper').slice(0, 14) || 'Helper', role: w.role, trait: w.trait, station: w.role === 'cashier' && (w.station === 'register' || /^checkout\d+$/.test(w.station ?? '')) ? w.station : null, starter: !!w.starter, look: isInt(w.look) ? w.look : 0,
         // A weekly or monthly pay agreement (issue #30). Older workers have none and keep being paid daily.
         ...(PAY[w.pay] && !w.starter ? { pay: w.pay, hiredDay: isInt(w.hiredDay, 1) ? w.hiredDay : 1, owed: isInt(w.owed) ? w.owed : 0 } : {}) })) : undefined,
     interviews: p.interviews && typeof p.interviews === 'object' && !Array.isArray(p.interviews)
