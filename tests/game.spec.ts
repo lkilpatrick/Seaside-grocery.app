@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.23.0 · More checkouts')).toBeVisible();
+  await expect(page.getByText('Version 0.24.0 · Drawn look')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -1550,4 +1550,18 @@ test('after growing the shop, build a second checkout, hire a cashier for it, an
   // They call someone from the line and serve them.
   await expect.poll(async () => { const s = await S(page); return !!(s.lanes?.[lane]?.serving || s.lanes?.[lane]?.calling); }, { timeout: 90000 }).toBe(true);
   await expect.poll(async () => (await S(page)).today.sales, { timeout: 60000 }).toBeGreaterThan(0);
+});
+
+test('drawn look is on by default and Classic 3D look turns it off', async ({page}) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/game.html?guide=skip');
+  await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
+  expect(await page.evaluate(() => (window as any).seaside.look())).toEqual({drawn: true, outlines: true});
+  await page.locator('#settings-open').click();
+  await page.getByLabel(/Classic 3D look/).check();
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.look())).toEqual({drawn: false, outlines: false});
+  await page.getByLabel(/Classic 3D look/).uncheck();
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.look())).toEqual({drawn: true, outlines: true});
+  expect(errors).toEqual([]);
 });

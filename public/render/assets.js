@@ -13,34 +13,48 @@ export function createAssets(B, scene, manifest, { base = '/assets/', timeoutMs 
   const textures = new Map();
   function plainTexture(src) {
     const key = src.url + '|' + [src.uOffset, src.vOffset, src.uScale, src.vScale, src.wAng].join(',');
-    if (textures.has(key)) return textures.get(key);
+    if (textures.has(key)) { const known = textures.get(key); if (!known.isReady()) known._spare?.push(src); else if (src !== known && !scene.materials.some(m => m.diffuseTexture === src)) src.dispose(); return known; }
     // The loader names buffer images "data:" + their path; real data URIs stay as they are.
     const url = /^data:\//.test(src.url) ? src.url.slice(5) : src.url;
     // If the image cannot load again, go back to the loader's copy so the shop never waits on it.
-    const tex = new B.Texture(url, scene, false, src.invertY, src.samplingMode, null, () => { for (const m of scene.materials) if (m.diffuseTexture === tex) m.diffuseTexture = src; });
+    const spare = [src];
+    const tex = new B.Texture(url, scene, false, src.invertY, src.samplingMode,
+      () => { for (const x of spare.splice(0)) if (!scene.materials.some(m => m.diffuseTexture === x)) x.dispose(); },
+      () => { for (const m of scene.materials) if (m.diffuseTexture === tex) m.diffuseTexture = src; });
     for (const k of ['uOffset', 'vOffset', 'uScale', 'vScale', 'uAng', 'vAng', 'wAng', 'wrapU', 'wrapV', 'coordinatesIndex']) tex[k] = src[k];
     tex.hasAlpha = src.hasAlpha;
+    tex._spare = spare;
     textures.set(key, tex);
     return tex;
   }
 
   // glTF uses physically based materials. The shop is lit with simple lights,
   // so copy each one to a standard material that matches the procedural look.
+  // One shop material per look (texture, colour, sidedness), shared by every model that uses it
+  // (issue #53 audit: there were 18 copies of the same colour-map material, one per file).
+  const shared = new Map();
   function soften(container) {
     const swap = new Map();
     for (const mat of container.materials) {
       if (!(mat instanceof B.PBRMaterial)) continue;
-      const s = new B.StandardMaterial(mat.name + ' (shop)', scene);
       // The loader decodes base colour to linear light; the shop renders in gamma
       // space, so load the same image again as an ordinary (sRGB) texture.
-      s.diffuseTexture = mat.albedoTexture ? plainTexture(mat.albedoTexture) : null;
-      if (mat.albedoColor) s.diffuseColor = mat.albedoTexture ? new B.Color3(1, 1, 1) : mat.albedoColor.clone();
-      s.specularColor = new B.Color3(.06, .06, .06);
-      s.backFaceCulling = mat.backFaceCulling;
+      const tex = mat.albedoTexture ? plainTexture(mat.albedoTexture) : null;
+      const color = mat.albedoTexture || !mat.albedoColor ? null : mat.albedoColor;
+      const key = (tex?.uniqueId ?? 'none') + '|' + (color ? color.toHexString() : 'white') + '|' + mat.backFaceCulling;
+      let s = shared.get(key);
+      if (!s) {
+        s = new B.StandardMaterial((tex?.name?.split('/').pop() ?? mat.name) + ' (shop)', scene);
+        s.diffuseTexture = tex;
+        s.diffuseColor = color ? color.clone() : new B.Color3(1, 1, 1);
+        s.specularColor = new B.Color3(.06, .06, .06);
+        s.backFaceCulling = mat.backFaceCulling;
+        shared.set(key, s);
+      }
       swap.set(mat, s);
     }
     for (const m of container.meshes) if (m.material && swap.has(m.material)) m.material = swap.get(m.material);
-    for (const [old, s] of swap) { container.materials.splice(container.materials.indexOf(old), 1); container.materials.push(s); s._isShared = true; old.dispose(false, false); }
+    for (const [old, s] of swap) { container.materials.splice(container.materials.indexOf(old), 1); if (!container.materials.includes(s)) container.materials.push(s); old.dispose(false, false); }
   }
 
   function loadUrl(url) {
