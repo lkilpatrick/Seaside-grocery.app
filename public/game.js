@@ -1507,7 +1507,7 @@ function tick(){
     if(decor.bunting){const k=.75+Math.sin(clock*3)*.25;decor.bunting.bulbMat.emissiveColor.set(k,k*.88,k*.45);}
   }
   if(decor.bell){decor.bell.rotation.z=near&&!reduceMotion?Math.sin(clock*18)*.3:decor.bell.rotation.z*.9;}
-  stepTween(dt);
+  stepTween(realDt);
   if(deliveryPile&&performance.now()>deliveryUntil){deliveryPile.dispose();deliveryPile=null;}
   if(!reduceMotion)for(const t of stockTags.values())if(t.plane.isEnabled()){const k=t.low?1+Math.sin(performance.now()/260)*.07:1;t.plane.scaling.set(k,k,1);}
   if(!$('possess-chip').hidden!==(mode==='walk'&&!!S.possessed))updateToggle();
