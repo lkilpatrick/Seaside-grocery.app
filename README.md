@@ -118,3 +118,9 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
 - **What's new:** after an update, returning players see a short card once.
 - The home page gets Babylon.js ready while you read, credits Babylon.js and Kenney, and says there is no tracking.
 - Release checks, performance numbers, rollback steps and the playtest plan are in `docs/release.md`.
+
+## Easier building (v0.20.1)
+- **Your spot stays put:** tap (or click) the floor to choose a spot. Moving the mouse to the Place button no longer drags the shelf somewhere else. Tap the same spot again to place it.
+- **Keyboard:** Enter places, R turns, the arrow keys nudge, Esc cancels.
+- **Lines up with the grid:** everything you build takes whole grid squares, shown as a green (fits) or red (doesn't fit) patch on the floor, and the floor tiles now match the grid.
+- While you place something, the build panel shrinks so more of the floor can be tapped.

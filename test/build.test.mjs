@@ -80,14 +80,14 @@ test('a layout that would cut off a shelf is refused', () => {
   const s = day2(4, { cash: 100000 });
   C.beginBuild(s);
   // Cover the east side of the peas shelf (x 3, z 0)...
-  const a = C.placeFixture(s, 'shelf', { x: 4.85, z: 0, rot: 0, product: 0 });
+  const a = C.placeFixture(s, 'shelf', { x: 5, z: 0, rot: 0, product: 0 });
   assert.ok(a.ok, a.reason);
   // ...then its west side: nobody could reach the peas any more.
   const b = C.placeFixture(s, 'shelf', { x: 1.0, z: 0, rot: 0, product: 0 });
   assert.equal(b.ok, false);
   assert.match(b.reason, /block the Peas shelf/);
-  // A shelf whose own sides are both blocked can't go there either.
-  assert.match(C.placeFixture(s, 'shelf', { x: -6.8, z: -0.6, rot: 0, product: 0 }).reason, /couldn't reach that shelf/);
+  // A shelf squeezed in next to the wall, sharing grid squares with the apples, is refused too.
+  assert.equal(C.placeFixture(s, 'shelf', { x: -6.8, z: -0.6, rot: 0, product: 0 }).ok, false);
 });
 
 test('moving a shelf keeps its stock, id and slots; shoppers heading there walk to the new spot', () => {
@@ -203,4 +203,26 @@ test('buying the freezer needs its spot to be free', () => {
   assert.ok(C.buyUpgrade(s, 'freezer').ok);
   assert.ok(s.layout.fixtures.some(f => f.id === 'freezer'));
   assert.equal(stockOf(s, 'freezer').onShelf, 8);
+});
+
+test('build grid: footprints take whole grid squares, snapping puts their edges on grid lines', async () => {
+  const { cellSizeOf, cellRect, snapToGrid, BUILD_GRID } = await import('../public/sim/layout.js');
+  assert.deepEqual(cellSizeOf({ kind: 'shelf', rot: 0 }), { w: 2, d: 3 });
+  assert.deepEqual(cellSizeOf({ kind: 'shelf', rot: 90 }), { w: 3, d: 2 });
+  assert.deepEqual(cellSizeOf({ kind: 'bench', rot: 0 }), { w: 1.5, d: 1 });
+  assert.deepEqual(cellSizeOf({ kind: 'plant', rot: 0 }), { w: 1, d: 1 });
+  const onLine = v => Math.abs(v / BUILD_GRID - Math.round(v / BUILD_GRID)) < 1e-6;
+  for (const kind of ['shelf', 'plant', 'bench', 'shells']) for (const rot of [0, 90]) for (const [x, z] of [[0.13, -1.37], [2.61, 3.4], [-4.9, 0.74]]) {
+    const p = snapToGrid(kind, rot, x, z), r = cellRect({ kind, rot, ...p });
+    for (const v of [r.minX, r.maxX, r.minZ, r.maxZ]) assert.ok(onLine(v), `${kind} ${rot} edge ${v}`);
+    assert.ok(Math.abs(p.x - x) <= 0.25 + 1e-9 && Math.abs(p.z - z) <= 0.25 + 1e-9, 'never jumps more than half a square');
+  }
+  // Two shelves can sit side by side, square to square, with nothing between.
+  const a = snapToGrid('shelf', 0, 8.5, 5), b = snapToGrid('shelf', 0, 10.5, 5);
+  const free = createState({ seed: 5, progress: { day: 6, cash: 100000, owned: [], plots: ['annex'] } });
+  C.beginBuild(free);
+  const one = C.placeFixture(free, 'shelf', { ...a, rot: 0, product: 0 });
+  const two = C.placeFixture(free, 'shelf', { ...b, rot: 0, product: 1 });
+  assert.ok(one.ok, one.reason);
+  assert.notEqual(two.reason, 'Something is already there: shelf.', 'touching footprints are fine');
 });

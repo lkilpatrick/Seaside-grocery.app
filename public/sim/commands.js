@@ -3,7 +3,7 @@
 // and leaves the state exactly as it was.
 import { PRODUCTS, UPGRADES, NAMES, TUTORIAL_ORDERS, BASKET_LIMIT, money } from './catalog.js';
 import { nextRandom, pickRandom } from './rng.js';
-import { DOOR, HELP_SPOT, QUEUE_SPOTS, COUNTER_SPOT, REGISTER_SPOT, PLANTS, PLOTS, onFloor, RESERVED, FIXTURE_KINDS, shelfPorts, fixtureRect, fixedFixtures, slotsOfFixture } from './layout.js';
+import { DOOR, HELP_SPOT, QUEUE_SPOTS, COUNTER_SPOT, REGISTER_SPOT, PLANTS, PLOTS, onFloor, RESERVED, FIXTURE_KINDS, shelfPorts, fixtureRect, cellRect, fixedFixtures, slotsOfFixture } from './layout.js';
 import { gridFor, routeTo, stepWalker, toCell, cellCenter, walkable, reachableFrom, reaches, COLS, ROWS } from './nav.js';
 import {
   ROLES, TRAITS, STAFF_LIMIT, CASHIER_SPOT, IDLE_SPOTS, CHEER_TIME, CHEER_COOLDOWN, walkSpeedOf, serveSpeedOf, workerById,
@@ -839,13 +839,14 @@ export function checkPlacement(s, cand, ignoreId = null) {
   if (!Number.isFinite(cand.x) || !Number.isFinite(cand.z)) return { ok: false, reason: 'Choose a spot on the floor.' };
   if (kind.needsProduct && !(Number.isInteger(cand.product) && PRODUCTS[cand.product])) return { ok: false, reason: 'Choose what the shelf will sell.' };
   if (kind.needsProduct && PRODUCTS[cand.product].unlockedBy && !owns(s, PRODUCTS[cand.product].unlockedBy)) return { ok: false, reason: PRODUCTS[cand.product].name + ' needs the ' + unlockName(PRODUCTS[cand.product].unlockedBy) + ' first.' };
-  const r = fixtureRect(cand);
+  const r = fixtureRect(cand), cells = cellRect(cand);
   const pts = [];
   for (let i = 0; i <= 4; i++) for (const t of [0, 1]) { const u = r.minX + (r.maxX - r.minX) * i / 4, v = r.minZ + (r.maxZ - r.minZ) * i / 4; pts.push([u, t ? r.maxZ : r.minZ], [t ? r.maxX : r.minX, v]); }
   if (!pts.every(([px, pz]) => onFloor(px, pz, 0.29, s.layout))) return { ok: false, reason: 'That would go through a wall.' };
   for (const z of RESERVED) if (overlaps(r, z)) return { ok: false, reason: z.why };
-  for (const f of s.layout.fixtures) if (f.id !== ignoreId && overlaps(r, fixtureRect(f))) return { ok: false, reason: 'Something is already there: ' + FIXTURE_KINDS[f.kind].name.toLowerCase() + '.' };
-  for (const p of PLANTS) if (overlaps(r, { minX: p.x - 0.3, maxX: p.x + 0.3, minZ: p.z - 0.3, maxZ: p.z + 0.3 })) return { ok: false, reason: 'A plant is already there.' };
+  // Grid squares: the new footprint may not share a square with another fixture's footprint.
+  for (const f of s.layout.fixtures) if (f.id !== ignoreId && overlaps(cells, cellRect(f))) return { ok: false, reason: 'Something is already there: ' + FIXTURE_KINDS[f.kind].name.toLowerCase() + '.' };
+  for (const p of PLANTS) if (overlaps(cells, { minX: p.x - 0.3, maxX: p.x + 0.3, minZ: p.z - 0.3, maxZ: p.z + 0.3 })) return { ok: false, reason: 'A plant is already there.' };
   const near = { minX: r.minX - 0.35, maxX: r.maxX + 0.35, minZ: r.minZ - 0.35, maxZ: r.maxZ + 0.35 };
   for (const w of s.walkers) if (w.state !== 'gone' && w.x > near.minX && w.x < near.maxX && w.z > near.minZ && w.z < near.maxZ) return { ok: false, reason: 'Someone is standing there.' };
   // Try the new layout: every shelf, the register, the line and the storeroom must still be reachable,
