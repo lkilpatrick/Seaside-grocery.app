@@ -5,14 +5,15 @@ All models here come from official Kenney packs, released under **Creative Commo
 | Pack | Version | Official page | Downloaded | Licence text |
 |---|---|---|---|---|
 | Kenney Food Kit | 2.0 (26 June 2024) | https://kenney.nl/assets/food-kit | 4 December 2026, from Kenney's OpenGameArt upload (kenney_food-kit.zip) | products/Food-Kit-License.txt |
-| Kenney Mini Market | 1.0 | https://kenney.nl/assets/mini-market | 4 December 2026, from Kenney's OpenGameArt upload (kenney_mini-market.zip) | (added with the first fixture model) |
+| Kenney Mini Market | 1.0 | https://kenney.nl/assets/mini-market | 5 December 2026, from Kenney's OpenGameArt upload (kenney_mini-market.zip) | fixtures/License.txt |
 | Kenney Mini Characters | 2.0 | https://kenney.nl/assets/mini-characters | 5 December 2026, from Kenney's OpenGameArt upload (kenney_mini-characters_2.0.zip) | characters/License.txt |
 
 kenney.nl itself was not reachable from the build machine, so the same zips were taken from Kenney's own OpenGameArt account (uploader: Kenney), which lists them as CC0.
 
 ## Modifications
 - The worker body uses two copies of the Mini Characters palette. Only the blue outfit swatch is replaced, with teal for cashiers and orange for clerks.
-- Files are copied unchanged as .glb with the pack's shared `Textures/colormap.png`.
+- Products, character GLBs, the shopping basket and the fruit display are copied unchanged. Each pack keeps its own `Textures/colormap.png`.
+- The shelf and seashell display omit the source props. The shelf has a third deck at the existing slot height. Shelf, register, freezer and display geometry are fitted to the shop dimensions.
 - In the game, the glTF material is copied to a simple lit material (same texture) so it matches the shop's lighting. Size and turn are set in `manifest.json`, not in the files.
 
 ## Inventory (from `npm run assets:inventory`)
@@ -31,5 +32,11 @@ kenney.nl itself was not reachable from the build machine, so the same zips were
 | character.male-a | characters/character-male-a.glb | Models/GLB format/character-male-a.glb (Kenney Mini Characters 2.0) | 245232 | 771 | 2.03 × 1.78 × 0.9 |
 | character.male-d | characters/character-male-d.glb | Models/GLB format/character-male-d.glb (Kenney Mini Characters 2.0) | 243700 | 759 | 1.89 × 1.78 × 0.84 |
 | character.worker | characters/character-worker.glb | Models/GLB format/character-worker.glb (Kenney Mini Characters 2.0) | 260236 | 893 | 1.66 × 1.78 × 1 |
+| fixture.shelf | fixtures/shelf-boxes.glb | Models/GLB format/shelf-boxes.glb (Kenney Mini Market 1.0) | 30220 | 204 | 1.8 × 1.68 × 2.8 |
+| fixture.register | fixtures/cash-register.glb | Models/GLB format/cash-register.glb (Kenney Mini Market 1.0) | 20284 | 203 | 2.5 × 1.93 × 1.3 |
+| fixture.freezer | fixtures/freezer.glb | Models/GLB format/freezer.glb (Kenney Mini Market 1.0) | 16912 | 180 | 2.4 × 0.84 × 0.9 |
+| fixture.shells | fixtures/display-bread.glb | Models/GLB format/display-bread.glb (Kenney Mini Market 1.0) | 11028 | 98 | 0.8 × 0.82 × 0.8 |
+| fixture.basket | fixtures/shopping-basket.glb | Models/GLB format/shopping-basket.glb (Kenney Mini Market 1.0) | 25864 | 288 | 0.35 × 0.25 × 0.35 |
+| fixture.fruit-display | fixtures/display-fruit.glb | Models/GLB format/display-fruit.glb (Kenney Mini Market 1.0) | 62976 | 650 | 0.43 × 0.37 × 0.43 |
 
 Products drawn by the game itself because no approved pack has them: **T-shirt** and **Sunscreen** (see `fallbacks` in `manifest.json`).

@@ -247,3 +247,9 @@ entering -> shopping -> queued -> paying -> leaving
 ### v0.16.0 · Character rendering
 
 The asset manifest maps shopper looks and staff roles to Mini Characters rigs. Each visual root follows its simulation walker and keeps the existing selection proxy, bubble and possession behavior. Idle, walk, carry, serve and cheer clips run on per-person animation groups and skeletons. The walk clip moves the rig vertically for its stride while the simulation supplies all horizontal movement. Despawning disposes the groups, body and skeleton. Staff share one material per uniform color. The procedural model fills in for unavailable assets.
+
+### v0.17.0 · Fixture rendering and shelf stock
+
+Mini Market meshes fit the existing fixture footprints and stock heights. Fixture roots and invisible selection proxies stay independent of the art. The same curated shell is used for the rotating Build preview. The placement result still comes from the simulation. Procedural fixtures and box previews cover missing assets.
+
+Shelf stock uses one thin instance mesh per product where supported. The existing logical slot roots still drive picking and visibility. A shelf edit, pickup or restock updates the visible matrices. Held and checkout items still use individual product models.

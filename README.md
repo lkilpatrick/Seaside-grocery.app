@@ -64,6 +64,14 @@ Every product now belongs to a department (Produce, Bakery, Chilled, Pantry, Clo
 
   Combined bonuses are capped.
 
+## v0.17.0 · A shop makeover
+
+The shop has new shelves, a checkout counter, a freezer, and little displays. You can see the shelf shape as you turn it in Build mode. Thanks to Kenney for Mini Market 1.0 (CC0).
+
+## v0.16.0 · Meet the crew
+
+Shoppers have new outfits and walking animations. Pip wears teal and stock clerks wear orange. Thanks to Kenney for Mini Characters 2.0 (CC0).
+
 ## Fresh from the pack (v0.15.0)
 - **Real little groceries:** apples, bananas, bread, milk, peas, ice cream and fish are now proper 3D models from Kenney's free **Food Kit** (CC0). They show on the shelves, on the checkout belt and in your hand. T-shirts and sunscreen keep their drawn shapes for now (no matching model in the packs).
 - The shop is lighter to draw: about half the draw calls and a quarter of the triangles of the drawn shapes.
@@ -86,7 +94,3 @@ The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) an
 
 ## Deployment
 Connect this repository to Cloudflare Workers Builds. Production branch: `main`. Root: repository root. Build command: blank. Deploy command: `npx wrangler deploy`. Only `public/` is published. For local preview, run `python3 -m http.server 8000 --directory public`.
-
-### v0.16.0 · Meet the crew
-
-Shoppers have new outfits and walking animations. Pip wears teal and stock clerks wear orange. Thanks to Kenney for Mini Characters 2.0 (CC0).

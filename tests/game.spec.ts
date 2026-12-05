@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.16.0 · Meet the crew')).toBeVisible();
+  await expect(page.getByText('Version 0.17.0 · A shop makeover')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -883,7 +883,18 @@ test('build mode: pause, place and turn a new milk shelf, refuse the entrance, u
   await page.getByRole('button',{name:'🥛 Milk'}).click();
   await aimAt(page, info, 6.0, 3.5);
   await expect(page.locator('#build-status')).toHaveText('✓ Fits here · $30.00');
+  const ghost = () => page.evaluate(() => {
+    const scene = (window as any).BABYLON.EngineStore.LastCreatedScene;
+    const root = scene.getTransformNodeByName('curated build ghost');
+    return {
+      turn: root.rotation.y,
+      visible: root.getChildMeshes().some((m: any) => m.metadata?.asset === 'fixture.shelf' &&
+        m.isEnabled() && m.material?.name === 'ghost ok'),
+    };
+  });
+  expect(await ghost()).toEqual({turn: 0, visible: true});
   await page.getByRole('button',{name:'⟳ Turn'}).click();
+  expect(await ghost()).toEqual({turn: -Math.PI / 2, visible: true});
   await expect(page.locator('#build-status')).toContainText('Fits here');
   await page.getByRole('button',{name:'⟳ Turn'}).click();
   await placeHere(page, info, 6.0, 3.5);
@@ -1150,17 +1161,19 @@ test('curated Kenney models dress shelves, belt and hand, and a missing one fall
   expect(stats.ready).not.toContain('product.apple');
   // One request per model, however many copies are on the shelves.
   expect(new Set(glbs).size).toBe(glbs.length);
-  expect(stats.copies).toBeGreaterThan(30);
-  const look = () => page.evaluate(() => { const sc = (window as any).BABYLON.EngineStore.LastCreatedScene; const on = (n: string) => sc.meshes.filter((m: any) => m.isEnabled() && m.name.startsWith(n)).length; return { kenneyMilk: on('Milk '), drawnApple: on('apple'), kenneyApple: sc.meshes.filter((m: any) => m.metadata?.asset === 'product.apple').length }; });
-  const seen = await look();
-  expect(seen.kenneyMilk).toBeGreaterThan(5);
-  expect(seen.drawnApple).toBeGreaterThan(5);
-  expect(seen.kenneyApple).toBe(0);
+  const batch = (name: string) => page.evaluate(n => {
+    const scene = (window as any).BABYLON.EngineStore.LastCreatedScene;
+    const mesh = scene.getMeshByName(n + ' shelf stock');
+    return {asset: mesh?.metadata?.asset ?? null, count: mesh?.thinInstanceCount ?? 0};
+  }, name);
+  expect(await batch('Milk')).toEqual({asset: 'product.milk', count: 18});
+  expect(await batch('Apples')).toEqual({asset: null, count: 18});
   // Helping Alex still picks milk from the shelf (the model is only looks).
   await page.waitForFunction(() => (window as any).seaside.state().shoppers[0]?.state === 'waiting-help', null, { timeout: 30000 });
   await tapUntil(page, info, 'shelf', 2, 'Pick 1 for');
   await page.getByRole('button', { name: /^Pick 1 for/ }).click();
   await expect(page.locator('#order-list')).toContainText('Milk 1/1');
+  expect(await batch('Milk')).toEqual({asset: 'product.milk', count: 17});
 });
 
 test('curated crew walks, can be selected, and hides its body during possession', async ({ page }, info) => {

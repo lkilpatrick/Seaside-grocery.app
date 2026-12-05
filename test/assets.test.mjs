@@ -5,6 +5,7 @@ import { validateManifest, duplicateIds } from '../public/render/manifest.js';
 import { createAssets } from '../public/render/assets.js';
 import { checkAssets } from '../scripts/check-assets.mjs';
 import { PRODUCTS } from '../public/sim/catalog.js';
+import { sizeOf } from '../public/sim/layout.js';
 
 const manifest = JSON.parse(readFileSync(new URL('../public/assets/manifest.json', import.meta.url)));
 
@@ -91,5 +92,15 @@ test('character roles point at fitted Kenney rigs with the required clips', () =
     assert.ok(model.bounds[1] >= 1.65 && model.bounds[1] <= 1.9, id);
     assert.deepEqual(model.offset, [0, 0, 0]);
     for (const role of ['idle', 'walk', 'carry', 'serve']) assert.ok(model.animations[role], id + ' ' + role);
+  }
+});
+
+
+test('curated fixtures match their existing floor footprints', () => {
+  for (const kind of ['shelf', 'register', 'freezer', 'shells']) {
+    const asset = manifest.assets[manifest.fixtures[kind]];
+    const { w, d } = sizeOf({ kind, rot: 0 });
+    assert.equal(asset.pack, 'mini-market', kind);
+    assert.deepEqual([asset.bounds[0], asset.bounds[2]], [w, d], kind);
   }
 });
