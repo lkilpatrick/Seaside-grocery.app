@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.21.1 · Start small, grow big')).toBeVisible();
+  await expect(page.getByText('Version 0.21.2 · Start small, grow big')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
