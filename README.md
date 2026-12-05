@@ -86,3 +86,7 @@ The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) an
 
 ## Deployment
 Connect this repository to Cloudflare Workers Builds. Production branch: `main`. Root: repository root. Build command: blank. Deploy command: `npx wrangler deploy`. Only `public/` is published. For local preview, run `python3 -m http.server 8000 --directory public`.
+
+### v0.16.0 · Meet the crew
+
+Shoppers have new outfits and walking animations. Pip wears teal and stock clerks wear orange. Thanks to Kenney for Mini Characters 2.0 (CC0).

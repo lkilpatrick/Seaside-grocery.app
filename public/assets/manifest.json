@@ -9,7 +9,12 @@
     "product.milk": { "url": "products/carton.glb", "pack": "food-kit", "file": "Models/GLB format/carton.glb", "scale": 0.76, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.17, 0.45, 0.17], "tris": 94 },
     "product.peas": { "url": "products/can-open.glb", "pack": "food-kit", "file": "Models/GLB format/can-open.glb", "scale": 0.95, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.28, 0.39, 0.28], "tris": 216 },
     "product.icecream": { "url": "products/ice-cream-cup.glb", "pack": "food-kit", "file": "Models/GLB format/ice-cream-cup.glb", "scale": 1.8, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.36, 0.32, 0.42], "tris": 68 },
-    "product.fish": { "url": "products/fish.glb", "pack": "food-kit", "file": "Models/GLB format/fish.glb", "scale": 0.7, "rotationY": 1.5708, "offset": [0, 0, 0], "bounds": [0.14, 0.23, 0.43], "tris": 233 }
+    "product.fish": { "url": "products/fish.glb", "pack": "food-kit", "file": "Models/GLB format/fish.glb", "scale": 0.7, "rotationY": 1.5708, "offset": [0, 0, 0], "bounds": [0.14, 0.23, 0.43], "tris": 233 },
+    "character.female-a": {"url": "characters/character-female-a.glb", "pack": "mini-characters", "file": "Models/GLB format/character-female-a.glb", "scale": 2.29381, "rotationY": 0, "offset": [0, 0, 0], "bounds": [2.52, 1.78, 1.15], "tris": 924, "animations": {"idle": "idle", "walk": "walk", "carry": "holding-both", "serve": "interact-right", "wave": "emote-yes"}},
+    "character.female-c": {"url": "characters/character-female-c.glb", "pack": "mini-characters", "file": "Models/GLB format/character-female-c.glb", "scale": 2.29381, "rotationY": 0, "offset": [0, 0, 0], "bounds": [1.76, 1.78, 1.15], "tris": 780, "animations": {"idle": "idle", "walk": "walk", "carry": "holding-both", "serve": "interact-right", "wave": "emote-yes"}},
+    "character.male-a": {"url": "characters/character-male-a.glb", "pack": "mini-characters", "file": "Models/GLB format/character-male-a.glb", "scale": 2.65276, "rotationY": 0, "offset": [0, 0, 0], "bounds": [2.03, 1.78, 0.9], "tris": 771, "animations": {"idle": "idle", "walk": "walk", "carry": "holding-both", "serve": "interact-right", "wave": "emote-yes"}},
+    "character.male-d": {"url": "characters/character-male-d.glb", "pack": "mini-characters", "file": "Models/GLB format/character-male-d.glb", "scale": 2.46537, "rotationY": 0, "offset": [0, 0, 0], "bounds": [1.89, 1.78, 0.84], "tris": 759, "animations": {"idle": "idle", "walk": "walk", "carry": "holding-both", "serve": "interact-right", "wave": "emote-yes"}},
+    "character.worker": {"url": "characters/character-worker.glb", "pack": "mini-characters", "file": "Models/GLB format/character-worker.glb", "scale": 2.16019, "rotationY": 0, "offset": [0, 0, 0], "bounds": [1.66, 1.78, 1], "tris": 893, "animations": {"idle": "idle", "walk": "walk", "carry": "holding-both", "serve": "interact-right", "wave": "emote-yes"}}
   },
   "products": {
     "apple": "product.apple",
@@ -19,6 +24,11 @@
     "peas": "product.peas",
     "icecream": "product.icecream",
     "fish": "product.fish"
+  },
+  "characters": {
+    "shoppers": ["character.female-a", "character.female-c", "character.male-a", "character.male-d"],
+    "cashier": "character.worker",
+    "clerk": "character.worker"
   },
   "fallbacks": {
     "shirt": "No folded T-shirt in Food Kit, Mini Market or Mini Characters. Keeps the procedural folded tee.",

@@ -32,3 +32,9 @@ Same pattern: add the file under `fixtures/` or `characters/`, register it, and 
 
 ## Turning it off
 `game.html?assets=off` skips the models (useful for before/after screenshots and slow devices).
+
+### Character models
+
+Register each GLB under `character.*` and list it in `characters.shoppers` or map a staff role to it. Fit the model to roughly 1.78 m with its feet at the origin and its face pointing toward +Z in the shop. Map `idle`, `walk`, `carry` and `serve` to the exact GLB clip names. The optional `wave` clip plays for cheers and farewells. Verify that clips leave horizontal position to the simulation.
+
+The cashier and clerk share the worker GLB. The role materials use recolored copies of the original palette for the body mesh. If the worker GLB changes, check its body mesh name and outfit UVs against those textures. Run the asset inventory and targeted character browser tests.

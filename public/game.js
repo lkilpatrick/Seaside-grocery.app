@@ -325,33 +325,61 @@ const HAIRS=[M.hair,material('hair black','#2B2A2E'),material('hair blond','#D9B
 const SHIRTS=[M.coral,M.blue,M.green,M.gold,M.pink,M.mint,material('lilac','#B79BDA'),material('stripe navy','#3E5C8A')];
 const PANTS=[M.pants,material('khaki','#C9AE7C'),material('shorts teal','#2F7F7A'),material('plum','#6B4C6E')];
 const HATS=['none','sun','captain','bucket','none','sun'];
-const pick=list=>list[Math.floor(Math.random()*list.length)];
-function randomLook(){return {skin:pick(SKINS),hair:pick(HAIRS),shirt:pick(SHIRTS),pants:pick(PANTS),hat:pick(HATS)};}
-function makeCustomer(look){
+const staffMaterials=new Map();
+function colorUniform(model,role){
+  const mesh=model.root.getChildMeshes().find(m=>m.name.endsWith(' body-mesh')&&m.material);
+  if(!mesh)return;
+  if(!staffMaterials.has(role)){
+    const mat=mesh.material.clone(role+' uniform');
+    const original=mat.diffuseTexture;
+    mat.diffuseTexture=new B.Texture('/assets/characters/Textures/'+role+'.png',scene,false,original?.invertY,original?.samplingMode,null,()=>{mat.diffuseTexture=original;});
+    staffMaterials.set(role,mat);
+  }
+  mesh.material=staffMaterials.get(role);
+}
+function makeCustomer(look,assetId,role){
   const root=node('customer',DOOR.x,0,-7.7);
   const body=node('customer body',0,0,0,root);
-  box('customer shirt',0,1.03,0,.48,.59,.31,look.shirt,body);
-  sphere('customer head',0,1.55,0,.41,.44,.39,look.skin,body);
-  sphere('customer hair',0,1.73,-.015,.43,.21,.41,look.hair,body);
-  sphere('customer smile',0,1.48,.187,.09,.023,.02,M.hair,body);
-  const legs=[],armsList=[];
-  for(const side of [-1,1]){
-    sphere('customer eye',side*.083,1.59,.18,.037,.045,.025,M.dark,body);
-    sphere('customer cheek',side*.13,1.5,.17,.07,.04,.02,M.pink,body);
-    const hip=node('hip',side*.13,.72,0,root);legs.push(hip);
-    box('customer leg',0,-.3,0,.19,.59,.22,look.pants,hip);sphere('customer shoe',0,-.6,.06,.23,.18,.36,M.shoe,hip);
-    const shoulder=node('shoulder',side*.3,1.28,0,body);shoulder.rotation.z=side*.15;armsList.push(shoulder);
-    box('customer arm',0,-.26,0,.16,.52,.16,look.shirt,shoulder);sphere('customer hand',side*.02,-.56,.02,.17,.2,.17,look.skin,shoulder);
+  const name='person '+root.uniqueId;
+  const model=assets.instantiate(assetId,body,name);
+  const clips={};
+  if(model){
+    const names=assets.manifest.assets[assetId].animations;
+    for(const group of model.animations){
+      const role=Object.keys(names).find(key=>group.name===name+' '+names[key]);
+      if(!role){group.dispose();continue;}
+      group.enableBlending=!reduceMotion;
+      group.blendingSpeed=.16;
+      clips[role]=group;
+    }
+    model.animations=Object.values(clips);
+    if(role)colorUniform(model,role);
   }
-  if(look.hat==='sun'){cylinder('sun hat brim',0,1.78,0,.78,.78,.03,M.straw,body,24);cylinder('sun hat top',0,1.86,0,.36,.42,.17,M.straw,body,18);cylinder('hat ribbon',0,1.81,0,.43,.43,.05,M.coral,body,18);}
-  else if(look.hat==='captain'){cylinder('captain cap',0,1.84,0,.46,.44,.16,M.white,body,18);cylinder('cap band',0,1.77,0,.45,.45,.05,M.navy,body,18);const peak=box('cap peak',0,1.75,.2,.3,.03,.16,M.navy,body);peak.rotation.x=.25;}
-  else if(look.hat==='bucket'){cylinder('bucket hat',0,1.8,0,.4,.6,.22,M.gold,body,18);}
+  const legs=[],armsList=[];
+  if(!model){
+    box('customer shirt',0,1.03,0,.48,.59,.31,look.shirt,body);
+    sphere('customer head',0,1.55,0,.41,.44,.39,look.skin,body);
+    sphere('customer hair',0,1.73,-.015,.43,.21,.41,look.hair,body);
+    sphere('customer smile',0,1.48,.187,.09,.023,.02,M.hair,body);
+    for(const side of [-1,1]){
+      sphere('customer eye',side*.083,1.59,.18,.037,.045,.025,M.dark,body);
+      sphere('customer cheek',side*.13,1.5,.17,.07,.04,.02,M.pink,body);
+      const hip=node('hip',side*.13,.72,0,root);legs.push(hip);
+      box('customer leg',0,-.3,0,.19,.59,.22,look.pants,hip);sphere('customer shoe',0,-.6,.06,.23,.18,.36,M.shoe,hip);
+      const shoulder=node('shoulder',side*.3,1.28,0,body);shoulder.rotation.z=side*.15;armsList.push(shoulder);
+      box('customer arm',0,-.26,0,.16,.52,.16,look.shirt,shoulder);sphere('customer hand',side*.02,-.56,.02,.17,.2,.17,look.skin,shoulder);
+    }
+    if(look.hat==='sun'){cylinder('sun hat brim',0,1.78,0,.78,.78,.03,M.straw,body,24);cylinder('sun hat top',0,1.86,0,.36,.42,.17,M.straw,body,18);cylinder('hat ribbon',0,1.81,0,.43,.43,.05,M.coral,body,18);}
+    else if(look.hat==='captain'){cylinder('captain cap',0,1.84,0,.46,.44,.16,M.white,body,18);cylinder('cap band',0,1.77,0,.45,.45,.05,M.navy,body,18);const peak=box('cap peak',0,1.75,.2,.3,.03,.16,M.navy,body);peak.rotation.x=.25;}
+    else if(look.hat==='bucket'){cylinder('bucket hat',0,1.8,0,.4,.6,.22,M.gold,body,18);}
+  }
+  if(role&&!model)box('staff apron',0,1.02,.165,.42,.42,.035,role==='cashier'?M.teal:CLERK_APRON,body);
   const bubbleTex=new B.DynamicTexture('speech bubble',{width:512,height:200},scene,false);bubbleTex.hasAlpha=true;
   const bubbleMat=new B.StandardMaterial('speech bubble mat',scene);bubbleMat.diffuseTexture=bubbleTex;bubbleMat.useAlphaFromDiffuseTexture=true;bubbleMat.emissiveColor=C.White();bubbleMat.disableLighting=true;
   const bubble=mesh('speech bubble','CreatePlane',{width:1.15,height:.45},0,2.32,0,bubbleMat,root);bubble.billboardMode=B.Mesh.BILLBOARDMODE_ALL;
   const ground=shadow(0,0,.75,.55);ground.parent=root;ground.position.y=.016;
   pickProxy('customer pick',0,.95,0,.8,1.9,.8,{kind:'customer'},root);
-  return {root,body,legs,arms:armsList,bubbleTex,bubbleMat,bubble,state:'active',x:DOOR.x,z:-7.7,wave:0};
+  return {root,body,model,clips,legs,arms:armsList,bubbleTex,bubbleMat,bubble,state:'active',x:DOOR.x,z:-7.7,wave:0};
 }
 function say(c,text){
   if(!c)return;const t=c.bubbleTex,ctx=t.getContext();ctx.clearRect(0,0,512,200);
@@ -363,9 +391,14 @@ function say(c,text){
   ctx.fillStyle='#163d46';ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.font='bold '+(text.length>16?44:58)+'px sans-serif';ctx.fillText(text,256,80);t.update();
 }
-function disposeCustomer(c){if(!c)return;c.bubbleTex.dispose();c.bubbleMat.dispose();c.root.dispose(false,false);}
+function disposeCustomer(c){
+  if(!c)return;
+  for(const group of c.model?.animations||[])group.dispose();
+  c.bubbleTex.dispose();c.bubbleMat.dispose();c.root.dispose(false,false);
+  for(const skeleton of c.model?.skeletons||[])skeleton.dispose();
+}
 // ---- Staff in the shop (issue #8) ----
-// Staff wear the shop's teal shirt and a gold apron; cashiers wear a captain's cap, clerks a bucket hat.
+const CLERK_APRON=material('clerk apron','#EB8A44');
 function staffLook(worker){
   if(worker.starter)return {skin:M.skin,hair:M.hair,shirt:M.teal,pants:M.pants,hat:'captain'};
   const n=worker.look>>>0,at=(list,shift)=>list[(n>>>shift)%list.length];
@@ -384,12 +417,12 @@ function syncStaffMeshes(){
   for(const worker of S.staff){
     let m=people.get(worker.walker);
     if(!m){
-      m=makeCustomer(staffLook(worker));m.walkerId=worker.walker;m.staffId=worker.id;people.set(worker.walker,m);
-      box('staff apron',0,1.0,.165,.42,.5,.02,M.gold,m.body);
+      m=makeCustomer(staffLook(worker),assets.manifest.characters?.[worker.role],worker.role);m.walkerId=worker.walker;m.staffId=worker.id;people.set(worker.walker,m);
       const w=S.walkers.find(x=>x.id===worker.walker);if(w){m.x=w.x;m.z=w.z;m.root.position.set(w.x,0,w.z);m.root.rotation.y=w.heading||0;}
     }
+    m.workPose=worker.carrying?'carry':S.register.serving?.worker===worker.id?'serve':'idle';
     const tag=staffTag(worker);if(m.tag!==tag){m.tag=tag;say(m,tag);}
-    if(!!worker.carrying!==!!m.box){if(m.box){m.box.dispose();m.box=null;}else m.box=cardboardBox(m.body,0,1.12,.38);}
+    if(!!worker.carrying!==!!m.box){if(m.box){m.box.dispose();m.box=null;}else m.box=cardboardBox(m.body,0,m.model ? .53 : 1.12,.38);}
     // Your own body is hidden while you are this worker (you see your hands and sneakers instead).
     const hide=mode==='walk'&&S.possessed===worker.id;if(m.root.isEnabled()===hide)m.root.setEnabled(!hide);
     // Tapping a cashier who stands at the register opens the register card (they are in front of it).
@@ -666,7 +699,8 @@ let sleepy=false;
 function onEvent(e){
   switch(e.type){
     case 'customer':{
-      const m=makeCustomer(lookFor(e.shopper));m.walkerId=e.walker.id;people.set(e.walker.id,m);
+      const choices=assets.manifest.characters?.shoppers||[];
+      const m=makeCustomer(lookFor(e.shopper),choices[(e.shopper.look>>>0)%choices.length]);m.walkerId=e.walker.id;people.set(e.walker.id,m);
       for(const pm of m.root.getChildMeshes())if(pm.metadata?.pick)pm.metadata={pick:{kind:'customer',walker:e.walker.id}};
       say(m,e.shopper.tutorial?'Can you help me find '+e.shopper.items.map(i=>products[i].emoji).join(' ')+'?':orderBubble(e.shopper));
       if(owned.has('bell'))chime([1319,1568],'sine',.18);
@@ -1059,7 +1093,7 @@ if(navigator.webdriver||params.has('fixture')){
     fixtureFor:p=>fixtureForProduct(S,p)?.id,
     unpossess:()=>returnToManager(),
     busy:()=>!!tween,
-    leaks:()=>({observers:scene.onBeforeRenderObservable.observers.length,staffBodies:[...people.values()].filter(m=>m.staffId).length,hidden:[...people.values()].filter(m=>m.staffId&&!m.root.isEnabled()).length}),
+    leaks:()=>({characterGroups:scene.animationGroups.filter(g=>g.name.startsWith('person ')).length,characterSkeletons:scene.skeletons.length,observers:scene.onBeforeRenderObservable.observers.length,staffBodies:[...people.values()].filter(m=>m.staffId).length,hidden:[...people.values()].filter(m=>m.staffId&&!m.root.isEnabled()).length}),
     camera:()=>({x:cam.position.x,z:cam.position.z,yaw:cam.rotation.y}),
     managerCamera:()=>({x:mgr.target.x,z:mgr.target.z,radius:mgr.radius,alpha:mgr.alpha,beta:mgr.beta}),
     // Screen position (CSS px) of a shelf, the register or the customer, for real taps in tests.
@@ -1414,13 +1448,22 @@ function managerHint(){
 }
 
 function held(k){return keys.has(k)||[...pressedPointers.values()].includes(k);}
-function animCustomerIdle(c,dt){c.phase=(c.phase||0)+dt*1.8;c.body.position.y=reduceMotion?0:Math.sin(c.phase)*.012;}
+function playCharacter(c,pose,speed=1){
+  const next=c.clips[reduceMotion?'idle':pose]||c.clips.idle;
+  if(!next)return;
+  if(next!==c.clip){
+    c.clip?.stop();
+    c.clip=next;
+    next.start(true,speed);
+    if(reduceMotion){next.goToFrame(next.from);next.pause();}
+  }
+}
 // Each customer mesh follows its walker in the simulation (which moves in 0.1 s steps),
 // gliding to smooth the motion. After the walker leaves through the door, the mesh
 // takes a few more steps outside and disappears.
 function animCustomer(c,dt,realDt=dt){
   // Picked up by the Helping Hand: dangle above the floor and wiggle.
-  if(c.carried){c.root.position.set(c.x,.75,c.z);c.phase=(c.phase||0)+dt*14;c.legs[0].rotation.x=Math.sin(c.phase)*.6;c.legs[1].rotation.x=-Math.sin(c.phase)*.6;return;}
+  if(c.carried){c.root.position.set(c.x,.75,c.z);if(c.model){playCharacter(c,'wave');return;}c.phase=(c.phase||0)+dt*14;c.legs[0].rotation.x=Math.sin(c.phase)*.6;c.legs[1].rotation.x=-Math.sin(c.phase)*.6;return;}
   const w=S.walkers.find(x=>x.id===c.walkerId);
   let tx,tz,state;
   if(w){tx=w.x;tz=w.z;state=w.state;c.simState=state;}
@@ -1430,6 +1473,12 @@ function animCustomer(c,dt,realDt=dt){
   c.root.position.set(c.x,0,c.z);
   const want=walking?Math.atan2(dx,dz):w?(w.heading??c.root.rotation.y):c.root.rotation.y;
   let diff=want-c.root.rotation.y;diff=Math.atan2(Math.sin(diff),Math.cos(diff));c.root.rotation.y+=diff*Math.min(1,dt*(walking?9:6));
+  if(c.model){
+    const pose=c.workPose==='carry'?'carry':walking?'walk':c.wave>0?'wave':c.workPose||'idle';
+    playCharacter(c,pose,walking?1.35:1);
+    c.wave=Math.max(0,c.wave-dt);
+    return;
+  }
   c.phase=(c.phase||0)+dt*(walking?9:1.8);
   const swing=walking&&!reduceMotion?Math.sin(c.phase)*.55:0;
   c.legs[0].rotation.x=swing;c.legs[1].rotation.x=-swing;
@@ -1520,7 +1569,9 @@ if(params.has('guide')){persist();try{const u=new URL(location.href);u.searchPar
 if(params.get('assets')!=='off'){try{
   const r=await Promise.race([fetch('/assets/manifest.json'),new Promise((_,no)=>setTimeout(()=>no(new Error('manifest timeout')),5000))]);
   if(!r.ok)throw new Error('manifest '+r.status);
-  assets=createAssets(B,scene,await r.json());await assets.preload(Object.values(assets.manifest.products||{}),8000);
+  assets=createAssets(B,scene,await r.json());
+  const {products,characters}=assets.manifest;
+  await assets.preload([...new Set([...Object.values(products||{}),...Object.values(characters||{}).flat()])],8000);
 }catch(e){console.warn('Drawing the shop without curated models: '+(e?.message||e));}}
 syncPlots();syncFixtures();applyUpgrades();centerCamera();scene.activeCamera=mgr;document.body.dataset.mode='manager';arms.setEnabled(false);avatarShoes.setEnabled(false);updateCutaway();refresh();
 if(S.day>1)toast('Welcome back! Day '+S.day+': serve '+dayGoal(S)+' customers.',2600);

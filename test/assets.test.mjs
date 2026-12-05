@@ -81,3 +81,15 @@ test('without the glTF loader the drawn shapes stay', async () => {
   await a.preload(['product.apple']);
   assert.equal(a.has('product.apple'), false);
 });
+
+test('character roles point at fitted Kenney rigs with the required clips', () => {
+  const { shoppers, cashier, clerk } = manifest.characters;
+  assert.ok(new Set(shoppers).size >= 3);
+  for (const id of [...shoppers, cashier, clerk]) {
+    const model = manifest.assets[id];
+    assert.equal(model.pack, 'mini-characters');
+    assert.ok(model.bounds[1] >= 1.65 && model.bounds[1] <= 1.9, id);
+    assert.deepEqual(model.offset, [0, 0, 0]);
+    for (const role of ['idle', 'walk', 'carry', 'serve']) assert.ok(model.animations[role], id + ' ' + role);
+  }
+});
