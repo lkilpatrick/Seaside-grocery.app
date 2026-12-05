@@ -1,4 +1,4 @@
-import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
+import { snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
 import { setupSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
 import { shouldShow, showWhatsNew } from './whats-new.js';
@@ -87,7 +87,7 @@ const drawTiles=(ctx,W,H)=>{
   for(let i=0;i<4;i++)for(let j=0;j<4;j++){ctx.fillStyle=(i+j)%2===0?'#f6ebd4':'#e8deca';ctx.fillRect(i*128+2,j*128+2,124,124);}
 };
 const floorTex=texMaterial('floor tiles',512,512,drawTiles);
-floorTex.texture.uScale=4;floorTex.texture.vScale=4;floorTex.texture.wrapU=B.Texture.WRAP_ADDRESSMODE;floorTex.texture.wrapV=B.Texture.WRAP_ADDRESSMODE;
+floorTex.texture.uScale=4;floorTex.texture.vScale=3.75;floorTex.texture.vOffset=.125;floorTex.texture.wrapU=B.Texture.WRAP_ADDRESSMODE;floorTex.texture.wrapV=B.Texture.WRAP_ADDRESSMODE;
 const floor=mesh('tiled floor','CreateGround',{width:16,height:15,subdivisions:1},0,0,0,floorTex.material);
 box('ceiling',0,3.75,0,16,.16,15,material('ceiling','#FFFDF6',{emissive:'#9DB2AE'}));
 box('back wall',0,1.82,7.5,16,3.65,.18,M.wall);
@@ -296,7 +296,7 @@ function syncPlots(){
   for(const id of PLOT_IDS){
     const plot=PLOTS[id],r=plot.rect,w=r.maxX-r.minX,d=r.maxZ-r.minZ,cx=(r.minX+r.maxX)/2,cz=(r.minZ+r.maxZ)/2;
     if(owned.includes(id)){
-      const tm=texMaterial('floor '+id,512,512,drawTiles);tm.texture.uScale=w/4;tm.texture.vScale=d/3.75;tm.texture.wrapU=tm.texture.wrapV=B.Texture.WRAP_ADDRESSMODE;
+      const tm=texMaterial('floor '+id,512,512,drawTiles);tm.texture.uScale=w/4;tm.texture.vScale=d/4;tm.texture.uOffset=(((r.minX%1)+1)%1)/4;tm.texture.vOffset=(((r.minZ%1)+1)%1)/4;tm.texture.wrapU=tm.texture.wrapV=B.Texture.WRAP_ADDRESSMODE;
       const g=mesh('plot floor','CreateGround',{width:w,height:d},cx,0,cz,tm.material);g.isPickable=false;plotParts.push(g);
       const c=box('plot ceiling',cx,3.75,cz,w,.16,d,materials['ceiling']);c.layerMask=WALK_ONLY;c.metadata={shared:true};plotParts.push(c);
     }else{
@@ -1014,7 +1014,8 @@ function showDelivery(boxes){
 // Time stops while building. Pick something from the catalog, tap the floor to see where it goes
 // (green fits, red says why not), turn it, then Place. Tap something already built to move, turn or sell it.
 let building=false,tool=null,buildSel=null,sellConfirm=null,buildProduct=null;
-const BUILD_GRID=.5,snap=v=>Math.round(v/BUILD_GRID)*BUILD_GRID;
+// Snap so the footprint's edges sit on grid lines (sim/layout.js snapToGrid).
+const snapTool=(x,z)=>{const p=snapToGrid(tool.kind,tool.rot,x,z);tool.x=p.x;tool.z=p.z;};
 // The floor grid and the no-build areas, drawn once and shown only while building.
 // Drawn for the floor the shop owns right now (it grows with expansion plots).
 let gridOverlay=null;
@@ -1026,8 +1027,9 @@ function showGridOverlay(on){
     ctx.clearRect(0,0,W,H);const px=x=>(x-b.minX)*PX,pz=z=>(b.maxZ-z)*PX;
     ctx.fillStyle='rgba(22,61,70,.55)';for(let x=b.minX;x<b.maxX;x+=.5)for(let z=b.minZ;z<b.maxZ;z+=.5)if(!onFloor(x+.25,z+.25,0,S.layout))ctx.fillRect(px(x),pz(z+.5),PX/2,PX/2);
     ctx.fillStyle='rgba(233,107,93,.35)';for(const r of RESERVED)ctx.fillRect(px(r.minX),pz(r.maxZ),(r.maxX-r.minX)*PX,(r.maxZ-r.minZ)*PX);
-    for(let i=0;i<=wM*2;i++){ctx.strokeStyle=i%2?'rgba(22,61,70,.18)':'rgba(22,61,70,.38)';ctx.lineWidth=i%2?1:2;ctx.beginPath();ctx.moveTo(i*PX/2,0);ctx.lineTo(i*PX/2,H);ctx.stroke();}
-    for(let i=0;i<=dM*2;i++){ctx.strokeStyle=i%2?'rgba(22,61,70,.18)':'rgba(22,61,70,.38)';ctx.lineWidth=i%2?1:2;ctx.beginPath();ctx.moveTo(0,i*PX/2);ctx.lineTo(W,i*PX/2);ctx.stroke();}
+    const line=(v,draw)=>{const whole=Math.abs(v-Math.round(v))<1e-6;ctx.strokeStyle=whole?'rgba(22,61,70,.42)':'rgba(22,61,70,.2)';ctx.lineWidth=whole?2:1;ctx.beginPath();draw();ctx.stroke();};
+    for(let x=Math.ceil(b.minX/BUILD_GRID)*BUILD_GRID;x<=b.maxX+1e-6;x+=BUILD_GRID)line(x,()=>{ctx.moveTo(px(x),0);ctx.lineTo(px(x),H);});
+    for(let z=Math.ceil(b.minZ/BUILD_GRID)*BUILD_GRID;z<=b.maxZ+1e-6;z+=BUILD_GRID)line(z,()=>{ctx.moveTo(0,pz(z));ctx.lineTo(W,pz(z));});
   },true);
   tm.texture.hasAlpha=true;tm.material.useAlphaFromDiffuseTexture=true;tm.material.alpha=.99;
   gridOverlay=mesh('build grid','CreateGround',{width:wM,height:dM},(b.minX+b.maxX)/2,.035,(b.minZ+b.maxZ)/2,tm.material);gridOverlay.isPickable=false;
@@ -1036,11 +1038,13 @@ const ghostMat={ok:material('ghost ok','#58C98C',{alpha:.45,emissive:'#2E8F5C'})
 const ghost=box('build ghost',0,.5,0,1,1,1,ghostMat.ok);ghost.isPickable=false;ghost.setEnabled(false);
 const ghostRoot=node('curated build ghost');
 let ghostKind=null;
+const footMat={ok:material('footprint ok','#2FA36B',{alpha:.55,emissive:'#1F7A4E'}),bad:material('footprint bad','#D9534F',{alpha:.55,emissive:'#A33A2C'})};
+const footprint=mesh('build footprint','CreateGround',{width:1,height:1},0,.045,0,footMat.ok);footprint.isPickable=false;footprint.setEnabled(false);
 const ghostPorts=[0,1].map(()=>{const d=cylinder('ghost port',0,.06,0,.5,.5,.04,material('port marker','#F9D05D',{alpha:.8,emissive:'#B98C28'}));d.isPickable=false;d.setEnabled(false);return d;});
 function candidate(){return tool&&tool.x!=null?{kind:tool.kind,x:tool.x,z:tool.z,rot:tool.rot,...(FIXTURE_KINDS[tool.kind].needsProduct?{product:tool.product}:{})}:null;}
 function showGhost(){
   const c=candidate();
-  if(!c||(FIXTURE_KINDS[c.kind].needsProduct&&c.product==null)){ghost.setEnabled(false);ghostRoot.setEnabled(false);ghostPorts.forEach(d=>d.setEnabled(false));return null;}
+  if(!c||(FIXTURE_KINDS[c.kind].needsProduct&&c.product==null)){ghost.setEnabled(false);ghostRoot.setEnabled(false);footprint.setEnabled(false);ghostPorts.forEach(d=>d.setEnabled(false));return null;}
   const chk=Cmd.checkPlacement(S,c,tool.id??null),{w,d}=sizeOf(c),h=c.kind==='shelf'?2:.9;
   const mat=chk.ok?ghostMat.ok:ghostMat.bad;
   if(ghostKind!==c.kind){
@@ -1054,6 +1058,8 @@ function showGhost(){
   ghostRoot.rotation.y=c.rot===90?-Math.PI/2:0;
   for(const m of parts)m.material=mat;
   ghost.setEnabled(!curated);ghost.position.set(c.x,h/2,c.z);ghost.scaling.set(w,h,d);ghost.material=mat;
+  // The grid squares it will take, flat on the floor: green if it fits, red if not.
+  const cs=cellSizeOf(c);footprint.setEnabled(true);footprint.position.set(c.x,.045,c.z);footprint.scaling.set(cs.w,1,cs.d);footprint.material=chk.ok?footMat.ok:footMat.bad;
   const ports=c.kind==='shelf'?shelfPorts({fixtures:[{...c,id:'g'}]}):[];
   ghostPorts.forEach((p,i)=>{p.setEnabled(!!ports[i]);if(ports[i])p.position.set(ports[i].x,.06,ports[i].z);});
   return chk;
@@ -1088,14 +1094,18 @@ function renderBuild(){
   fixtureSelect.value=buildSel??'';
   const st=$('build-status'),acts=$('build-actions');acts.replaceChildren();st.className='';
   const btn=(label,fn,{primary=false,enabled=true,cls=''}={})=>{const b=cardButton(label,fn,enabled,primary);if(cls)b.classList.add(cls);acts.append(b);return b;};
+  // While placing, fold the catalog away so more of the floor can be tapped.
+  document.body.toggleAttribute('data-placing',!!tool&&!(FIXTURE_KINDS[tool.kind].needsProduct&&tool.product==null));
+  $('build-tip').textContent='';
   if(tool){
     const kind=FIXTURE_KINDS[tool.kind],chk=showGhost();
     if(kind.needsProduct&&tool.product==null)st.textContent='What will this shelf sell? Choose below.';
     else if(tool.x==null)st.textContent=(tool.mode==='move'?'Tap where the ':'Tap the floor where the ')+kind.name.toLowerCase()+' should go. You can use the arrow keys.';
     else if(chk.ok){st.textContent='✓ Fits here'+(chk.cost?' · '+money(chk.cost):' · moving is free');st.className='good';}
     else{st.textContent='✕ '+chk.reason;st.className='bad';}
-    btn('⟳ Turn',()=>{tool.rot=tool.rot===90?0:90;showGhost();renderBuild();});
-    btn(tool.mode==='move'?'✓ Move here':'✓ Place',placeTool,{primary:true,enabled:!!chk?.ok});
+    $('build-tip').textContent=tool.x==null||(kind.needsProduct&&tool.product==null)?'':chk?.ok?(tool.locked?'Tap the same spot again'+keyHint(', or press Enter,')+' to '+(tool.mode==='move'?'move it here.':'place it.'):'Tap to choose this spot.'):'';
+    btn('⟳ Turn'+keyHint(' (R)'),turnTool);
+    btn((tool.mode==='move'?'✓ Move here':'✓ Place')+keyHint(' (Enter)'),placeTool,{primary:true,enabled:!!chk?.ok});
     btn('✕ Cancel',()=>{tool=null;showGhost();renderBuild();});
   }else if(buildSel){
     const f=S.layout.fixtures.find(x=>x.id===buildSel);
@@ -1108,6 +1118,9 @@ function renderBuild(){
     btn('Close',()=>{buildSel=null;sellConfirm=null;renderBuild();});
   }else st.textContent='Choose something to build, or tap a shelf or decoration to move it.'+(PLOT_IDS.some(id=>!S.layout.plots.includes(id))?' Want more room? Press Done, then tap a For sale plot outside the shop.':'');
 }
+// Keyboard hints only where there is a keyboard and mouse.
+const keyHint=s=>matchMedia('(pointer: fine)').matches?s:'';
+function turnTool(){tool.rot=tool.rot===90?0:90;if(tool.x!=null)snapTool(tool.x,tool.z);showGhost();renderBuild();}
 function setBuildStatus(text){const st=$('build-status');st.textContent='✕ '+text;st.className='bad';}
 function placeTool(){
   const c=candidate();if(!c)return;
@@ -1118,8 +1131,11 @@ function placeTool(){
 function buildTapAt(clientX,clientY){
   if(tool){
     const p=floorPoint(clientX,clientY);if(!p)return;
-    const x=snap(p.x),z=snap(p.z);
-    tool.x=x;tool.z=z;renderBuild();return;
+    const was={x:tool.x,z:tool.z};snapTool(p.x,p.z);
+    // Tapping the same spot again places it (when it fits); otherwise the spot stays put
+    // until the next tap, so reaching for the Place button can't drag it somewhere else.
+    if(tool.locked&&was.x===tool.x&&was.z===tool.z&&showGhost()?.ok){placeTool();return;}
+    tool.locked=true;renderBuild();return;
   }
   const r=canvas.getBoundingClientRect();
   const hit=scene.pick(clientX-r.left,clientY-r.top,m=>!!m.metadata?.pick?.fixture&&m.isEnabled(),false,mgr);
@@ -1128,8 +1144,8 @@ function buildTapAt(clientX,clientY){
   if(f&&FIXTURE_KINDS[f.kind].fixed)setBuildStatus('The '+FIXTURE_KINDS[f.kind].name.toLowerCase()+" can't be moved yet.");else renderBuild();
 }
 function buildHover(clientX,clientY){
-  if(!tool)return;const p=floorPoint(clientX,clientY);if(!p)return;
-  const x=snap(p.x),z=snap(p.z);if(tool.x===x&&tool.z===z)return;tool.x=x;tool.z=z;renderBuild();
+  if(!tool||tool.locked)return;const p=floorPoint(clientX,clientY);if(!p)return;
+  const was={x:tool.x,z:tool.z};snapTool(p.x,p.z);if(tool.x===was.x&&tool.z===was.z)return;renderBuild();
 }
 function enterBuild(){
   if(building||mode!=='manager'||modalOpen())return;
@@ -1140,7 +1156,7 @@ function enterBuild(){
 function exitBuild(){
   if(!building)return;
   run('endBuild');building=false;tool=null;buildSel=null;showGhost();
-  delete document.body.dataset.build;$('build-bar').hidden=true;$('build-chip').hidden=true;showGridOverlay(false);
+  delete document.body.dataset.build;document.body.removeAttribute('data-placing');footprint.setEnabled(false);$('build-bar').hidden=true;$('build-chip').hidden=true;showGridOverlay(false);
   if($('day-panel').hidden&&$('staff-panel').hidden&&$('order-panel').hidden)simClock.paused=false;
   persist();refresh();
 }
@@ -1247,11 +1263,13 @@ window.addEventListener('keydown',e=>{
   if(k==='escape'&&selected&&!building&&mode==='manager'){select(null);$('manager-list').focus();return;}
   if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','shift'].includes(k))e.preventDefault();
   if(building&&tool&&['arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
-    tool.x=snap((tool.x??mgr.target.x)+(Number(k==='arrowright')-Number(k==='arrowleft'))*.5);
-    tool.z=snap((tool.z??mgr.target.z)+(Number(k==='arrowup')-Number(k==='arrowdown'))*.5);
-    renderBuild();
+    snapTool((tool.x??mgr.target.x)+(Number(k==='arrowright')-Number(k==='arrowleft'))*BUILD_GRID,(tool.z??mgr.target.z)+(Number(k==='arrowup')-Number(k==='arrowdown'))*BUILD_GRID);
+    tool.locked=true;renderBuild();
     return;
   }
+  // Build hotkeys: Enter or Space places, R turns.
+  if(building&&tool&&(k==='enter'||k===' ')&&!e.repeat&&!e.target.closest?.('button')){e.preventDefault();if(showGhost()?.ok)placeTool();else if(tool.x==null)setBuildStatus('Tap the floor first, or use the arrow keys.');else{tone(false);renderBuild();}return;}
+  if(building&&tool&&k==='r'&&!e.repeat){turnTool();return;}
   if(k==='escape'&&building&&!e.repeat){if(tool){tool=null;showGhost();renderBuild();}else exitBuild();return;}
   if(k==='escape'&&mode==='walk'&&!e.repeat){returnToManager();return;}
   if(k==='e'&&!e.repeat){interact();return;}keys.add(k);

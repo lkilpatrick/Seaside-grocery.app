@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.20.0 · Ready for opening day')).toBeVisible();
+  await expect(page.getByText('Version 0.20.1 · Ready for opening day')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -1384,4 +1384,39 @@ test("What's new appears once after an update, for a returning player", async ({
   await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
   await page.waitForTimeout(500);
   await expect(page.getByRole('dialog', { name: /What's new/ })).toHaveCount(0);
+});
+
+test('build mode: the chosen spot stays put, footprints sit on the grid, Enter places and R turns', async ({page},info) => {
+  await seedStock(page, 18, true);
+  await ready(page, 'manager');
+  await page.getByRole('button',{name:/Build$/}).click();
+  await page.getByRole('button',{name:/Build a shelf/}).click();
+  await page.getByRole('button',{name:'🥛 Milk'}).click();
+  const tap = async (x: number, z: number) => { const q = await floorAt(page, x, z); if (info.project.name === 'mobile-chromium') await page.touchscreen.tap(q.x, q.y); else await page.mouse.click(q.x, q.y); };
+  // Choose a free spot: it snaps so the shelf's 2 × 3 grid squares line up with the grid lines.
+  await tap(6.1, 3.4);
+  const tool = await page.evaluate(() => (window as any).seaside.tool());
+  expect(tool.locked).toBe(true);
+  expect([tool.x - 1, tool.x + 1, tool.z - 1.5, tool.z + 1.5].every(v => Math.abs(v * 2 - Math.round(v * 2)) < 1e-6)).toBe(true);
+  await expect(page.locator('#build-status')).toHaveText('✓ Fits here · $30.00');
+  await expect(page.locator('#build-tip')).toContainText(info.project.name === 'mobile-chromium' ? 'Tap the same spot again to place it.' : 'press Enter');
+  // The green footprint on the floor is exactly the grid squares it will take.
+  const foot = await page.evaluate(() => { const m = (window as any).BABYLON.EngineStore.LastCreatedScene.getMeshByName('build footprint'); return { on: m.isEnabled(), x: m.position.x, z: m.position.z, w: m.scaling.x, d: m.scaling.z }; });
+  expect(foot).toEqual({ on: true, x: tool.x, z: tool.z, w: 2, d: 3 });
+  if (info.project.name !== 'mobile-chromium') {
+    // Reaching for the button across the shop does not drag the shelf along.
+    for (const [x, z] of [[-3, 0], [1, -4], [4, 5]]) { const q = await floorAt(page, x, z); await page.mouse.move(q.x, q.y, { steps: 3 }); }
+    const still = await page.evaluate(() => (window as any).seaside.tool());
+    expect([still.x, still.z]).toEqual([tool.x, tool.z]);
+    // R turns it, R turns it back, Enter places it.
+    await page.keyboard.press('r');
+    expect((await page.evaluate(() => (window as any).seaside.tool())).rot).toBe(90);
+    await page.keyboard.press('r');
+    await page.keyboard.press('Enter');
+  } else {
+    // On a phone, tapping the same spot again places it.
+    await tap(tool.x, tool.z);
+  }
+  await expect.poll(async () => (await S(page)).layout.fixtures.some((f: any) => f.kind === 'shelf' && f.x === tool.x && f.z === tool.z)).toBe(true);
+  await page.getByRole('button',{name:'✓ Done'}).click();
 });

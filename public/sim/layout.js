@@ -114,6 +114,20 @@ export function asLayout(x) {
 }
 export const sizeOf = f => { const k = FIXTURE_KINDS[f.kind]; return f.rot === 90 ? { w: k.d, d: k.w } : { w: k.w, d: k.d }; };
 export const fixtureRect = f => { const { w, d } = sizeOf(f); return rect(f.x, f.z, w, d, f.kind); };
+// Build grid (issue #12 fix): buildable fixtures take whole 0.5 m grid squares, so the
+// green footprint in build mode always lines up with the grid. The model sits in the middle
+// of its squares; walking still uses the model's real size (fixtureRect).
+export const BUILD_GRID = 0.5;
+const toCells = v => Math.ceil(v / BUILD_GRID - 1e-9) * BUILD_GRID;
+export const cellSizeOf = f => { const { w, d } = sizeOf(f); return FIXTURE_KINDS[f.kind]?.fixed ? { w, d } : { w: toCells(w), d: toCells(d) }; };
+export const cellRect = f => { const { w, d } = cellSizeOf(f); return rect(f.x, f.z, w, d, f.kind); };
+// Snap a wanted centre so the footprint's edges sit on grid lines.
+export function snapToGrid(kind, rot, x, z) {
+  const { w, d } = cellSizeOf({ kind, rot });
+  const edge = v => Math.round(v / BUILD_GRID) * BUILD_GRID;
+  const r = v => Math.round(v * 1000) / 1000;
+  return { x: r(edge(x - w / 2) + w / 2), z: r(edge(z - d / 2) + d / 2) };
+}
 
 // Every product slot gets a stable id made from its fixture's id, so baskets and stock
 // survive a move. Shelf slots: 3 levels × 2 sides × 3 along the shelf = 18.

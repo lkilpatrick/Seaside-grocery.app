@@ -284,3 +284,9 @@ body[data-setting-simple] #mgr-bar button{font-weight:800}
   #build-bar{max-height:50dvh}
   #panel article{padding:10px}
 }
+/* Build mode: while placing, fold the catalog away so the floor stays tappable (issue #12 fix). */
+body[data-placing] #build-fixture{display:none!important}
+body[data-placing] #build-catalog,body[data-placing] #build-products{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;scrollbar-width:thin}
+body[data-placing] #build-catalog button,body[data-placing] #build-products button{flex:0 0 auto;display:flex;flex-direction:row;align-items:center;gap:6px;min-height:40px;padding:4px 10px;font-size:13px}
+body[data-placing] #build-catalog button>:last-child{display:none}
+.build-tip{margin:2px 0 0;font-size:12px;color:#3b5e62}.build-tip:empty{display:none}
