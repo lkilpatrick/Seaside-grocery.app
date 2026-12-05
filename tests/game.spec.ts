@@ -941,24 +941,29 @@ test('build mode: move a stocked shelf (stock goes with it) and sell a shelf for
   await page.getByRole('button',{name:'✓ Move here'}).click();
   await expect.poll(async () => { const f = (await S(page)).layout.fixtures.find((x: any) => x.id === 'shelf2'); return [f.x, f.z]; }).toEqual([6, 3.5]);
   expect((await page.evaluate(() => (window as any).seaside.stock('shelf2'))).onShelf).toBe(12);
-  // Sell the bread shelf: 75% back for an old shelf, and its stock goes to the storeroom.
-  const cash0 = await cash(page), bread0 = (await S(page)).stock.storeroom.bread;
+  // Sell a shelf nobody is using: 75% back for an old shelf, and its stock goes to the storeroom.
+  // (Time is paused while building, so which shelves are free can't change now.)
+  const pick = await page.evaluate(() => { const s = (window as any).seaside.state(); const used = new Set(s.shoppers.flatMap((sh: any) => [...sh.basket, sh.target?.slotId]).filter(Boolean).map((x: string) => x.split('-')[0]));
+    const f = s.layout.fixtures.find((f: any) => ['shelf1', 'shelf4', 'shelf5', 'shelf0'].includes(f.id) && !used.has(f.id));
+    const names = ['Apples','Bread','Milk','Bananas','Peas','T-shirt']; const keys = ['apples','bread','milk','bananas','peas','tshirt'];
+    const units = (window as any).seaside.stock(f.id).onShelf; return { id: f.id, name: names[f.product], key: keys[f.product], units }; });
+  const cash0 = await cash(page), store0 = (await S(page)).stock.storeroom[pick.key];
   await expect(async () => {
-    const b = await page.evaluate(() => (window as any).seaside.screenOf('fixture','shelf1'));
+    const b = await page.evaluate(id => (window as any).seaside.screenOf('fixture', id), pick.id);
     if (info.project.name === 'mobile-chromium') await page.touchscreen.tap(b.x, b.y); else await page.mouse.click(b.x, b.y);
-    await expect(page.locator('#build-status')).toContainText('Bread', {timeout: 1000});
+    await expect(page.locator('#build-status')).toContainText(pick.name, {timeout: 1000});
   }).toPass({timeout: 15000});
   await page.getByRole('button',{name:'Sell · $22.50 back'}).click();
   await page.getByRole('button',{name:'Tap again: sell for $22.50'}).click();
-  await expect.poll(async () => (await S(page)).layout.fixtures.some((f: any) => f.id === 'shelf1')).toBe(false);
+  await expect.poll(async () => (await S(page)).layout.fixtures.some((f: any) => f.id === pick.id)).toBe(false);
   expect(await cash(page)).toBe(cash0 + 2250);
-  expect((await S(page)).stock.storeroom.bread).toBe(bread0 + 18);
+  expect((await S(page)).stock.storeroom[pick.key]).toBe(store0 + pick.units);
   await page.getByRole('button',{name:'✓ Done'}).click();
   // The layout is saved.
   await page.reload();
   await expect(page.locator('#loading')).toBeHidden({timeout:30000});
   const ids = (await S(page)).layout.fixtures.map((f: any) => f.id);
-  expect(ids).not.toContain('shelf1');
+  expect(ids).not.toContain(pick.id);
   expect((await S(page)).layout.fixtures.find((f: any) => f.id === 'shelf2').x).toBe(6);
   expect(errors).toEqual([]);
 });

@@ -1136,7 +1136,7 @@ function renderBuild(){
     st.textContent=kind.emoji+' '+kind.name+(f.kind==='shelf'?' · '+products[f.product].name+' · '+st2.onShelf+' on it':'')+(f.day===S.day?' · built today':'');
     btn('✥ Move',()=>{tool={mode:'move',id:f.id,kind:f.kind,product:f.product,rot:f.rot,x:f.x,z:f.z};buildSel=null;showGhost();renderBuild();},{primary:true});
     btn('⟳ Turn',()=>{const r=run('moveFixture',f.id,{rot:f.rot===90?0:90});if(!r.ok){toast(r.reason);tone(false);setBuildStatus(r.reason);}});
-    btn(sellConfirm===f.id?'Tap again: sell for '+money(refund):'Sell · '+money(refund)+' back',()=>{if(sellConfirm!==f.id){sellConfirm=f.id;renderBuild();return;}sellConfirm=null;const r=run('sellFixture',f.id);if(!r.ok){setBuildStatus(r.reason);tone(false);}else buildSel=null;renderBuild();},{cls:sellConfirm===f.id?'confirm':'bye'});
+    btn(sellConfirm===f.id?'Tap again: sell for '+money(refund):'Sell · '+money(refund)+' back',()=>{if(sellConfirm!==f.id){sellConfirm=f.id;renderBuild();return;}sellConfirm=null;const r=run('sellFixture',f.id);if(r.ok)buildSel=null;renderBuild();if(!r.ok){setBuildStatus(r.reason);tone(false);}},{cls:sellConfirm===f.id?'confirm':'bye'});
     btn('Close',()=>{buildSel=null;sellConfirm=null;renderBuild();});
   }else st.textContent='Choose something to build, or tap a shelf or decoration to move it.'+(PLOT_IDS.some(id=>!S.layout.plots.includes(id))?' Want more room? Press Done, then tap a For sale plot outside the shop.':'');
 }
