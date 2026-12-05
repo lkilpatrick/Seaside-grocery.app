@@ -124,3 +124,9 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
 - **Keyboard:** Enter places, R turns, the arrow keys nudge, Esc cancels.
 - **Lines up with the grid:** everything you build takes whole grid squares, shown as a green (fits) or red (doesn't fit) patch on the floor, and the floor tiles now match the grid.
 - While you place something, the build panel shrinks so more of the floor can be tapped.
+
+## Start small, grow big (v0.21.0)
+- **A new shop opens with three shelves:** apples, bread and milk. Shoppers only ask for what you sell.
+- **More shelves need more room:** the Shelf card in Build mode stays locked (🔒) until you buy a new room. Then you can add shelves for bananas, peas, T-shirts and the new departments, anywhere in the shop. Plants, benches and shell displays can be added any time.
+- You can only order things you have a shelf for.
+- Shops saved before this update keep the shelves they already have.

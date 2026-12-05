@@ -951,7 +951,8 @@ function orderStatus(o){
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
 function renderOrders(){
   const list=$('supply-list');list.replaceChildren();const sug=suggestions(S);
-  for(const i of unlockedProducts()){
+  // Only things the shop has a shelf for can be ordered.
+  for(const i of unlockedProducts().filter(i=>fixtureForProduct(S,i))){
     const p=products[i],f=fixtureForProduct(S,i),st=f&&stockOf(S,f.id),n=cart[i]??0,auto=S.autoOrder.skus[p.id];
     const row=el('div','supply-row');row.append(el('span','shop-icon',p.emoji));
     const text=el('div');text.append(el('strong',null,p.name+' · box of '+p.caseSize));
@@ -1074,6 +1075,11 @@ function renderBuild(){
     const i=document.createElement('b');i.textContent=kind.emoji;const n=document.createElement('span');n.textContent=kind.name;const c=document.createElement('small');c.textContent=money(kind.cost);
     b.append(i,n,c);b.setAttribute('aria-pressed',String(tool?.mode==='new'&&tool.kind===k));b.setAttribute('aria-label','Build a '+kind.name.toLowerCase()+', '+money(kind.cost));
     b.onclick=()=>{buildSel=null;sellConfirm=null;tool={mode:'new',kind:k,rot:0,x:null,z:null,product:kind.needsProduct?buildProduct:undefined};showGhost();renderBuild();};
+    // More shelves need more room: the shelf card stays locked until a new room is bought.
+    if(k==='shelf'&&S.layout.plots.length<2){
+      c.textContent='🔒 Buy a room first';b.classList.add('locked');b.setAttribute('aria-label','Shelf, locked: buy a new room first');
+      b.onclick=()=>{tool=null;showGhost();renderBuild();setBuildStatus('Grow your shop first! Buy a new room, then you can add more shelves.');};
+    }
     cat.append(b);
   }
   // Shelves sell one product: choose it here.

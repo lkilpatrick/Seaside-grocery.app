@@ -5,7 +5,8 @@ import {
   stockOf, stockTotals, fixtureById, PRODUCTS, DOOR, FIXTURE_KINDS, allSlots, takenSlots, patienceFor, STOREROOM_CAP,
 } from '../public/sim/index.js';
 
-const day2 = (seed, extra = {}) => createState({ seed, progress: { day: 2, cash: 20000, owned: [], ...extra } });
+// Build tests use a shop that has grown into the annex, so new shelves are allowed.
+const day2 = (seed, extra = {}) => createState({ seed, progress: { day: 2, cash: 20000, owned: [], plots: ['annex'], ...extra } });
 const run = (s, seconds, step = 0.1) => { const ev = []; for (let t = 0; t < seconds - 1e-9; t += step) ev.push(...C.tick(s, step).events); return ev; };
 const freeze = s => JSON.stringify(s);
 const balanced = s => { const t = stockTotals(s); assert.equal(t.delivered, t.storeroom + t.shelves + t.inTransit + t.sold, JSON.stringify(t)); };
@@ -56,7 +57,7 @@ test('invalid spots are refused with a reason and change nothing', () => {
   const before = freeze(s);
   for (const [cand, why] of [
     [{ kind: 'shelf', x: -5, z: 0, rot: 0, product: 0 }, /already there/],
-    [{ kind: 'shelf', x: 7.6, z: 3, rot: 0, product: 0 }, /wall/],
+    [{ kind: 'shelf', x: -7.6, z: -4, rot: 0, product: 0 }, /wall/],
     [{ kind: 'plant', x: 0, z: -6, rot: 0 }, /entrance/],
     [{ kind: 'plant', x: 3.5, z: -5.8, rot: 0 }, /line up/],
     [{ kind: 'plant', x: -7, z: 1.8, rot: 0 }, /Staff only/],
@@ -225,4 +226,36 @@ test('build grid: footprints take whole grid squares, snapping puts their edges 
   const two = C.placeFixture(free, 'shelf', { ...b, rot: 0, product: 1 });
   assert.ok(one.ok, one.reason);
   assert.notEqual(two.reason, 'Something is already there: shelf.', 'touching footprints are fine');
+});
+
+test('a brand new shop opens with three shelves (apples, bread, milk) and stock only for them', () => {
+  const s = createState({ seed: 'new' });
+  assert.deepEqual(s.layout.fixtures.filter(f => f.kind === 'shelf').map(f => [f.id, PRODUCTS[f.product].id]), [['shelf0', 'apples'], ['shelf1', 'bread'], ['shelf2', 'milk']]);
+  assert.deepEqual(Object.entries(s.stock.storeroom).filter(([, n]) => n > 0).map(([k]) => k).sort(), ['apples', 'bread', 'milk']);
+  // Shoppers only ask for what is on the shelves.
+  for (let i = 0; i < 40; i++) { s.orderCount = 5; s.day = 4; const sh = C.newCustomer(s); if (!sh.ok) continue; const last = s.shoppers.at(-1); for (const p of last.items) assert.ok([0, 1, 2].includes(p), 'wants ' + p); s.shoppers = []; s.walkers = s.walkers.filter(w => w.role === 'staff'); }
+  // An older save without a layout keeps its six shelves.
+  const old = createState({ seed: 'old', progress: { day: 4, cash: 5000, owned: [] } });
+  assert.equal(old.layout.fixtures.filter(f => f.kind === 'shelf').length, 6);
+});
+
+test('no new shelves until the shop grows into a new room; decorations and moves are fine', () => {
+  const s = createState({ seed: 'grow', progress: { day: 3, cash: 50000, owned: [] } });
+  C.beginBuild(s);
+  const shelf = C.placeFixture(s, 'shelf', { x: 3, z: 1.5, rot: 0, product: 3 });
+  assert.equal(shelf.ok, false);
+  assert.match(shelf.reason, /Grow your shop first/);
+  assert.ok(C.placeFixture(s, 'plant', { x: 5.5, z: 5.5, rot: 0 }).ok, 'plants are fine');
+  C.endBuild(s);
+  // Bananas can't be ordered without a shelf for them.
+  const fresh = createState({ seed: 'grow2', progress: { day: 3, cash: 50000, owned: [], layout: { nextId: 6, fixtures: [] } } });
+  const r = C.placeOrder(fresh, [{ product: 3, cases: 1 }]);
+  assert.equal(fresh.layout.fixtures.some(f => f.product === 3), false);
+  assert.match(r.reason, /No shelf sells bananas/);
+  // After buying the annex, a new shelf can go in.
+  s.dayDone = true; C.closeDay(s); C.startDay(s);
+  assert.ok(C.buyPlot(s, 'annex').ok);
+  C.beginBuild(s);
+  const later = C.placeFixture(s, 'shelf', { x: 11, z: 0, rot: 0, product: 3 });
+  assert.ok(later.ok, later.reason);
 });

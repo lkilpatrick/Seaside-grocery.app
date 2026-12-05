@@ -47,7 +47,9 @@ export const productKey = p => PRODUCTS[p].id;
 // A new shop: shelves full and a starter storeroom (given once; after that, stock is bought from the supplier).
 export function newStock(layout = [], starter = true) {
   const st = { empty: [], storeroom: {}, delivered: 0, sold: 0 };
-  for (const p of PRODUCTS) st.storeroom[p.id] = starter && !p.unlockedBy ? STARTER_STOCK : 0;
+  // The starter storeroom only holds things the shop has a shelf for.
+  const shelved = new Set(asLayout(layout).fixtures.map(f => f.product));
+  PRODUCTS.forEach((p, i) => { st.storeroom[p.id] = starter && !p.unlockedBy && shelved.has(i) ? STARTER_STOCK : 0; });
   st.delivered = allSlots(layout).length + Object.values(st.storeroom).reduce((a, b) => a + b, 0);
   return st;
 }

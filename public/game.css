@@ -290,3 +290,4 @@ body[data-placing] #build-catalog,body[data-placing] #build-products{display:fle
 body[data-placing] #build-catalog button,body[data-placing] #build-products button{flex:0 0 auto;display:flex;flex-direction:row;align-items:center;gap:6px;min-height:40px;padding:4px 10px;font-size:13px}
 body[data-placing] #build-catalog button>:last-child{display:none}
 .build-tip{margin:2px 0 0;font-size:12px;color:#3b5e62}.build-tip:empty{display:none}
+#build-catalog .build-card.locked{opacity:.65}#build-catalog .build-card.locked small{color:#8a4b2f;font-weight:800}

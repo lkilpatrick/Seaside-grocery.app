@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.20.1 · Ready for opening day')).toBeVisible();
+  await expect(page.getByText('Version 0.21.0 · Start small, grow big')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -702,12 +702,12 @@ test('switching in and out of a worker ten times leaks nothing, and Escape retur
 
 // ---- Stock and restocking (issue #10) ----
 // A day-2 shop with Ravi the stock clerk, and the milk shelf down to `milk` cartons.
-async function seedStock(page: Page, milk: number, clerk = true, storeMilk = 30) {
+async function seedStock(page: Page, milk: number, clerk = true, storeMilk = 30, extra: Record<string, unknown> = {}) {
   const empty: string[] = [];
   for (const l of [0,1,2]) for (const side of ['w','e']) for (const j of [0,1,2]) empty.push(`shelf2-l${l}-${side}${j}`);
   const save = { version: 2, day: 2, cash: 12000, owned: [], served: 4, best: 2, staffGranted: true, nextStaffId: 2,
     staff: [{id:'s0',name:'Pip',role:'cashier',trait:'starter',station:'register',starter:true}, ...(clerk ? [{id:'s1',name:'Ravi',role:'clerk',trait:'steady',station:null,look:7}] : [])],
-    stock: { empty: empty.slice(0, 18 - milk), storeroom: {apples:30,bread:30,milk:storeMilk,bananas:30,peas:30,tshirt:30}, sold: 18 - milk } };
+    stock: { empty: empty.slice(0, 18 - milk), storeroom: {apples:30,bread:30,milk:storeMilk,bananas:30,peas:30,tshirt:30}, sold: 18 - milk }, ...extra };
   await page.addInitScript(json => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('seaside-groceries-save-v2', json); sessionStorage.setItem('seeded','1'); } }, JSON.stringify(save));
 }
 const milkStock = (page: Page) => page.evaluate(() => { const s = (window as any).seaside; return s.stock(s.fixtureFor(2)); });
@@ -864,7 +864,7 @@ async function placeHere(page: Page, _info: any, _x: number, _z: number) {
 
 test('build mode: pause, place and turn a new milk shelf, refuse the entrance, undo, and shoppers use the new shelf', async ({page},info) => {
   test.setTimeout(180000);
-  await seedStock(page, 18, true);
+  await seedStock(page, 18, true, 30, { plots: ['annex'] });
   const errors = await ready(page,'manager');
   await page.getByRole('button',{name:/Build$/}).click();
   await expect(page.locator('#build-chip')).toHaveText('🔨 Building: time is paused');
@@ -1387,7 +1387,7 @@ test("What's new appears once after an update, for a returning player", async ({
 });
 
 test('build mode: the chosen spot stays put, footprints sit on the grid, Enter places and R turns', async ({page},info) => {
-  await seedStock(page, 18, true);
+  await seedStock(page, 18, true, 30, { plots: ['annex'] });
   await ready(page, 'manager');
   await page.getByRole('button',{name:/Build$/}).click();
   await page.getByRole('button',{name:/Build a shelf/}).click();
@@ -1418,5 +1418,22 @@ test('build mode: the chosen spot stays put, footprints sit on the grid, Enter p
     await tap(tool.x, tool.z);
   }
   await expect.poll(async () => (await S(page)).layout.fixtures.some((f: any) => f.kind === 'shelf' && f.x === tool.x && f.z === tool.z)).toBe(true);
+  await page.getByRole('button',{name:'✓ Done'}).click();
+});
+
+test('a new shop opens with three shelves, and the Shelf card stays locked until a new room is bought', async ({page}) => {
+  await ready(page, 'manager');
+  const shelves = await page.evaluate(() => (window as any).seaside.state().layout.fixtures.filter((f: any) => f.kind === 'shelf').map((f: any) => f.product));
+  expect(shelves).toEqual([0, 1, 2]);
+  await page.evaluate(() => (window as any).seaside.state().guide.skipped = true);
+  await page.evaluate(() => { for (const id of ['build-btn']) document.getElementById(id)!.hidden = false; });
+  await page.getByRole('button',{name:/Build$/}).click();
+  const card = page.getByRole('button',{name:'Shelf, locked: buy a new room first'});
+  await expect(card).toContainText('Buy a room first');
+  await card.click();
+  await expect(page.locator('#build-status')).toHaveText('✕ Grow your shop first! Buy a new room, then you can add more shelves.');
+  // Decorations are fine.
+  await page.getByRole('button',{name:/Build a potted plant/}).click();
+  await expect(page.locator('#build-status')).toContainText('Tap the floor');
   await page.getByRole('button',{name:'✓ Done'}).click();
 });

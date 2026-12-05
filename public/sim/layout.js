@@ -92,9 +92,13 @@ export const RESERVED = [
   { ...rect(-7.2, 1.8, 1.6, 1.8), why: 'Keep the Staff only door clear.' },
 ];
 
+// A brand new shop opens with three shelves: apples, bread and milk. More shelves can be built
+// once the shop grows into a new room. Shops saved before this keep their original six.
+export const STARTER_PRODUCTS = [0, 1, 2];
 // The original shop, plus the fixed fixtures that come with upgrades.
-export function defaultLayout(owned = []) {
-  const fixtures = SHELVES.map((s, b) => ({ id: 'shelf' + b, kind: 'shelf', x: s.x, z: s.z, rot: 0, product: s.product, day: 0 }));
+export function defaultLayout(owned = [], { starter = false } = {}) {
+  const fixtures = SHELVES.map((s, b) => ({ id: 'shelf' + b, kind: 'shelf', x: s.x, z: s.z, rot: 0, product: s.product, day: 0 }))
+    .filter(f => !starter || STARTER_PRODUCTS.includes(f.product));
   fixtures.push(...fixedFixtures(owned));
   return { rev: 0, nextId: SHELVES.length, plots: ['base'], fixtures };
 }

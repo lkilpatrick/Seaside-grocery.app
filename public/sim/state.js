@@ -109,7 +109,7 @@ export function loadLayout(progress) {
   // Bought plots (v0.11): only known ones, each needing its prerequisites.
   const plots = ['base'];
   for (const id of Object.keys(PLOTS)) if (id !== 'base' && (progress?.plots ?? []).includes(id) && PLOTS[id].needs.every(n => (progress?.plots ?? []).includes(n))) plots.push(id);
-  if (!saved || !Array.isArray(saved.fixtures)) return { ...defaultLayout(owned), plots };
+  if (!saved || !Array.isArray(saved.fixtures)) return { ...defaultLayout(owned, { starter: !progress }), plots };
   const movable = saved.fixtures.filter(f => FIXTURE_KINDS[f.kind] && !FIXTURE_KINDS[f.kind].fixed).map(f => ({ ...f }));
   const layout = { rev: 0, nextId: saved.nextId ?? 0, plots, fixtures: [...movable, ...fixedFixtures(owned)] };
   layout.nextId = Math.max(layout.nextId, ...movable.map(f => (+String(f.id).replace(/\D/g, '') || 0) + 1), 6);
