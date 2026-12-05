@@ -134,3 +134,14 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
 ## Walking and talking (v0.21.1)
 - **Real walk cycles:** shoppers and staff swing their legs in step as they walk, faster at 2× speed. Before, the walk restarted every few frames, so people looked like they were sliding.
 - **Speech bubbles fit:** long messages shrink to fit, or wrap onto two lines, instead of running past the edge of the bubble. Shelf labels, signs and the register screen fit their text the same way.
+
+## Job interviews (v0.22.0, Mia's idea)
+- **Interview before you hire:** in Staff, tap **💬 Interview**. Ask "What are you best at?" and "Would you like to be paid every week or every month?" (and, if you like, "What job would you most enjoy?").
+- **You choose the job:** the game suggests one (⭐) and says why, but you can put anyone at the register or on the shelves. "Not today" is free.
+- **What they are good at really matters:**
+  - Quick at scanning: serves 25% faster.
+  - Friendly with customers: customers tip 25% more.
+  - Fast on their feet: walks 30% faster.
+  - Great at filling shelves: fills shelves 30% faster.
+- **Weekly or monthly pay:** new helpers earn the same each day, but are paid on their payday (every 7 or 30 game days). The Staff room shows what they have earned so far and their next payday. If someone leaves, everything they are owed is paid at closing. Helpers hired before this update keep being paid every day.
+- Today's job seekers are now the same people after a reload.

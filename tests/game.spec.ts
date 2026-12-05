@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.21.2 · Start small, grow big')).toBeVisible();
+  await expect(page.getByText('Version 0.22.0 · Job interviews')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -578,7 +578,7 @@ test('hire a cashier, drop them on the register, cheer them, and say goodbye', a
   // Make sure there is a cashier to hire (candidates are random per shop).
   const cand = await page.evaluate(() => (window as any).seaside.state().candidates.find((c: any) => c.role==='cashier'));
   test.skip(!cand, 'no cashier among this seed\'s candidates');
-  await page.getByRole('button',{name:'Hire '+cand.name}).click();
+  await interviewAndHire(page, cand, 'cashier');
   await page.getByRole('button',{name:'Back to the shop'}).click();
   await expect(page.getByRole('button',{name:'👥 Staff (2)'})).toBeVisible();
   const id = await page.evaluate(n => (window as any).seaside.state().staff.find((w: any) => w.name===n).id, cand.name);
@@ -609,7 +609,7 @@ test('your team is saved: hire, rename, reload', async ({page},info) => {
   await ready(page,'manager');
   await page.getByRole('button',{name:'👥 Staff (1)'}).click();
   const cand = await page.evaluate(() => (window as any).seaside.state().candidates[0]);
-  await page.getByRole('button',{name:'Hire '+cand.name}).click();
+  await interviewAndHire(page, cand);
   await page.getByRole('button',{name:'Back to the shop'}).click();
   await tapUntil(page,info,'register',undefined as any,'Register');
   await page.getByRole('button',{name:'🧾 Pip'}).click();
@@ -702,6 +702,15 @@ test('switching in and out of a worker ten times leaks nothing, and Escape retur
 
 // ---- Stock and restocking (issue #10) ----
 // A day-2 shop with Ravi the stock clerk, and the milk shelf down to `milk` cartons.
+// Hiring goes through a job interview (issue #30): ask both questions, choose the job, hire.
+async function interviewAndHire(page: Page, cand: any, role?: 'cashier' | 'clerk') {
+  await page.getByRole('button',{name:'Interview '+cand.name}).click();
+  await page.getByRole('button',{name:'What are you best at?'}).click();
+  await page.getByRole('button',{name:'Would you like to be paid every week or every month?'}).click();
+  const job = role ?? cand.role;
+  await page.getByRole('group',{name:'Choose a job for '+cand.name}).getByRole('button',{name:new RegExp(job === 'cashier' ? 'Cashier' : 'Stock clerk')}).click();
+  await page.getByRole('button',{name:new RegExp('^✓ Hire '+cand.name)}).click();
+}
 async function seedStock(page: Page, milk: number, clerk = true, storeMilk = 30, extra: Record<string, unknown> = {}) {
   const empty: string[] = [];
   for (const l of [0,1,2]) for (const side of ['w','e']) for (const j of [0,1,2]) empty.push(`shelf2-l${l}-${side}${j}`);
@@ -1019,9 +1028,8 @@ test('set a price, hire a helper, close the day: payday, the money story, then b
   expect((await S(page)).prices.milk).toBe(400);
   await page.getByRole('button',{name:'Close'}).click();
   await page.getByRole('button',{name:/Staff/}).click();
-  await expect(page.locator('#staff-candidates')).toContainText(/¢ a minute \(about \$\d+\.\d\d a day\)/);
   const cand = await page.evaluate(() => (window as any).seaside.state().candidates[0]);
-  await page.getByRole('button',{name:'Hire '+cand.name}).click();
+  await interviewAndHire(page, cand);
   await page.getByRole('button',{name:'Back to the shop'}).click();
   await page.waitForTimeout(3000);
   await page.evaluate(() => (window as any).seaside.finishDay());
@@ -1468,4 +1476,53 @@ test('people play a steady walk cycle while they walk, not a flicker of restarts
   const people = (await page.evaluate(() => (window as any).seaside.state().shoppers.length)) + 1;
   // A few starts per person (walk in, stop at a shelf, walk on), not ten a second.
   expect(starts).toBeLessThanOrEqual(people * 4);
+});
+
+test('job interview: ask, compare two people, choose a job, hire; Not today is free; answers survive a reload', async ({page}) => {
+  await ready(page, 'manager');
+  const cands = await page.evaluate(() => (window as any).seaside.state().candidates);
+  await page.getByRole('button',{name:/Staff/}).click();
+  const cash0 = await cash(page);
+  // Interview the first person, then say Not today: nothing is spent and nobody is hired.
+  await page.getByRole('button',{name:'Interview '+cands[0].name}).click();
+  await page.getByRole('button',{name:'What are you best at?'}).click();
+  await expect(page.locator('.interview-talk')).toContainText(cands[0].name + ': I');
+  await page.getByRole('button',{name:'Not today: back to job seekers'}).click();
+  expect(await cash(page)).toBe(cash0);
+  expect((await S(page)).staff.length).toBe(1);
+  // Compare with a second person, and ask everything.
+  await page.getByRole('button',{name:'Interview '+cands[1].name}).click();
+  await expect(page.getByRole('button',{name:/^✓ Hire/})).toHaveCount(0);
+  await page.getByRole('button',{name:'What are you best at?'}).click();
+  await page.getByRole('button',{name:'Would you like to be paid every week or every month?'}).click();
+  await page.getByRole('button',{name:/What job would you most enjoy/}).click();
+  const talk = page.locator('.interview-talk');
+  await expect(talk).toContainText(cands[1].pay === 'weekly' ? 'Every week, please!' : 'Every month, please!');
+  const summary = page.locator('.interview-summary');
+  await expect(summary).toContainText('⭐ Best at:');
+  await expect(summary).toContainText('You choose!');
+  await expect(summary).toContainText(/about \$\d+\.\d\d a day, paid every (week|month)/);
+  await expect(summary).toContainText(/First payday: Day \d+/);
+  // Answers are kept after a reload.
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  expect(await page.evaluate(id => (window as any).seaside.state().interviews[id], cands[1].id)).toEqual(['best', 'pay', 'enjoy']);
+  await page.getByRole('button',{name:/Staff/}).click();
+  await page.getByRole('button',{name:'Interview '+cands[1].name}).click();
+  await expect(page.locator('.interview-talk')).toContainText(cands[1].pay === 'weekly' ? 'Every week, please!' : 'Every month, please!');
+  // Choose the job that is NOT suggested: allowed.
+  const pressed = page.getByRole('group',{name:'Choose a job for '+cands[1].name}).locator('button[aria-pressed=true]');
+  const suggested = (await pressed.innerText()).includes('Cashier') ? 'cashier' : 'clerk';
+  const other = suggested === 'cashier' ? 'Stock clerk' : 'Cashier';
+  await page.getByRole('group',{name:'Choose a job for '+cands[1].name}).getByRole('button',{name:new RegExp(other)}).click();
+  await page.getByRole('button',{name:new RegExp('^✓ Hire '+cands[1].name)}).click();
+  await expect(page.locator('#staff-roster')).toContainText(cands[1].name);
+  await expect(page.locator('#staff-roster')).toContainText(/paid every (week|month): \$0\.00 earned so far, payday on Day \d+/);
+  const w = (await S(page)).staff.find((x: any) => x.name === cands[1].name);
+  expect(w.role).toBe(suggested === 'cashier' ? 'clerk' : 'cashier');
+  expect(w.pay).toBe(cands[1].pay);
+  // The hire is saved with its agreement.
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  expect((await S(page)).staff.find((x: any) => x.name === cands[1].name).pay).toBe(cands[1].pay);
 });

@@ -3,6 +3,7 @@
 // leave a task or a shopper stuck, or reach a cash state the shop cannot recover from.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { hired } from './interview.mjs';
 import { readFileSync } from 'node:fs';
 import { createState, commands as C, progressOf, stockTotals, saveProgress, loadProgress, PRODUCTS, PLOTS, allSlots } from '../public/sim/index.js';
 
@@ -12,7 +13,7 @@ const STUCK = 240;  // seconds: nothing in a shop this size should take longer t
 function manage(s, day) {
   // What a careful manager does on each day of the release scenario.
   if (day === 1) { C.setAutoServe(s, true); for (const p of [0, 1, 2, 3, 4, 5]) C.setAutoOrder(s, p, { on: true, threshold: 12, cases: 2 }); }
-  if (day === 2) { const c = s.candidates.find(x => x.role === 'clerk') ?? s.candidates[0]; if (c) C.hire(s, c.id); }
+  if (day === 2) { const c = s.candidates.find(x => x.role === 'clerk') ?? s.candidates[0]; if (c) hired(s, c.id); }
   if (day === 3) C.placeOrder(s, [{ product: 2, cases: 1 }]);
   if (day >= 4) for (const id of Object.keys(PLOTS)) if (id !== 'base' && !s.layout.plots.includes(id)) C.buyPlot(s, id);
   if (day >= 4 && s.layout.plots.length > 1) for (let p = 6; p < PRODUCTS.length; p++) C.setAutoOrder(s, p, { on: true, threshold: 8, cases: 1 });
@@ -90,7 +91,7 @@ test('a broke shop with nothing to sell always gets back on its feet', () => {
   s.dayDone = true; C.closeDay(s); C.startDay(s);
   assert.equal(stockTotals(s).shelves, 12, 'the helping hand sends a free box and, with no clerk, stacks the shelf');
   C.setAutoServe(s, true);
-  const c = s.candidates.find(x => x.role === 'clerk'); if (c) C.hire(s, c.id);
+  const c = s.candidates.find(x => x.role === 'clerk'); if (c) hired(s, c.id);
   for (let t = 0; t < 20000 && !s.dayDone; t++) C.tick(s, 0.1);
   for (let t = 0; t < 100; t++) C.tick(s, 0.1);
   const r = C.closeDay(s);

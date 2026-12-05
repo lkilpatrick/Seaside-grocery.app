@@ -13,7 +13,8 @@ import { loadGuide, guideForSave } from './guide.js';
 export const STATE_VERSION = 2;
 
 export function createState({ seed = Date.now(), progress = null } = {}) {
-  const rngSeed = seedFrom(seed);
+  // The shop's own seed is saved (issue #30), so today's job seekers are the same people after a reload.
+  const rngSeed = Number.isInteger(progress?.shopSeed) && progress.shopSeed > 0 ? progress.shopSeed : seedFrom(seed);
   const s = {
     version: STATE_VERSION,
     seed: rngSeed,
@@ -58,6 +59,7 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     staffGranted: !!progress?.staffGranted,
     banked: progress?.cash ?? START_CASH,
     candidates: [],
+    interviews: {},
     // Possession (issue #9) is a view of the same shop, so it is never saved.
     possessed: null,
     // Stock (issue #10). The player's box (walking in, or as a possessed worker) is never saved.
@@ -90,6 +92,8 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
   if (!s.staffGranted) { roster.push({ id: 's0', name: 'Pip', role: 'cashier', trait: 'starter', station: 'register', starter: true, look: 0 }); s.staffGranted = true; }
   for (const r of roster) addStaffToFloor(s, r);
   s.candidates = candidatesFor(rngSeed, s.day, s.staff.map(w => w.name));
+  // Interview answers asked today (issue #30): kept for today's job seekers only.
+  s.interviews = Object.fromEntries(Object.entries(progress?.interviews ?? {}).filter(([id]) => s.candidates.some(c => c.id === id)));
   return s;
 }
 // Rebuilds saved stock. Unknown slots are dropped and "delivered" is recomputed, so totals always add up.
@@ -128,7 +132,8 @@ export function addStaffToFloor(s, r) {
   const spot = r.station === 'register' ? CASHIER_SPOT : IDLE_SPOTS[idleIndex % IDLE_SPOTS.length];
   const w = { id: s.nextWalker++, role: 'staff', state: 'walk', x: spot.x, z: spot.z, heading: r.station === 'register' ? Math.PI : 0, route: [], speed: 1 };
   s.walkers.push(w);
-  const worker = { id: r.id, name: r.name, role: r.role, trait: r.trait, station: r.station ?? null, starter: !!r.starter, look: r.look ?? 0, walker: w.id, status: 'idle', task: null, cheerUntil: -1, cheerReadyAt: 0, shift: 0 };
+  const worker = { id: r.id, name: r.name, role: r.role, trait: r.trait, station: r.station ?? null, starter: !!r.starter, look: r.look ?? 0, walker: w.id, status: 'idle', task: null, cheerUntil: -1, cheerReadyAt: 0, shift: 0,
+    ...(r.pay ? { pay: r.pay, hiredDay: r.hiredDay, owed: r.owed ?? 0 } : {}) };
   s.staff.push(worker);
   return worker;
 }
@@ -186,7 +191,9 @@ export function stars(s) {
 export function progressOf(s) {
   return {
     day: s.day, cash: s.banked, owned: [...s.owned], served: s.served, best: s.best, rng: s.rng,
-    staff: s.staff.filter(w => w.status !== 'leaving').map(w => ({ id: w.id, name: w.name, role: w.role, trait: w.trait, station: w.station, starter: w.starter, look: w.look })),
+    staff: s.staff.filter(w => w.status !== 'leaving').map(w => ({ id: w.id, name: w.name, role: w.role, trait: w.trait, station: w.station, starter: w.starter, look: w.look, ...(w.pay ? { pay: w.pay, hiredDay: w.hiredDay, owed: w.owed ?? 0 } : {}) })),
+    interviews: s.interviews,
+    shopSeed: s.seed,
     staffGranted: s.staffGranted, nextStaffId: s.nextStaffId,
     autoServe: s.register.auto,
     stock: s.bankedStock,

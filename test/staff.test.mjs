@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { hired } from './interview.mjs';
 import { createState, commands as C, progressOf, allSlots, takenSlots } from '../public/sim/index.js';
 import { addTask, nextTaskFor, claimTask, releaseTask, finishTask, CASHIER_SPOT, STAFF_LIMIT, registerWorker } from '../public/sim/staff.js';
 
@@ -42,7 +43,7 @@ test('a hired cashier walks in from the door to the register and serves several 
   C.dismiss(s, 's0');
   run(s, 15);
   assert.equal(s.staff.length, 0, 'Pip has gone home');
-  const r = C.hire(s, cashierCandidate(s).id);
+  const r = hired(s, cashierCandidate(s).id);
   assert.ok(r.ok);
   const kai = r.events[0].worker;
   assert.equal(kai.status, 'arriving');
@@ -57,7 +58,7 @@ test('a hired cashier walks in from the door to the register and serves several 
 
 test('only one cashier can be on the register, and the second waits free', () => {
   const s = day2(4);
-  const r = C.hire(s, cashierCandidate(s).id);
+  const r = hired(s, cashierCandidate(s).id);
   const kai = r.events[0].worker;
   assert.equal(kai.station, null, 'Pip already has the register');
   assert.match(C.assignStation(s, kai.id, 'register').reason, /Pip is already on the register/);
@@ -103,7 +104,7 @@ test('saying goodbye mid-sale finishes the customer first, then the manager can 
 
 test('dropping a cashier by the register puts them to work; dropping elsewhere snaps to open floor', () => {
   const s = day2(7);
-  const kai = C.hire(s, cashierCandidate(s).id).events[0].worker;
+  const kai = hired(s, cashierCandidate(s).id).events[0].worker;
   C.assignStation(s, 's0', null);
   assert.ok(C.dropWorker(s, kai.id, 6.2, -3.1).ok);
   assert.equal(kai.station, 'register');
@@ -138,12 +139,12 @@ test('cheer gives a short boost with a cooldown', () => {
 test('hiring respects the staff limit and each candidate can only be hired once', () => {
   const s = day2(10);
   const c = s.candidates[0];
-  assert.ok(C.hire(s, c.id).ok);
-  assert.equal(C.hire(s, c.id).ok, false);
-  for (const x of [...s.candidates]) C.hire(s, x.id);
+  assert.ok(hired(s, c.id).ok);
+  assert.equal(hired(s, c.id).ok, false);
+  for (const x of [...s.candidates]) hired(s, x.id);
   s.candidates = [{ id: 'extra', name: 'Extra', role: 'clerk', trait: 'speedy', wage: 1100, look: 1 }];
   assert.equal(s.staff.length, STAFF_LIMIT);
-  assert.match(C.hire(s, 'extra').reason, /room for/);
+  assert.match(hired(s, 'extra').reason, /room for/);
 });
 
 test('names can be changed, but must contain a letter', () => {
@@ -155,7 +156,7 @@ test('names can be changed, but must contain a letter', () => {
 
 test('staff are saved and reloaded, and the starter grant cannot be farmed by reloading', () => {
   const s = day2(12);
-  const kai = C.hire(s, cashierCandidate(s).id).events[0].worker;
+  const kai = hired(s, cashierCandidate(s).id).events[0].worker;
   C.renameWorker(s, kai.id, 'Mia');
   const saved = JSON.parse(JSON.stringify(progressOf(s)));
   const again = createState({ seed: 99, progress: saved });

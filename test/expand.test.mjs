@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { hired } from './interview.mjs';
 import {
   createState, commands as C, progressOf, saveProgress, loadProgress, gridFor, findPath, shelfPorts, PLOTS, DOOR, onFloor, floorBounds,
   wallSegments, stockOf, PRODUCTS, toCell, walkable,
@@ -52,7 +53,7 @@ test('a sunscreen shelf in the annex gets stocked, shoppers walk to it and buy i
   assert.match(C.placeFixture(s, 'shelf', { x: 15, z: 2, rot: 0, product: SUN }).reason, /wall/);
   C.endBuild(s);
   assert.ok(C.placeOrder(s, [{ product: SUN, cases: 2 }]).ok);
-  C.hire(s, (s.candidates.find(c => c.role === 'clerk') ?? Object.assign(s.candidates[0], { role: 'clerk' })).id);
+  hired(s, (s.candidates.find(c => c.role === 'clerk') ?? Object.assign(s.candidates[0], { role: 'clerk' })).id);
   for (let t = 0; t < 900 && stockOf(s, 'shelf6').onShelf < 4; t++) C.tick(s, 0.1);
   assert.ok(stockOf(s, 'shelf6').onShelf >= 4, 'the clerk filled the annex shelf');
   // A shopper who wants sunscreen walks into the annex and picks some.

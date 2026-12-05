@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { hired } from './interview.mjs';
 import {
   createState, commands as C, progressOf, PRODUCTS, allSlots, takenSlots, fixtureForProduct, fixtureById, stockOf, stockTotals,
   saveProgress, loadProgress, createClock, advanceClock, caseCost, marginOf, suggestions, incomingUnits, DELIVERY_TIME, STOREROOM_CAP, MAX_OPEN_ORDERS,
@@ -33,7 +34,7 @@ test('wholesale prices are whole cents at about 55% of retail, and margins are p
 
 test('buy one box of milk: exact cost, delivery after the wait, clerk fills the shelf, a shopper buys it', () => {
   const s = day2(1);
-  const clerk = C.hire(s, (s.candidates.find(c => c.role === 'clerk') ?? Object.assign(s.candidates[0], { role: 'clerk' })).id).events[0].worker;
+  const clerk = hired(s, (s.candidates.find(c => c.role === 'clerk') ?? Object.assign(s.candidates[0], { role: 'clerk' })).id).events[0].worker;
   emptyStoreroom(s, MILK); sellDown(s, MILK, 0);
   const cash = s.cash, banked = s.banked;
   const r = C.placeOrder(s, [{ product: MILK, cases: 1 }], { ref: 'cart-1' });

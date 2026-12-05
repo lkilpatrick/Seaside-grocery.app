@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { hired } from './interview.mjs';
 import {
   createState, commands as C, progressOf, allSlots, PRODUCTS, STORE_SPOT, STARTER_STOCK, fixtures, fixtureById, fixtureForProduct,
   stockOf, stockTotals, transfer, takenSlots, saveProgress, loadProgress,
@@ -20,7 +21,7 @@ function sellDown(s, fixtureId, keep) {
   s.stock.empty.push(...gone); s.stock.sold += gone.length;
   return gone.length;
 }
-const hireClerk = s => { const c = s.candidates.find(x => x.role === 'clerk') ?? Object.assign(s.candidates[0], { role: 'clerk' }); return C.hire(s, c.id).events[0].worker; };
+const hireClerk = s => { const c = s.candidates.find(x => x.role === 'clerk') ?? Object.assign(s.candidates[0], { role: 'clerk' }); return hired(s, c.id).events[0].worker; };
 const walkerOf = (s, worker) => s.walkers.find(w => w.id === worker.walker);
 const milk = s => fixtureForProduct(s, 2).id;
 

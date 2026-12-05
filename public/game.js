@@ -1,4 +1,4 @@
-import { WALK_SPEED, snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
+import { QUESTIONS, REQUIRED_QUESTIONS, STRENGTHS, PAY, answerOf, nextPayday, WALK_SPEED, snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
 import { setupSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
 import { shouldShow, showWhatsNew } from './whats-new.js';
@@ -858,6 +858,8 @@ function onEvent(e){
     case 'upgradeBought':applyUpgrades();chime([784,988,1175]);break;
     case 'autoServe':{const c=registerWorker(S);toast(e.on?(c?'Auto serve is on: '+c.name+' will serve the line (smaller tips).':'Auto serve is on, but nobody is on the register. Hire a cashier or put one there.'):'Auto serve is off: you serve the line.',2600);break;}
     case 'autoServeStarted':say(meshOf(e.shopper),'💳 '+e.worker.name+' is helping me');monitor(e.worker.name.toUpperCase()+' SERVING',e.shopper.name.toUpperCase());break;
+    // Interview answers are saved straight away, so the same people say the same things after a reload.
+    case 'interviewAnswer':persist();break;
     case 'staffHired':chime([784,988,1319]);toast(e.worker.name+' is walking in to start work!',2200);persist();break;
     case 'staffArrived':toast(e.worker.name+(e.worker.station==='register'?' is at the register.':' is ready to help.'));break;
     case 'staffAssigned':case 'workerDropped':toast(e.worker.name+(e.station==='register'?' is on the register now.':' is free now.'));persist();break;
@@ -898,6 +900,8 @@ function renderMoneyStory(s){
   const msg=document.createElement('p');msg.className='money-msg';
   msg.textContent=s.operating>0?'The shop made '+money(s.operating)+' profit today. Great work!':"Let's try to sell more tomorrow.";
   if(s.wagesDue>0)msg.textContent+=' There wasn\'t enough to pay everyone: '+money(s.wagesDue)+' is waiting for the next payday.';
+  for(const p of s.payday||[])msg.textContent+=' 💰 Payday for '+p.name+': '+money(p.amount)+'!';
+  if(s.owedLater>0)msg.textContent+=' The team has earned '+money(s.owedLater)+' that will be paid on their paydays.';
   story.append(msg);
   const det=document.createElement('details');det.className='money-details';const sum=document.createElement('summary');sum.textContent='Grown-up details';det.append(sum);
   const rows=[['Money at the start of the day',s.startCash,'start'],['Sales','+'+money(s.earn),'Money customers paid'],['Cost of the things we sold',(s.cogs?'−':'')+money(s.cogs),'What those things cost us from Harbor Wholesale'],['Gross profit',s.gross,'Sales minus what the things cost'],['Tips','+'+money(s.tips),'Thank-yous from happy customers'],...(s.guide?[['Gifts from your guide','+'+money(s.guide),'Rewards for learning something new']]:[]),['Wages',(s.todayWages?'−':'')+money(s.todayWages),'Paid to helpers for their time today'+(s.wages!==s.todayWages?' ('+money(s.wages)+' paid now)':'')],['Operating profit',s.operating,'What the shop really earned today'],['Stock bought',(s.supplies?'−':'')+money(s.supplies),"Cash spent on boxes. Not a cost yet: it's still on the shelves"],['Building and upgrades',(s.building+s.upgrades?'−':'')+money(s.building+s.upgrades),'Things the shop keeps'],['Money at the end of the day',s.endCash,'end']];
@@ -934,18 +938,58 @@ function renderStaffPanel(){
   for(const w of working){
     const row=document.createElement('div');row.className='shop-item';
     const icon=document.createElement('span');icon.className='shop-icon';icon.textContent=ROLES[w.role].emoji;
-    const text=document.createElement('div');const t=document.createElement('strong');t.textContent=w.name;const d=document.createElement('small');d.textContent=ROLES[w.role].name+' · '+TRAITS[w.trait].name+(w.station==='register'?' · on the register':'');text.append(t,d);
+    const text=document.createElement('div');const t=document.createElement('strong');t.textContent=w.name;const d=document.createElement('small');d.textContent=ROLES[w.role].name+' · '+TRAITS[w.trait].name+(w.station==='register'?' · on the register':'')+(w.pay?' · paid '+PAY[w.pay].name.toLowerCase()+': '+money(w.owed??0)+' earned so far, payday on Day '+nextPayday(w,S.day):'');text.append(t,d);
     const b=document.createElement('button');b.type='button';b.textContent='Find';b.setAttribute('aria-label','Find '+w.name);b.onclick=()=>{closeStaff();select({kind:'staff',id:w.id});const m=people.get(w.walker);if(m){mgr.target.x=m.x;mgr.target.z=m.z;clampTarget();updateCutaway();}};
     row.append(icon,text,b);roster.append(row);
   }
+  if(interviewing&&S.candidates.some(c=>c.id===interviewing)){renderInterview(cands,S.candidates.find(c=>c.id===interviewing),working);return;}
+  interviewing=null;
   if(!S.candidates.length){const p=document.createElement('p');p.className='staff-empty';p.textContent='Nobody else is looking for work today. Check again tomorrow!';cands.append(p);}
   for(const c of S.candidates){
     const row=document.createElement('div');row.className='shop-item';
-    const icon=document.createElement('span');icon.className='shop-icon';icon.textContent=ROLES[c.role].emoji;
-    const text=document.createElement('div');const t=document.createElement('strong');t.textContent=c.name+' · '+ROLES[c.role].name;const d=document.createElement('small');d.textContent=TRAITS[c.trait].name+': '+TRAITS[c.trait].desc+' Paid '+WAGE_PER_MINUTE[c.role]+'¢ a minute (about '+money(dailyWage(c.role))+' a day), at closing time.';text.append(t,d);
-    const b=document.createElement('button');b.type='button';b.textContent='Hire';b.setAttribute('aria-label','Hire '+c.name);b.disabled=working.length>=STAFF_LIMIT;b.onclick=()=>{const r=run('hire',c.id);if(!r.ok)toast(r.reason);renderStaffPanel();};
+    const icon=el('span','shop-icon interview-face',faceOf(c));
+    const text=document.createElement('div');text.append(el('strong',null,c.name),el('small',null,(S.interviews[c.id]?.length?'You started an interview.':'Looking for a job. Interview them to find out more!')));
+    const b=document.createElement('button');b.type='button';b.textContent='💬 Interview';b.setAttribute('aria-label','Interview '+c.name);b.onclick=()=>{interviewing=c.id;interviewRole=null;renderStaffPanel();};
     row.append(icon,text,b);cands.append(row);
   }
+}
+// ---- Job interviews (issue #30, Mia's idea) ----
+// Ask what they are best at and how they want to be paid, then choose their job and hire them.
+let interviewing=null,interviewRole=null;
+const faceOf=c=>['🧑','👩','👨','🧒','👵','👴'][(c.look>>>0)%6];
+function renderInterview(box,c,working){
+  const asked=S.interviews[c.id]??[],card=el('div','interview');card.setAttribute('aria-label','Interview with '+c.name);
+  const head=el('div','interview-head');head.append(el('span','interview-face big',faceOf(c)),el('strong',null,'Interview with '+c.name));card.append(head);
+  const talk=el('div','interview-talk');talk.setAttribute('aria-live','polite');
+  for(const q of Object.keys(QUESTIONS)){
+    if(!asked.includes(q))continue;
+    talk.append(el('p','you-ask','You: '+QUESTIONS[q]),el('p','they-say',c.name+': '+answerOf(c,q)));
+  }
+  card.append(talk);
+  const qs=el('div','interview-questions');
+  for(const q of Object.keys(QUESTIONS)){
+    if(asked.includes(q))continue;
+    const b=document.createElement('button');b.type='button';b.textContent=QUESTIONS[q]+(REQUIRED_QUESTIONS.includes(q)?'':' (if you like)');b.onclick=()=>{run('askCandidate',c.id,q);renderStaffPanel();};qs.append(b);
+  }
+  if(qs.children.length)card.append(qs);
+  if(REQUIRED_QUESTIONS.every(q=>asked.includes(q))){
+    const st=STRENGTHS[c.trait],suggested=st?.role??c.role;interviewRole=interviewRole??suggested;
+    const sumBox=el('div','interview-summary');
+    sumBox.append(el('p',null,'⭐ Best at: '+(st?.short??TRAITS[c.trait].name)+'. '+(st?.why??'')));
+    sumBox.append(el('p',null,'💡 We suggest: '+ROLES[suggested].name+'. You choose!'));
+    const roles=el('div','interview-roles');roles.setAttribute('role','group');roles.setAttribute('aria-label','Choose a job for '+c.name);
+    for(const r of Object.keys(ROLES)){const b=document.createElement('button');b.type='button';b.textContent=ROLES[r].emoji+' '+ROLES[r].name+(r===suggested?' ⭐':'');b.setAttribute('aria-pressed',String(interviewRole===r));b.onclick=()=>{interviewRole=r;renderStaffPanel();};roles.append(b);}
+    sumBox.append(roles);
+    const day=dailyWage(interviewRole),every=PAY[c.pay].days,first=nextPayday({pay:c.pay,hiredDay:S.day},S.day);
+    sumBox.append(el('p',null,'💰 Wages: about '+money(day)+' a day, paid '+PAY[c.pay].name.toLowerCase()+' (about '+money(day*every)+' each payday). First payday: Day '+first+'.'));
+    card.append(sumBox);
+    const go=el('div','interview-go'),hire=document.createElement('button');hire.type='button';hire.className='primary';hire.textContent='✓ Hire '+c.name+' as '+ROLES[interviewRole].name.toLowerCase();
+    hire.disabled=working.length>=STAFF_LIMIT;
+    hire.onclick=()=>{hire.disabled=true;const r=run('hire',c.id,{role:interviewRole});if(!r.ok){toast(r.reason);hire.disabled=false;return;}interviewing=null;interviewRole=null;toast('Welcome to the team, '+c.name+'!');renderStaffPanel();};
+    go.append(hire);card.append(go);
+  }
+  const back=document.createElement('button');back.type='button';back.textContent='Not today';back.className='interview-back';back.setAttribute('aria-label','Not today: back to job seekers');back.onclick=()=>{interviewing=null;interviewRole=null;renderStaffPanel();};
+  card.append(back);box.append(card);
 }
 function openStaff(){clearInput();renderStaffPanel();$('staff-panel').hidden=false;simClock.paused=true;}
 function closeStaff(){$('staff-panel').hidden=true;if($('day-panel').hidden)simClock.paused=false;refresh();}

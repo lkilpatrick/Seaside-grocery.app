@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { hired } from './interview.mjs';
 import {
   createState, commands as C, progressOf, saveProgress, loadProgress, PRODUCTS, allSlots, takenSlots, priceOf, priceRange, wagesSoFar,
   dailyWage, createClock, advanceClock, stockOf, STORE_SPOT,
@@ -17,7 +18,9 @@ function sell(s, items, { payment = 'card' } = {}) {
   assert.ok(C.openCheckout(s, { payment }).ok);
   return C.submitAnswer(s, (s.checkout.expected / 100).toFixed(2)).events.find(e => e.type === 'sale');
 }
-const hireRole = (s, role) => { const c = s.candidates.find(x => x.role === role) ?? Object.assign(s.candidates[0], { role }); return C.hire(s, c.id).events[0].worker; };
+// These payroll tests are about daily pay, which is how workers from before job interviews (#30)
+// are still paid, so the hire has no weekly or monthly agreement.
+const hireRole = (s, role) => { const c = s.candidates.find(x => x.role === role) ?? Object.assign(s.candidates[0], { role }); delete c.pay; return hired(s, c.id).events[0].worker; };
 
 test('prices move in 25 cent steps between half and double; baskets keep the price they were picked at', () => {
   const s = shop(1);
@@ -101,7 +104,7 @@ test('wages build up with time worked (not while paused), are paid once at closi
 test('a helper who leaves is paid for their time; hiring needs a day of wages', () => {
   const s = shop(5, { cash: 150 });
   const c = s.candidates.find(x => x.role === 'cashier') ?? s.candidates[0];
-  assert.match(C.hire(s, c.id).reason, /first payday/);
+  assert.match(hired(s, c.id).reason, /wages/);
   s.cash = 10000; s.banked = 10000;
   const w = hireRole(s, 'cashier');
   run(s, 60);
