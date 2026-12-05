@@ -7,7 +7,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.13.0 · Seashell ratings')).toBeVisible();
+  await expect(page.getByText('Version 0.14.0 · Meet your guide')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -1053,4 +1053,79 @@ test('seashell rating: reviews at closing, buy the fast scanner and see its effe
   await page.getByRole('button',{name:/Shop rating/}).click();
   await expect(page.locator('#select-card')).toContainText('Serving is 30% faster (fast scanner)');
   expect(errors).toEqual([]);
+});
+
+// ---- The guide (issue #16) ----
+test('a brand new manager follows Pelly: look, a shelf, help, serve, Pip helps, become Pip and return; a reload resumes', async ({page},info) => {
+  test.setTimeout(180000);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/game.html?guide=replay');
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  const guide = page.locator('#guide-text');
+  await expect(guide).toHaveText('Welcome to your shop! Drag to look around.');
+  // Only the basic buttons show at first.
+  await expect(page.locator('#staff-btn')).toBeHidden();
+  await expect(page.locator('#build-btn')).toBeHidden();
+  // Look around (drag), then tap a shelf.
+  const box = (await page.locator('#game').boundingBox())!;
+  const mid = {x: box.x + box.width / 2, y: box.y + box.height / 2};
+  if (info.project.name === 'mobile-chromium') {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:mid.x,y:mid.y,id:1}]});
+    for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:mid.x+i*8,y:mid.y,id:1}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  } else { await page.mouse.move(mid.x, mid.y); await page.mouse.down(); await page.mouse.move(mid.x + 80, mid.y, {steps: 8}); await page.mouse.up(); }
+  await expect(guide).toHaveText('Tap a shelf to see what is on it.');
+  await tapUntil(page, info, 'shelf', 2, 'Milk');
+  await page.getByRole('button',{name:'Close'}).click();
+  await expect(guide).toHaveText('A shopper needs something. Tap Pick 1 to help them.');
+  // Alex asks for milk: help him.
+  await expect.poll(async () => (await S(page)).shoppers.length, {timeout:20000}).toBeGreaterThan(0);
+  await tapUntil(page, info, 'shelf', 2, 'Milk');
+  await expect(page.locator('.card-guide')).toContainText('Tap Pick 1');
+  await expect(page.getByRole('button',{name:/^Pick 1/})).toHaveClass(/guide-glow/);
+  await page.getByRole('button',{name:/^Pick 1/}).click();
+  await expect.poll(async () => (await S(page)).guide.done).toContain('help');
+  await page.getByRole('button',{name:'Close'}).click();
+  // Serve Alex at the register (the math).
+  await expect.poll(async () => (await S(page)).shoppers[0]?.atCounter, {timeout:30000}).toBe(true);
+  await openRegister(page, info);
+  await page.evaluate(() => (window as any).seaside.forcePayment('card'));
+  await page.getByRole('button',{name:'Serve customer'}).click();
+  await page.locator('#answer').fill('3.50');
+  await page.getByRole('button',{name:'Confirm'}).click();
+  await expect.poll(async () => (await S(page)).guide.done).toContain('serve');
+  await expect(guide).toHaveText('Tap the register and turn on Auto serve. Pip will help!');
+  // Reload here: the guide picks up at the same step.
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  await expect(guide).toHaveText('Tap the register and turn on Auto serve. Pip will help!');
+  await openRegister(page, info);
+  await page.getByRole('button',{name:'Auto serve: Off'}).click();
+  await expect(guide).toHaveText('Tap Pip, then Take control. You can be Pip!');
+  await expect(page.locator('#staff-btn')).toBeVisible();
+  await page.getByRole('button',{name:'🧾 Pip'}).click();
+  await page.getByRole('button',{name:'🎮 Take control'}).click();
+  await expect(page.locator('#guide-text')).toHaveText('Tap Return to manager to come back.');
+  await page.getByRole('button',{name:'Return to manager view'}).click();
+  await expect(guide).toHaveText('Serve everyone to finish the day!');
+  expect(errors).toEqual([]);
+});
+
+test('practice math on the home page: a hint for a wrong answer, a sticker after 5 right', async ({page}) => {
+  await page.goto('/');
+  await page.getByRole('button',{name:'🍎 One thing'}).click();
+  await expect(page.locator('#practice-prompt')).toContainText('How much is the');
+  await page.locator('#practice-answer').fill('0.01');
+  await page.getByRole('button',{name:'Check'}).click();
+  await expect(page.locator('#practice-feedback')).toContainText('Not quite. Look at the price tag');
+  for (let i = 0; i < 5; i++) {
+    const price = (await page.locator('#practice-items').textContent())!.match(/\$(\d+\.\d\d)/)![1];
+    await page.locator('#practice-answer').fill(price);
+    await page.getByRole('button',{name:'Check'}).click();
+    await expect(page.locator('#practice-feedback')).toContainText('Right!');
+    await page.waitForTimeout(1000);
+  }
+  await expect(page.locator('#practice-stickers')).toHaveText('⭐');
 });

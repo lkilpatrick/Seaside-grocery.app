@@ -4,7 +4,7 @@
 <canvas id="game" tabindex="0" aria-label="Your seaside shop. In manager view, tap a shelf, the register or a customer."></canvas>
 <div id="loading" role="status"><strong>🌊 Seaside Groceries</strong><span>Opening the shop…</span></div>
 <div id="hud">
-  <div class="brand"><span class="brand-mark">🌊</span><div><strong>SEASIDE</strong><small>GROCERIES · v0.13.0</small></div><a id="home-link" href="/" aria-label="Return to homepage (progress is saved at the end of each day)">Home</a></div>
+  <div class="brand"><span class="brand-mark">🌊</span><div><strong>SEASIDE</strong><small>GROCERIES · v0.14.0</small></div><a id="home-link" href="/" aria-label="Return to homepage (progress is saved at the end of each day)">Home</a></div>
   <div class="stats"><div><small>STORE MONEY</small><strong id="money">$100.00</strong></div><div class="tipjar"><small>TIP JAR 🪙</small><strong id="tips">$0.00</strong></div><div><small>DAY <span id="day">1</span> · GOAL <span id="goal">4</span></small><strong><span id="sales">0</span> served</strong><button id="rating-btn" type="button" aria-label="Shop rating"></button></div><button id="sound" aria-label="Toggle sound" aria-pressed="true" title="Toggle sound">♪</button></div>
 </div>
 <aside id="order-card"><div class="order-top"><span id="mood" aria-hidden="true">😀</span><span id="customer-name">Customer order</span><span id="streak" hidden></span></div><div class="patience" title="Customer patience. Serve them quickly for a bigger tip!"><i id="patience-bar"></i></div><div id="order-list"></div><div class="basket-row"><span id="basket">Basket: empty</span><span id="queue-count" aria-live="polite"></span><button id="undo" disabled>Undo</button></div></aside>
@@ -12,6 +12,7 @@
 <div id="paused-chip" hidden>⏸ Paused</div>
 <div id="possess-chip" role="status" hidden></div>
 <div id="mgr-bar" aria-label="Manager controls"><button id="center-view" type="button" aria-label="Center the camera"><b>⌖</b> Center</button><button id="pause" type="button" aria-pressed="false"><b>⏸</b> Pause</button><button id="staff-btn" type="button"><b>👥</b> Staff (1)</button><button id="order-btn" type="button"><b>📦</b> Order</button><button id="build-btn" type="button"><b>🔨</b> Build</button></div>
+<div id="guide" role="status" hidden><button id="guide-face" type="button" aria-label="Your guide. Tap to change how they look."><span class="beak"></span><span class="hat"></span></button><p><strong id="guide-name"></strong> <span id="guide-text"></span></p></div>
 <div id="build-chip" role="status" hidden>🔨 Building: time is paused</div>
 <div id="build-bar" role="region" aria-label="Build mode" hidden><div class="build-top"><strong>🔨 Build</strong><span id="build-cash"></span><button id="build-undo" type="button">↶ Undo</button><button id="build-done" type="button">✓ Done</button></div><div id="build-catalog"></div><div id="build-products" hidden></div><p id="build-status" role="status"></p><div id="build-actions"></div></div>
 <section id="select-card" hidden aria-live="polite"><div class="sel-body"><strong id="sel-title"></strong><p id="sel-text"></p><p id="sel-note" hidden></p></div><div id="sel-actions"></div></section>

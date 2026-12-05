@@ -219,3 +219,21 @@ entering -> shopping -> queued -> paying -> leaving
 - **Crowds:** two walker fixes in `nav.js`.
   - A walker blocked within a metre of its final spot counts as arrived (it can reach the shelf from there).
   - A walker stuck behind others for `STUCK_LIMIT` (5 s) squeezes past.
+
+## The guide and practice mode (v0.14.0, issue #16)
+
+- **Objectives** are data in `sim/guide.js` (`OBJECTIVES`). Each has an id, the earliest day, a one-sentence text, an optional button to highlight, an optional reward, and `done(event)`.
+  - `commands` (in `sim/index.js`) wraps every command, so the events it returns go past `guideStep`, which completes the current objective. Progress always comes from real play.
+  - The view only sends two signals, through `noteGuide`: looked around, and tapped a shelf.
+  - Rewards are paid once into saved money. `paid` remembers them, even after `replayGuide`. They show as "Gifts from your guide" in the day report and count in the reconciliation.
+- **State:** `state.guide = {done, paid, skipped, name, color, hat}`, saved.
+  - A save from before the guide starts with the day-1 lessons done.
+  - `skipGuide` hides the guide and shows every tool.
+  - `toolShown` hides Staff, Order and Build until the guide introduces them (or they have been used).
+- **View:**
+  - Pelly's bubble sits above the hint. Inside an open card, the same sentence shows at the top of the card.
+  - The guide's button glows (by selector, or by matching a card button's words).
+  - The guide card changes the name (letters only, 12 max), the colour, the hat, turns the guide off, or replays it.
+  - The `?guide=replay` and `?guide=skip` links are used once and removed from the address.
+  - Automated tests skip the guide for fresh shops unless they ask for it.
+- **Practice** (`sim/practice.js`, used by the home page): seeded questions for three levels (one price, total of 2–3, change from $5/$10/$20/$50), kind answer reading, hints and stickers (5 right per level). It is stored in `localStorage` under `seaside-practice-v1`, and nothing personal is stored.

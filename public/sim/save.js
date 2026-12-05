@@ -41,6 +41,7 @@ export function validateProgress(p) {
     // Economy (v0.12): prices are checked when the shop loads; other values are whole numbers.
     prices: p.prices && typeof p.prices === 'object' ? Object.fromEntries(Object.entries(p.prices).filter(([k, v]) => PRODUCT_IDS.has(k) && isInt(v))) : undefined,
     wagesDue: isInt(p.wagesDue) ? p.wagesDue : 0,
+    guide: p.guide && typeof p.guide === 'object' ? p.guide : undefined,
     reputation: isInt(p.reputation) && p.reputation <= 100 ? p.reputation : undefined,
     lastReport: p.lastReport && typeof p.lastReport === 'object' && isInt(p.lastReport.score) && p.lastReport.part && typeof p.lastReport.part === 'object' ? { day: isInt(p.lastReport.day) ? p.lastReport.day : 0, score: Math.min(100, p.lastReport.score), repAfter: isInt(p.lastReport.repAfter) ? Math.min(100, p.lastReport.repAfter) : 0, part: Object.fromEntries(['found', 'wait', 'price', 'service'].map(k => [k, typeof p.lastReport.part[k] === 'number' ? Math.max(0, Math.min(1, p.lastReport.part[k])) : 1])) } : null,
     paidDays: Array.isArray(p.paidDays) ? p.paidDays.filter(d => isInt(d, 1)).slice(-10) : [],
