@@ -2,25 +2,678 @@
   "version": 1,
   "conventions": "1 unit is 1 metre. +y is up. Each model rests on y=0 at its own origin (centre of its base) before scale, rotationY (radians) and offset [x,y,z] in metres are applied. Logical positions (slots, ports, footprints) always come from the simulation, never from mesh bounds.",
   "assets": {
-    "product.apple": { "url": "products/apple.glb", "pack": "food-kit", "file": "Models/GLB format/apple.glb", "scale": 1.7, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.33, 0.32, 0.33], "tris": 136 },
-    "product.banana": { "url": "products/banana.glb", "pack": "food-kit", "file": "Models/GLB format/banana.glb", "scale": 0.8, "rotationY": 1.5708, "offset": [0, 0, 0], "bounds": [0.11, 0.16, 0.5], "tris": 104 },
-    "product.bread": { "url": "products/loaf.glb", "pack": "food-kit", "file": "Models/GLB format/loaf.glb", "scale": 0.7, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.41, 0.31, 0.26], "tris": 116 },
-    "product.bread-round": { "url": "products/loaf-round.glb", "pack": "food-kit", "file": "Models/GLB format/loaf-round.glb", "scale": 0.6, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.46, 0.18, 0.31], "tris": 116 },
-    "product.milk": { "url": "products/carton.glb", "pack": "food-kit", "file": "Models/GLB format/carton.glb", "scale": 0.76, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.17, 0.45, 0.17], "tris": 94 },
-    "product.peas": { "url": "products/can-open.glb", "pack": "food-kit", "file": "Models/GLB format/can-open.glb", "scale": 0.95, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.28, 0.39, 0.28], "tris": 216 },
-    "product.icecream": { "url": "products/ice-cream-cup.glb", "pack": "food-kit", "file": "Models/GLB format/ice-cream-cup.glb", "scale": 1.8, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.36, 0.32, 0.42], "tris": 68 },
-    "product.fish": { "url": "products/fish.glb", "pack": "food-kit", "file": "Models/GLB format/fish.glb", "scale": 0.7, "rotationY": 1.5708, "offset": [0, 0, 0], "bounds": [0.14, 0.23, 0.43], "tris": 233 },
-    "character.female-a": {"url": "characters/character-female-a.glb", "pack": "mini-characters", "file": "Models/GLB format/character-female-a.glb", "scale": 2.29381, "rotationY": 0, "offset": [0, 0, 0], "bounds": [2.52, 1.78, 1.15], "tris": 924, "animations": {"idle": "idle", "walk": "walk", "carry": "holding-both", "serve": "interact-right", "wave": "emote-yes"}},
-    "character.female-c": {"url": "characters/character-female-c.glb", "pack": "mini-characters", "file": "Models/GLB format/character-female-c.glb", "scale": 2.29381, "rotationY": 0, "offset": [0, 0, 0], "bounds": [1.76, 1.78, 1.15], "tris": 780, "animations": {"idle": "idle", "walk": "walk", "carry": "holding-both", "serve": "interact-right", "wave": "emote-yes"}},
-    "character.male-a": {"url": "characters/character-male-a.glb", "pack": "mini-characters", "file": "Models/GLB format/character-male-a.glb", "scale": 2.65276, "rotationY": 0, "offset": [0, 0, 0], "bounds": [2.03, 1.78, 0.9], "tris": 771, "animations": {"idle": "idle", "walk": "walk", "carry": "holding-both", "serve": "interact-right", "wave": "emote-yes"}},
-    "character.male-d": {"url": "characters/character-male-d.glb", "pack": "mini-characters", "file": "Models/GLB format/character-male-d.glb", "scale": 2.46537, "rotationY": 0, "offset": [0, 0, 0], "bounds": [1.89, 1.78, 0.84], "tris": 759, "animations": {"idle": "idle", "walk": "walk", "carry": "holding-both", "serve": "interact-right", "wave": "emote-yes"}},
-    "character.worker": {"url": "characters/character-worker.glb", "pack": "mini-characters", "file": "Models/GLB format/character-worker.glb", "scale": 2.16019, "rotationY": 0, "offset": [0, 0, 0], "bounds": [1.66, 1.78, 1], "tris": 893, "animations": {"idle": "idle", "walk": "walk", "carry": "holding-both", "serve": "interact-right", "wave": "emote-yes"}},
-    "fixture.shelf": {"url": "fixtures/shelf-boxes.glb", "pack": "mini-market", "file": "Models/GLB format/shelf-boxes.glb", "scale": 1, "rotationY": 0, "offset": [0, 0, 0], "bounds": [1.8, 1.68, 2.8], "tris": 204},
-    "fixture.register": {"url": "fixtures/cash-register.glb", "pack": "mini-market", "file": "Models/GLB format/cash-register.glb", "scale": 1, "rotationY": 3.14159, "offset": [0, 0, 0], "bounds": [2.5, 1.93, 1.3], "tris": 203},
-    "fixture.freezer": {"url": "fixtures/freezer.glb", "pack": "mini-market", "file": "Models/GLB format/freezer.glb", "scale": 1, "rotationY": 0, "offset": [0, 0, 0], "bounds": [2.4, 0.84, 0.9], "tris": 180},
-    "fixture.shells": {"url": "fixtures/display-bread.glb", "pack": "mini-market", "file": "Models/GLB format/display-bread.glb", "scale": 1, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.8, 0.82, 0.8], "tris": 98},
-    "fixture.basket": {"url": "fixtures/shopping-basket.glb", "pack": "mini-market", "file": "Models/GLB format/shopping-basket.glb", "scale": 1, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.35, 0.25, 0.35], "tris": 288},
-    "fixture.fruit-display": {"url": "fixtures/display-fruit.glb", "pack": "mini-market", "file": "Models/GLB format/display-fruit.glb", "scale": 0.72, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.43, 0.37, 0.43], "tris": 650}
+    "product.apple": {
+      "url": "products/apple.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/apple.glb",
+      "scale": 1.7,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.33,
+        0.32,
+        0.33
+      ],
+      "tris": 136
+    },
+    "product.banana": {
+      "url": "products/banana.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/banana.glb",
+      "scale": 0.8,
+      "rotationY": 1.5708,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.11,
+        0.16,
+        0.5
+      ],
+      "tris": 104
+    },
+    "product.bread": {
+      "url": "products/loaf.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/loaf.glb",
+      "scale": 0.7,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.41,
+        0.31,
+        0.26
+      ],
+      "tris": 116
+    },
+    "product.bread-round": {
+      "url": "products/loaf-round.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/loaf-round.glb",
+      "scale": 0.6,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.46,
+        0.18,
+        0.31
+      ],
+      "tris": 116
+    },
+    "product.milk": {
+      "url": "products/carton.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/carton.glb",
+      "scale": 0.76,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.17,
+        0.45,
+        0.17
+      ],
+      "tris": 94
+    },
+    "product.peas": {
+      "url": "products/can-open.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/can-open.glb",
+      "scale": 0.95,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.28,
+        0.39,
+        0.28
+      ],
+      "tris": 216
+    },
+    "product.icecream": {
+      "url": "products/ice-cream-cup.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/ice-cream-cup.glb",
+      "scale": 1.8,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.36,
+        0.32,
+        0.42
+      ],
+      "tris": 68
+    },
+    "product.fish": {
+      "url": "products/fish.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/fish.glb",
+      "scale": 0.7,
+      "rotationY": 1.5708,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.14,
+        0.23,
+        0.43
+      ],
+      "tris": 233
+    },
+    "fixture.shelf": {
+      "url": "fixtures/shelf-boxes.glb",
+      "pack": "mini-market",
+      "file": "Models/GLB format/shelf-boxes.glb",
+      "scale": 1,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        1.8,
+        1.68,
+        2.8
+      ],
+      "tris": 204
+    },
+    "fixture.register": {
+      "url": "fixtures/cash-register.glb",
+      "pack": "mini-market",
+      "file": "Models/GLB format/cash-register.glb",
+      "scale": 1,
+      "rotationY": 3.14159,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        2.5,
+        1.93,
+        1.3
+      ],
+      "tris": 203
+    },
+    "fixture.freezer": {
+      "url": "fixtures/freezer.glb",
+      "pack": "mini-market",
+      "file": "Models/GLB format/freezer.glb",
+      "scale": 1,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        2.4,
+        0.84,
+        0.9
+      ],
+      "tris": 180
+    },
+    "fixture.shells": {
+      "url": "fixtures/display-bread.glb",
+      "pack": "mini-market",
+      "file": "Models/GLB format/display-bread.glb",
+      "scale": 1,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.8,
+        0.82,
+        0.8
+      ],
+      "tris": 98
+    },
+    "fixture.basket": {
+      "url": "fixtures/shopping-basket.glb",
+      "pack": "mini-market",
+      "file": "Models/GLB format/shopping-basket.glb",
+      "scale": 1,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.35,
+        0.25,
+        0.35
+      ],
+      "tris": 288
+    },
+    "fixture.fruit-display": {
+      "url": "fixtures/display-fruit.glb",
+      "pack": "mini-market",
+      "file": "Models/GLB format/display-fruit.glb",
+      "scale": 0.72,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.43,
+        0.37,
+        0.43
+      ],
+      "tris": 650
+    },
+    "character.casual-female": {
+      "url": "characters/casual-female.glb",
+      "pack": "ultimate-animated-characters",
+      "file": "FBX/Casual_Female.fbx",
+      "scale": 0.0056,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.75,
+        1.85,
+        0.65
+      ],
+      "tris": 6614,
+      "palette": [
+        [
+          "Skin",
+          "#E0A982"
+        ],
+        [
+          "Shirt",
+          "#4a5b77"
+        ],
+        [
+          "Pants",
+          "#493f35"
+        ],
+        [
+          "Belt",
+          "#493629"
+        ],
+        [
+          "Face",
+          "#2B211C"
+        ],
+        [
+          "Hair",
+          "#5c3e2a"
+        ]
+      ],
+      "animations": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "carryWalk": "Walk_Carry",
+        "serve": "PickUp",
+        "wave": "Victory"
+      }
+    },
+    "character.casual-male": {
+      "url": "characters/casual-male.glb",
+      "pack": "ultimate-animated-characters",
+      "file": "FBX/Casual_Male.fbx",
+      "scale": 0.0056,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.75,
+        1.85,
+        0.65
+      ],
+      "tris": 6492,
+      "palette": [
+        [
+          "Skin",
+          "#E0A982"
+        ],
+        [
+          "Shirt",
+          "#4a5b77"
+        ],
+        [
+          "Pants",
+          "#493f35"
+        ],
+        [
+          "Belt",
+          "#493629"
+        ],
+        [
+          "Face",
+          "#2B211C"
+        ],
+        [
+          "Hair",
+          "#5c3e2a"
+        ]
+      ],
+      "animations": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "carryWalk": "Walk_Carry",
+        "serve": "PickUp",
+        "wave": "Victory"
+      }
+    },
+    "character.casual2-female": {
+      "url": "characters/casual2-female.glb",
+      "pack": "ultimate-animated-characters",
+      "file": "FBX/Casual2_Female.fbx",
+      "scale": 0.0056,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.75,
+        1.85,
+        0.65
+      ],
+      "tris": 6748,
+      "palette": [
+        [
+          "Skin",
+          "#E0A982"
+        ],
+        [
+          "Shirt",
+          "#5e5777"
+        ],
+        [
+          "Pants",
+          "#2a2e49"
+        ],
+        [
+          "Belt",
+          "#493629"
+        ],
+        [
+          "Face",
+          "#2B211C"
+        ],
+        [
+          "Hair",
+          "#7f403d"
+        ]
+      ],
+      "animations": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "carryWalk": "Walk_Carry",
+        "serve": "PickUp",
+        "wave": "Victory"
+      }
+    },
+    "character.casual2-male": {
+      "url": "characters/casual2-male.glb",
+      "pack": "ultimate-animated-characters",
+      "file": "FBX/Casual2_Male.fbx",
+      "scale": 0.0056,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.75,
+        1.85,
+        0.65
+      ],
+      "tris": 3216,
+      "palette": [
+        [
+          "Skin",
+          "#E0A982"
+        ],
+        [
+          "Shirt",
+          "#5e5777"
+        ],
+        [
+          "Pants",
+          "#2a2e49"
+        ],
+        [
+          "Belt",
+          "#493629"
+        ],
+        [
+          "Face",
+          "#2B211C"
+        ],
+        [
+          "Hair",
+          "#8b7643"
+        ]
+      ],
+      "animations": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "carryWalk": "Walk_Carry",
+        "serve": "PickUp",
+        "wave": "Victory"
+      }
+    },
+    "character.casual3-female": {
+      "url": "characters/casual3-female.glb",
+      "pack": "ultimate-animated-characters",
+      "file": "FBX/Casual3_Female.fbx",
+      "scale": 0.0056,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.75,
+        1.85,
+        0.65
+      ],
+      "tris": 8430,
+      "palette": [
+        [
+          "Skin",
+          "#E0A982"
+        ],
+        [
+          "Shirt",
+          "#777673"
+        ],
+        [
+          "Pants",
+          "#4b4e2f"
+        ],
+        [
+          "Belt",
+          "#493629"
+        ],
+        [
+          "Face",
+          "#2B211C"
+        ],
+        [
+          "Hair",
+          "#49433a"
+        ]
+      ],
+      "animations": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "carryWalk": "Walk_Carry",
+        "serve": "PickUp",
+        "wave": "Victory"
+      }
+    },
+    "character.oldclassy-male": {
+      "url": "characters/oldclassy-male.glb",
+      "pack": "ultimate-animated-characters",
+      "file": "FBX/OldClassy_Male.fbx",
+      "scale": 0.0054,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.75,
+        1.85,
+        0.65
+      ],
+      "tris": 5432,
+      "palette": [
+        [
+          "Skin",
+          "#E0A982"
+        ],
+        [
+          "Pants",
+          "#7e7d5e"
+        ],
+        [
+          "Shirt",
+          "#d1d1d1"
+        ],
+        [
+          "Detail",
+          "#8f5c36"
+        ],
+        [
+          "Belt",
+          "#52341f"
+        ],
+        [
+          "Face",
+          "#2B211C"
+        ],
+        [
+          "Hat",
+          "#14140f"
+        ],
+        [
+          "Hair",
+          "#9c9c9c"
+        ]
+      ],
+      "animations": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "carryWalk": "Walk_Carry",
+        "serve": "PickUp",
+        "wave": "Victory"
+      }
+    },
+    "character.worker-female": {
+      "url": "characters/worker-female.glb",
+      "pack": "ultimate-animated-characters",
+      "file": "FBX/Worker_Female.fbx",
+      "scale": 0.0056,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.75,
+        1.85,
+        0.65
+      ],
+      "tris": 5852,
+      "palette": [
+        [
+          "Skin",
+          "#E0A982"
+        ],
+        [
+          "Shirt",
+          "#aab2aa"
+        ],
+        [
+          "Vest",
+          "#795538"
+        ],
+        [
+          "Pants",
+          "#3d5870"
+        ],
+        [
+          "Hat",
+          "#a39940"
+        ],
+        [
+          "Face",
+          "#2B211C"
+        ],
+        [
+          "Hair",
+          "#7f6132"
+        ]
+      ],
+      "animations": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "carryWalk": "Walk_Carry",
+        "serve": "PickUp",
+        "wave": "Victory"
+      }
+    },
+    "character.worker-male": {
+      "url": "characters/worker-male.glb",
+      "pack": "ultimate-animated-characters",
+      "file": "FBX/Worker_Male.fbx",
+      "scale": 0.0056,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.75,
+        1.85,
+        0.65
+      ],
+      "tris": 2524,
+      "palette": [
+        [
+          "Skin",
+          "#E0A982"
+        ],
+        [
+          "Shirt",
+          "#aab2aa"
+        ],
+        [
+          "Vest",
+          "#795538"
+        ],
+        [
+          "Pants",
+          "#3d5870"
+        ],
+        [
+          "Hat",
+          "#a39940"
+        ],
+        [
+          "Face",
+          "#2B211C"
+        ]
+      ],
+      "animations": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "carryWalk": "Walk_Carry",
+        "serve": "PickUp",
+        "wave": "Victory"
+      }
+    }
   },
   "products": {
     "apple": "product.apple",
@@ -40,18 +693,45 @@
     "fruit-display": "fixture.fruit-display"
   },
   "characters": {
-    "shoppers": ["character.female-a", "character.female-c", "character.male-a", "character.male-d"],
-    "cashier": "character.worker",
-    "clerk": "character.worker"
+    "shoppers": [
+      "character.casual-female",
+      "character.casual-male",
+      "character.casual2-female",
+      "character.casual2-male",
+      "character.casual3-female",
+      "character.oldclassy-male"
+    ],
+    "cashier": "character.worker-female",
+    "clerk": "character.worker-male"
   },
   "fallbacks": {
     "shirt": "No folded T-shirt in Food Kit, Mini Market or Mini Characters. Keeps the procedural folded tee.",
     "sunscreen": "No sunscreen bottle in the approved packs. Keeps the procedural coral bottle."
   },
   "packs": {
-    "food-kit": { "name": "Kenney Food Kit", "version": "2.0", "url": "https://kenney.nl/assets/food-kit", "license": "CC0 1.0" },
-    "mini-market": { "name": "Kenney Mini Market", "version": "1.0", "url": "https://kenney.nl/assets/mini-market", "license": "CC0 1.0" },
-    "mini-characters": { "name": "Kenney Mini Characters", "version": "2.0", "url": "https://kenney.nl/assets/mini-characters", "license": "CC0 1.0" }
+    "food-kit": {
+      "name": "Kenney Food Kit",
+      "version": "2.0",
+      "url": "https://kenney.nl/assets/food-kit",
+      "license": "CC0 1.0"
+    },
+    "mini-market": {
+      "name": "Kenney Mini Market",
+      "version": "1.0",
+      "url": "https://kenney.nl/assets/mini-market",
+      "license": "CC0 1.0"
+    },
+    "ultimate-animated-characters": {
+      "name": "Quaternius Ultimate Animated Character Pack",
+      "version": "Nov 2019",
+      "url": "https://quaternius.com/packs/ultimatedanimatedcharacter.html",
+      "license": "CC0 1.0"
+    }
   },
-  "budget": { "productBytes": 100000, "fixtureBytes": 500000, "characterBytes": 1000000, "totalBytes": 5000000 }
+  "budget": {
+    "productBytes": 100000,
+    "fixtureBytes": 500000,
+    "characterBytes": 1000000,
+    "totalBytes": 5000000
+  }
 }

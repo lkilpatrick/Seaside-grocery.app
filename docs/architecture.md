@@ -246,7 +246,7 @@ entering -> shopping -> queued -> paying -> leaving
 
 ### v0.16.0 · Character rendering
 
-The asset manifest maps shopper looks and staff roles to Mini Characters rigs. Each visual root follows its simulation walker and keeps the existing selection proxy, bubble and possession behavior. Idle, walk, carry, serve and cheer clips run on per-person animation groups and skeletons. The walk clip moves the rig vertically for its stride while the simulation supplies all horizontal movement. Despawning disposes the groups, body and skeleton. Staff share one material per uniform color. The procedural model fills in for unavailable assets.
+The asset manifest maps shopper looks and staff roles to character rigs (Mini Characters until v0.25.0, Quaternius people since v0.26.0). Each visual root follows its simulation walker and keeps the existing selection proxy, bubble and possession behavior. Idle, walk, carry, serve and cheer clips run on per-person animation groups and skeletons. The walk clip moves the rig vertically for its stride while the simulation supplies all horizontal movement. Despawning disposes the groups, body and skeleton. Staff share one material per uniform color (since v0.26.0, one palette material per look). The procedural model fills in for unavailable assets.
 
 ### v0.17.0 · Fixture rendering and shelf stock
 
@@ -298,6 +298,15 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
   - Profit still counts wages as they are earned (`todayWages`), and the cash paid is reconciled as before. The summary adds `payday` and `owedLater`.
   - Leaving moves `owed` into `wagesDue`, which is saved and paid at that closing. A short payday pays what it can and the rest waits in `wagesDue`, as in #14.
 - The view: the Staff room's interview card (`renderInterview` in `game.js`) and the agreement line on each team member.
+
+## New people (v0.26.0)
+
+- **Models:** eight bodies from Quaternius's Ultimate Animated Character Pack (CC0), converted from FBX with three.js (`FBXLoader` then `GLTFExporter`) and cleaned with glTF-Transform (weld, resample, dedup, prune, quantize). About 260 to 470 KB each, about 3 MB for all people.
+- **One draw call per person:** each body's colours are baked into an 8 x 1 palette texture; every vertex points at its colour's pixel. `manifest.json` lists the palette as `[name, hex]` pairs (Skin is skin and hands, Face is the eyes).
+- **Per-person looks:** `paintPerson()` in `game.js` draws a new palette (DynamicTexture, nearest sampling) from `lookColors(look, role)`: skin, hair, trousers and shirt for shoppers; a teal (cashier) or orange (clerk) vest and cap for staff. Materials are cached by asset and colours, so identical looks share one.
+- **Clips:** idle `Idle`, walk `Walk`, carryWalk `Walk_Carry` (a clerk walking with a box), serve `PickUp`, wave `Victory`. `STRIDE` (1.8) is the walk playback rate at normal pace; the clip covers about 0.72 m/s at rate 1.
+- **Reduce motion:** walking legs always play; only waves, serving gestures, the camera bob and other extras are calmed. Before, the OS setting froze every person in one pose.
+- **Embedded textures:** `plainTexture` keeps images packed inside a .glb (`name.glb#image0`) instead of trying to fetch them again.
 
 ## Comic look (v0.25.0)
 
