@@ -1,6 +1,7 @@
 # Seaside Groceries
 A first-person browser supermarket game designed with Mia.
 
+
 ## Prototype
 Run `python3 -m http.server 8000 --directory public` and open http://localhost:8000/. Read the homepage tutorial and select Play game to enter the game. Requires internet to load Babylon.js.
 Version 0.3.0 (Seaside Days): customers walk in through sliding doors with their own hats and outfits and wait at the register with a speech bubble. Each day has a customer goal, a patience bar, a tip jar, first-try streaks, three-star ratings and an end-of-day upgrade shop (shop bell, bunting and fairy lights, speedy sneakers, fish tank, ice cream freezer). After the two tutorial customers, orders are random and get bigger each day, and later days pay with $10 and $20 notes. Also new: lower shelves you can see over, a whale mobile, animated waves, confetti and helpful hints after two wrong answers. Walk with WASD or arrows, hold Shift for faster walking, drag to look, and use E or Interact near shelves and checkout. Progress (day, store money and upgrades) is saved in the browser at the end of each day. Use "Start a brand new shop" on the homepage to reset.
@@ -102,3 +103,10 @@ Connect this repository to Cloudflare Workers Builds. Production branch: `main`.
 ## v0.18.0 · Your shop, your pace
 
 Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers and the register. Settings on the home page and in the shop let you mute sounds, reduce motion, make text bigger and swap touch controls.
+
+## Your shop is safe (v0.19.0)
+- **Shop postcards:** in Settings or on the home page, save your whole shop to a small file and load it back later (on this device or another). Loading always asks first, and a bad file is turned away kindly.
+- **Last saved** shows in Settings, so you know your shop is kept.
+- **Safer saves:** every save is checked after it is written, the previous good save is kept as a backup, and a damaged save opens the backup instead.
+- **Add to Home Screen:** the game is now installable. iPhone and iPad players get a tip, because Safari can forget a website's saves after a week away.
+- Under the hood: save fixtures from v0.3.0 to v0.18.0, randomised book-keeping tests, and WebKit (Safari engine) smoke tests. See `docs/saves.md`.

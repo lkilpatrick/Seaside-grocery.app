@@ -553,6 +553,7 @@ const storage=(()=>{try{const s=window.localStorage;s.getItem('probe');return s;
 const loaded=loadProgress(storage);
 // An unreadable save is never overwritten without asking (see the save notice below).
 let saveAllowed=loaded.source!=='corrupt';
+const noStorage=storage===memoryStore;
 const S=createState({seed:params.get('seed')??Date.now(),progress:loaded.progress});
 const simClock=createClock({step:.1,maxCatchUp:.5});
 let target=null,soundOn=true,grabTime=0,clock=0,feedbackUntil=0,forcedPayment=null;
@@ -565,7 +566,10 @@ const meshOf=sh=>sh?people.get(sh.walker):null;
 const canUndo=()=>S.assisted.some(a=>{const sh=shopperById(S,a.shopper);return sh&&['waiting-help','entering','shopping','queued'].includes(sh.state)&&sh.basket.includes(a.slotId);});
 const shopperOfMesh=m=>S.shoppers.find(x=>x.walker===m.walkerId);
 const owned={has:id=>S.owned.includes(id)};
-function persist(){if(!saveAllowed)return;const r=saveProgress(storage,progressOf(S));if(!r.ok&&r.reason==='storage')toast('Your browser would not let us save the shop on this device.',2600);}
+// Ask the browser to keep our saves (no prompt in Chrome or Safari; Firefox would ask, so skip it there).
+let askedToKeep=false;
+function keepSaves(){if(askedToKeep)return;askedToKeep=true;try{if(navigator.storage?.persist&&!/Firefox\//.test(navigator.userAgent))navigator.storage.persist().catch(()=>{});}catch(_){}}
+function persist(){if(!saveAllowed)return;const r=saveProgress(storage,progressOf(S));if(r.ok)keepSaves();if(!r.ok&&r.reason==='storage')toast('Your browser would not let us save the shop on this device.',2600);}
 // Runs a simulation command, then lets the view react to what happened.
 function run(name,...args){const r=Cmd[name](S,...args);if(r.ok)for(const e of r.events)onEvent(e);return r;}
 function applyUpgrades(){if(owned.has('bunting'))buildBunting();if(owned.has('aquarium'))buildAquarium();if(owned.has('freezer'))buildFreezer();if(owned.has('bell'))buildBell();}
@@ -1695,6 +1699,7 @@ window.addEventListener('resize',()=>{clearInput();resize();});resize();
 // Automated tests run without the guide unless they ask for it (?guide=replay).
 if(params.get('guide')==='skip'||(navigator.webdriver&&!params.has('guide')&&!loaded.progress?.guide))Cmd.skipGuide(S);if(params.get('guide')==='replay')Cmd.replayGuide(S);
 // Use a guide link once: reloading the page must not start the lessons again.
+if(noStorage)setTimeout(()=>toast('This browser is not saving your shop. Open Settings and save a shop postcard before you go.',5000),2500);
 if(params.has('guide')){persist();try{const u=new URL(location.href);u.searchParams.delete('guide');history.replaceState(null,'',u);}catch(_){}}
 // Load the curated models first (bounded), so shelves start with them. Any failure keeps the drawn shapes.
 if(params.get('assets')!=='off'){try{

@@ -1,0 +1,6 @@
+{
+ "release": "v0.3.0",
+ "note": "Seaside Days v0.3.0 save, stored under seaside-groceries-save-v1 with no version field.",
+ "key": "seaside-groceries-save-v1",
+ "save": { "day": 5, "cash": 23450, "owned": ["freezer", "bell"], "served": 31, "best": 6 }
+}
