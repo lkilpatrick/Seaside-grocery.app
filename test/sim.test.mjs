@@ -119,6 +119,7 @@ test('fast first-try service fills the tip jar and builds a streak', () => {
 
 test('patience runs down only while waiting in line, pauses at the register, never below zero', () => {
   const s = createState({ seed: 6 });
+  s.day = 2; // Day 1's tutorial shoppers never tire
   C.newCustomer(s);
   const sh = s.shoppers[0], max = sh.maxPatience;
   run(s, 5);
@@ -235,14 +236,14 @@ test('serving the line moves everyone up and keeps baskets separate', () => {
   assert.equal(s.shoppers.some(x => x.id === first), false, 'the first shopper has walked out');
 });
 
-test('Alex waits for help, then shops by himself after 20 seconds', () => {
+test('Alex waits a long time for help (90 seconds on Day 1), then shops by himself', () => {
   const s = createState({ seed: 24 });
   run(s, 0.1);
   const alex = s.shoppers[0];
   assert.equal(alex.state, 'waiting-help');
-  run(s, 15);
+  run(s, 60);
   assert.equal(alex.state, 'waiting-help');
-  const events = run(s, 40);
+  const events = run(s, 60);
   assert.ok(events.some(e => e.type === 'shopperState' && e.note === 'selfService'));
   assert.ok(events.some(e => e.type === 'picked' && e.product === 2));
   assert.equal(s.queue[0], alex.id);
@@ -312,4 +313,24 @@ test('fast speed doubles steps without increasing the catch-up cap', () => {
   assert.equal(advanceClock(clock, 30, record), 0);
   clock.paused = false;
   assert.equal(advanceClock(clock, .05, record), 1);
+});
+
+test('tutorial shoppers never tire, and nobody in line tires while the player does the checkout math', () => {
+  const s = createState({ seed: 6 });
+  C.newCustomer(s);
+  const alex = s.shoppers[0];
+  assert.equal(alex.tutorial, true);
+  C.collect(s, freeSlot(s, alex.todo[0]));
+  run(s, 300, 1);
+  assert.equal(alex.patience, alex.maxPatience, 'tutorial shopper is still happy');
+  // Day 2: two shoppers in line; while the first one's checkout is open, the second keeps their patience.
+  const t = createState({ seed: 7 }); t.day = 2;
+  C.newCustomer(t); C.newCustomer(t);
+  const [a, b] = t.shoppers;
+  for (const sh of [a, b]) { sh.state = 'queued'; sh.todo = []; t.queue.push(sh.id); }
+  C.openCheckout(t, { payment: 'card' });
+  const before = b.patience; run(t, 20, 1);
+  assert.equal(b.patience, before, 'second in line waits patiently during the math');
+  C.closeCheckout(t); run(t, 2, 1);
+  assert.ok(b.patience < before, 'and tires again once the math screen is closed');
 });

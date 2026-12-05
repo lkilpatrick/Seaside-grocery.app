@@ -29,6 +29,8 @@ const ok = (events = []) => ({ ok: true, events });
 const no = reason => ({ ok: false, reason, events: [] });
 export const BROWSE_TIME = 1.2;
 export const HELP_WAIT = 20;
+// Day 1's tutorial shoppers wait much longer for the player before fetching things themselves.
+export const TUTORIAL_HELP_WAIT = 90;
 // The starter helper is slower than a quick manager, so doing the math yourself is worth it.
 export const AUTO_SERVE_TIME = 6;
 export const HELPER_NAME = 'Pip';
@@ -137,7 +139,7 @@ export function undo(s) {
   sh.todo.push(last.product); sh.todo.sort((a, b) => a - b);
   if (sh.state === 'queued') {
     s.queue = s.queue.filter(id => id !== sh.id); sh.queueSpot = undefined; sh.atCounter = false;
-    sh.state = sh.tutorial && sh.helpWait < HELP_WAIT ? 'waiting-help' : 'shopping';
+    sh.state = sh.tutorial && sh.helpWait < TUTORIAL_HELP_WAIT ? 'waiting-help' : 'shopping';
     const w = s.walkers.find(x => x.id === sh.walker);
     if (w && sh.state === 'waiting-help') routeTo(gridFor(s.layout), w, HELP_SPOT); else if (w) w.route = [];
     routeQueue(s);
@@ -278,7 +280,7 @@ function stepShopper(s, sh, dt, grid, events) {
   const arrived = !w.route.length;
   if (sh.state === 'waiting-help') {
     if (arrived) sh.helpWait += dt;
-    if (sh.helpWait >= HELP_WAIT) { sh.state = 'shopping'; events.push({ type: 'shopperState', shopper: sh, state: 'shopping', note: 'selfService' }); }
+    if (sh.helpWait >= (sh.tutorial ? TUTORIAL_HELP_WAIT : HELP_WAIT)) { sh.state = 'shopping'; events.push({ type: 'shopperState', shopper: sh, state: 'shopping', note: 'selfService' }); }
     return;
   }
   if (sh.state === 'entering') { sh.state = 'shopping'; events.push({ type: 'shopperState', shopper: sh, state: 'shopping' }); }
@@ -397,10 +399,13 @@ export function tick(s, dt, { people = [], possessed = null } = {}) {
   }
   stepLanes(s, dt, events);
   pruneTasks(s);
-  // Waiting in line uses up patience (paused while their checkout is open).
+  // Waiting in line uses up patience. Nobody's runs down while the player is doing the checkout
+  // math (a child working out change should never be rushed), and Day 1's two tutorial shoppers
+  // never tire at all (playtest: Alex was "Tired" before the first sale was done).
+  const doingMath = !!s.checkout?.open;
   for (const id of s.queue) {
     const sh = shopperById(s, id);
-    if (sh.state !== 'queued' || sh.patience <= 0) continue;
+    if (doingMath || sh.tutorial || sh.state !== 'queued' || sh.patience <= 0) continue;
     sh.patience = Math.max(0, sh.patience - dt);
     if (sh.patience === 0) events.push({ type: 'patienceOut', shopper: sh });
   }

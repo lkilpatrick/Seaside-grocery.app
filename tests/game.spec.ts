@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.26.0 · New people')).toBeVisible();
+  await expect(page.getByText('Version 0.27.0 · Smoother shop')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -51,7 +51,7 @@ test('game initializes and renders @live @smoke', async ({page}, info) => {
   await expect(page.locator('#sales')).toHaveText('0');
   await info.attach('store-preview', {body: await page.screenshot(), contentType: 'image/png'});
 });
-test('keyboard or on-screen direction moves player', async ({page}, info) => {
+test('keyboard or on-screen direction moves player @mobile', async ({page}, info) => {
   const errors = await ready(page);
   const before = await position(page);
   if (info.project.name === 'mobile-chromium') {
@@ -70,7 +70,7 @@ test('keyboard or on-screen direction moves player', async ({page}, info) => {
   }
   expect(errors).toEqual([]);
 });
-test('drag rotates camera', async ({page},info) => {
+test('drag rotates camera @mobile', async ({page},info) => {
   await ready(page);
   const before = await position(page);
   const b = await page.locator('#game').boundingBox();
@@ -142,7 +142,7 @@ test('customer order rejects incorrect products and supports undo', async ({page
   await expect(page.locator('#basket')).toHaveText('Basket: empty');
   await expect(page.locator('#order-list')).toContainText('Milk 0/1');
 });
-test('player cannot walk through a shelf', async ({page},info) => {
+test('player cannot walk through a shelf @mobile', async ({page},info) => {
   await ready(page);
   await place(page,.9,0);
   if(info.project.name==='mobile-chromium'){
@@ -195,7 +195,7 @@ test('serve a second customer with multiple items and register keypad', async ({
   await expect(page.locator('#panel')).toBeHidden();
 });
 
-test('mobile two-thumb movement and camera are independent, then stop on release', async ({page},info) => {
+test('mobile two-thumb movement and camera are independent, then stop on release @mobile', async ({page},info) => {
   test.skip(info.project.name!=='mobile-chromium','Touch-only test');
   await ready(page);
   const b=await page.locator('#stick-base').boundingBox();
@@ -379,7 +379,7 @@ test('switching views keeps the same order, basket and money', async ({page},inf
   await expect(page.locator('#money')).toHaveText('$100.00');
 });
 
-test('dragging pans and zooming changes the view without selecting anything', async ({page},info) => {
+test('dragging pans and zooming changes the view without selecting anything @mobile', async ({page},info) => {
   await ready(page,'manager');
   const before = await cameraOf(page);
   const vp = page.viewportSize()!;
@@ -484,11 +484,13 @@ test('several shoppers fill their own baskets and line up for the register', asy
 });
 
 test('Alex asks for help, and shops by himself if nobody helps', async ({page},info) => {
-  test.setTimeout(120000);
+  test.setTimeout(180000);
   await ready(page,'manager');
   await expect.poll(() => page.evaluate(() => (window as any).seaside.state().shoppers[0]?.state), {timeout:20000}).toBe('waiting-help');
   await tapUntil(page,info,'customer',1,'Needs help finding');
-  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().queue.length), {timeout:90000}).toBe(1);
+  // Day 1 shoppers wait 90 game seconds for help; run the clock at 2× to keep the test short.
+  await page.locator('#speed').click();
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().queue.length), {timeout:110000}).toBe(1);
   await expect(page.locator('#hint')).toContainText('Alex is ready to pay');
 });
 
@@ -632,7 +634,7 @@ async function openPip(page: Page, info: any) {
   await expect(page.locator('#select-card')).toContainText('Pip');
 }
 
-test('take control of Pip, walk, and return: he stays where you left him and the shop keeps going', async ({page},info) => {
+test('take control of Pip, walk, and return: he stays where you left him and the shop keeps going @mobile', async ({page},info) => {
   test.setTimeout(150000);
   const errors = await ready(page,'manager');
   await expect.poll(async () => (await S(page)).shoppers.length, {timeout:30000}).toBeGreaterThan(0);
@@ -1079,7 +1081,7 @@ test('seashell rating: reviews at closing, buy the fast scanner and see its effe
 });
 
 // ---- The guide (issue #16) ----
-test('a brand new manager follows Pelly: look, a shelf, help, serve, Pip helps, become Pip and return; a reload resumes', async ({page},info) => {
+test('a brand new manager follows Pelly: look, a shelf, help, serve, Pip helps, become Pip and return; a reload resumes @mobile', async ({page},info) => {
   test.setTimeout(180000);
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -1110,7 +1112,8 @@ test('a brand new manager follows Pelly: look, a shelf, help, serve, Pip helps, 
   await expect(page.getByRole('button',{name:/^Pick 1/})).toHaveClass(/guide-glow/);
   await page.getByRole('button',{name:/^Pick 1/}).click();
   await expect.poll(async () => (await S(page)).guide.done).toContain('help');
-  await page.getByRole('button',{name:'Close'}).click();
+  // The card closes by itself after Pick 1.
+  await expect(page.locator('#select-card')).toBeHidden();
   // Serve Alex at the register (the math).
   await expect.poll(async () => (await S(page)).shoppers[0]?.atCounter, {timeout:30000}).toBe(true);
   await openRegister(page, info);
@@ -1192,16 +1195,16 @@ test('curated crew walks, can be selected, and hides its body during possession'
   const errors = await ready(page, 'manager');
   await expect.poll(() => page.evaluate(() => {
     const scene = (window as any).BABYLON.EngineStore.LastCreatedScene;
-    return scene.animationGroups.some((g: any) => /^person \d+ walk$/.test(g.name) && g.isPlaying &&
+    return scene.animationGroups.some((g: any) => /^person \d+ walk$/i.test(g.name) && g.isPlaying &&
       g.targetedAnimations.some((t: any) => scene.meshes.some((m: any) =>
-        m.metadata?.asset?.startsWith('character.') && m.metadata.asset !== 'character.worker' &&
-        m.name.startsWith(g.name.replace(' walk', '') + ' ') && m.skeleton?.bones.some((b: any) => b.getTransformNode() === t.target))));
+        m.metadata?.asset?.startsWith('character.') && !m.metadata.asset.startsWith('character.worker') &&
+        m.name.startsWith(g.name.replace(/ walk$/i, '') + ' ') && m.skeleton?.bones.some((b: any) => b.getTransformNode() === t.target))));
   }), { timeout: 30000 }).toBe(true);
   await tapUntil(page, info, 'staff', 's1', 'Ravi');
   const bodyVisible = () => page.evaluate(() => {
     const scene = (window as any).BABYLON.EngineStore.LastCreatedScene;
     const pick = scene.meshes.find((m: any) => m.metadata?.pick?.staff === 's1');
-    return pick?.parent.getChildMeshes().some((m: any) => m.metadata?.asset === 'character.worker' && m.isEnabled());
+    return pick?.parent.getChildMeshes().some((m: any) => m.metadata?.asset?.startsWith('character.worker') && m.isEnabled());
   });
   expect(await bodyVisible()).toBe(true);
   await page.getByRole('button', { name: '🎮 Take control' }).click();
@@ -1246,7 +1249,7 @@ test('settings follow the player from home to the shop and can be reset', async 
   await expect(page.getByRole('button', {name:'Settings'})).toBeFocused();
 });
 
-test('shop list and modal controls work by keyboard in a narrow viewport', async ({page}, info) => {
+test('shop list and modal controls work by keyboard in a narrow viewport @mobile', async ({page}, info) => {
   await page.setViewportSize({width:320,height:620});
   const errors=await ready(page,'manager');
   await expect.poll(async () => (await S(page)).shoppers[0]?.state).toBe('waiting-help');
@@ -1311,7 +1314,7 @@ test('an interrupted canvas gesture leaves the next manager tap usable', async (
   await tapUntil(page,info,'shelf',2,'Milk');
 });
 
-test('Pip can take a payment with the keypad in phone landscape', async ({page}, info) => {
+test('Pip can take a payment with the keypad in phone landscape @mobile', async ({page}, info) => {
   if(info.project.name==='mobile-chromium')await page.setViewportSize({width:740,height:360});
   const errors=await ready(page,'manager');
   await expect.poll(async () => (await S(page)).shoppers[0]?.state, {timeout:30000}).toBe('waiting-help');
@@ -1399,7 +1402,7 @@ test("What's new appears once after an update, for a returning player", async ({
   await expect(page.getByRole('dialog', { name: /What's new/ })).toHaveCount(0);
 });
 
-test('build mode: the chosen spot stays put, footprints sit on the grid, Enter places and R turns', async ({page},info) => {
+test('build mode: the chosen spot stays put, footprints sit on the grid, Enter places and R turns @mobile', async ({page},info) => {
   await seedStock(page, 18, true, 30, { plots: ['annex'] });
   await ready(page, 'manager');
   await page.getByRole('button',{name:/Build$/}).click();
@@ -1466,6 +1469,7 @@ test('speech bubble text always fits inside the bubble', async ({page}) => {
 });
 
 test('people play a steady walk cycle while they walk, not a flicker of restarts', async ({page}) => {
+  await seedStock(page, 18); // Day 2: shoppers walk around on their own
   await ready(page, 'manager');
   // Count every time a walk clip starts while shoppers walk in.
   await page.evaluate(() => { const P = (window as any).BABYLON.AnimationGroup.prototype, o = P.start; (window as any).walkStarts = 0; P.start = function (...a: any[]) { if (/ walk$/i.test(this.name)) (window as any).walkStarts++; return o.apply(this, a); }; });
@@ -1479,6 +1483,7 @@ test('people play a steady walk cycle while they walk, not a flicker of restarts
 });
 
 test('people still walk with their legs when the device asks for reduced motion', async ({page}) => {
+  await seedStock(page, 18); // Day 2: shoppers walk around on their own
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page, 'manager');
   const walking = async () => page.evaluate(() => { const s = (window as any).seaside; return s.state().walkers.filter((w: any) => w.role !== 'staff' && w.route?.length).map((w: any) => s.walkClip(w.id)).filter(Boolean); });
@@ -1559,6 +1564,8 @@ test('after growing the shop, build a second checkout, hire a cashier for it, an
   await expect.poll(async () => (await S(page)).today.sales, { timeout: 60000 }).toBeGreaterThan(0);
 });
 
+test.describe('default look', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
 test('drawn look is on by default and Classic 3D look turns it off', async ({page}) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -1571,4 +1578,5 @@ test('drawn look is on by default and Classic 3D look turns it off', async ({pag
   await page.getByLabel(/Classic 3D look/).uncheck();
   await expect.poll(() => page.evaluate(() => (window as any).seaside.look())).toEqual({drawn: true, outlines: true});
   expect(errors).toEqual([]);
+});
 });

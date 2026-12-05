@@ -10,6 +10,8 @@
 //    the number of things in the shop, and it works for animated characters too.
 
 export const INK = [0.05, 0.05, 0.09];
+// Ink line width in pixels for a screen this tall (1.1 to 2.25; 25% thinner than v0.25.0).
+export const LINE_WIDTH = h => Math.max(1.1, Math.min(2.25, h / 560));
 
 // The same three steps the shader uses, for tests and for anyone tuning the look.
 // Comic style: two hard steps (shadow and light) plus a small bright shine.
@@ -123,8 +125,8 @@ export function setupLook(B, scene, camerasOf) {
         effect.setFloat2('texel', 1 / pp.width, 1 / pp.height);
         effect.setFloat3('inkColor', ...INK);
         effect.setFloat('unsignedNormals', gbuffer.normalsAreUnsigned ? 1 : 0);
-        // Thicker lines on big screens so they read like a pen, not a hairline.
-        effect.setFloat('lineWidth', Math.max(1.5, Math.min(3, pp.height / 420)));
+        // Thicker lines on big screens so they read like a pen, not a hairline (but not a marker).
+        effect.setFloat('lineWidth', LINE_WIDTH(pp.height));
       };
       passes.push(pp);
     }

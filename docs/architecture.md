@@ -299,6 +299,17 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
   - Leaving moves `owed` into `wagesDue`, which is saved and paid at that closing. A short payday pays what it can and the rest waits in `wagesDue`, as in #14.
 - The view: the Staff room's interview card (`renderInterview` in `game.js`) and the agreement line on each team member.
 
+## Smoother shop (v0.27.0)
+
+- **Interpolated people:** `animCustomer` keeps each walker's last two simulation positions (`prevX/Z`, `simX/Z`) and draws them at `simClock.carry / simClock.step` between the two, then glides at about walking pace (snaps only past 3 m). Before, bodies chased each 0.1 s step at 2.5 m/s and stopped, which looked choppy at 60 fps.
+- **Patience:** `tick` skips patience while `s.checkout.open` (the player is doing the math) and for tutorial shoppers. `TUTORIAL_HELP_WAIT` (90 s) replaces `HELP_WAIT` (20 s) for Day 1's tutorial shoppers.
+- **Checkouts:** `COUNTER_K` (0.78) scales the register model's height; `DROP` (0.24 m) lowers the belt, basket, monitor and signs to match, for the main register and extra checkouts.
+- **Ink:** `LINE_WIDTH(h)` in `look.js` is 1.1 to 2.25 px (was 1.5 to 3).
+- **Bubbles:** `BUBBLE_BIG` (2) scales speech bubbles in manager view.
+- **Phone camera:** portrait `centerCamera` uses beta 0.34 and radius 15.5 and lets beta go down to 0.3.
+- **Safari fix:** before blending, any bone targeted by a rotationQuaternion track gets a quaternion (Babylon's blend copies the current value and threw on null).
+- **CI:** see `playwright.config.ts`: tests default to the Classic look via `tests/classic-look.json`, the phone project runs only `@mobile` and `@smoke` tests, video is off, and the workflow runs unit tests, 4 browser shards and a WebKit job in parallel.
+
 ## New people (v0.26.0)
 
 - **Models:** eight bodies from Quaternius's Ultimate Animated Character Pack (CC0), converted from FBX with three.js (`FBXLoader` then `GLTFExporter`) and cleaned with glTF-Transform (weld, resample, dedup, prune, quantize). About 260 to 470 KB each, about 3 MB for all people.
