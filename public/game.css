@@ -312,3 +312,6 @@ body[data-placing] #build-catalog button>:last-child{display:none}
 .interview-go .primary{background:#f4c95d;border-color:#c28e1d;flex:1}
 .interview-summary p{margin:4px 0}
 .interview-back{justify-self:start}
+
+#hint.quiet{display:none}
+.panel-guide{margin:0 0 12px}

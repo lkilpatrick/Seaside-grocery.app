@@ -1,4 +1,4 @@
-import { checkoutsOf, laneSpots, laneCashier, staffLimit, MAX_EXTRA_CHECKOUTS, QUESTIONS, REQUIRED_QUESTIONS, STRENGTHS, PAY, answerOf, nextPayday, WALK_SPEED, snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
+import { objectiveText, checkoutsOf, laneSpots, laneCashier, staffLimit, MAX_EXTRA_CHECKOUTS, QUESTIONS, REQUIRED_QUESTIONS, STRENGTHS, PAY, answerOf, nextPayday, WALK_SPEED, snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
 import { setupSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
 import { setupLook } from './render/look.js';
@@ -245,10 +245,11 @@ function buildRegister(){
   box('scanner glass',5.94,1.19,-3.9,.24,.015,.37,M.dark);
   box('cash register base',6.22,1.20,-4.27,.56,.20,.40,M.white);
 }
-box('monitor stand',6.22,1.45-DROP,-4.27,.14,.4,.14,M.dark);
-box('monitor bezel',6.22,1.72-DROP,-4.27,.76,.52,.13,M.dark);
+// The monitor sits on a taller pole so it clears the lowered till's own little screen (playtest: it poked through).
+box('monitor stand',6.22,1.25,-4.27,.14,.62,.14,M.dark);
+box('monitor bezel',6.22,1.82,-4.27,.76,.52,.13,M.dark);
 const screen=texMaterial('checkout monitor',512,320,()=>{},true);
-panel('monitor face',6.22,1.72-DROP,-4.195,.67,.42,screen.material,Math.PI);
+panel('monitor face',6.22,1.82,-4.195,.67,.42,screen.material,Math.PI);
 sign('checkout marker','CHECKOUT','PAY HERE',5.4,2.57-DROP,-3.9,2.6,.72,Math.PI);
 sign('checkout reverse','CHECKOUT','PAY HERE',5.4,2.57-DROP,-3.98,2.6,.72);
 const marker=mesh('checkout mat','CreateGround',{width:2.8,height:.7},5.4,.021,-2.66,M.teal);
@@ -698,7 +699,7 @@ function refreshGuide(){
   const o=currentObjective(S),box=$('guide');
   for(const [id,tool] of [['staff-btn','staff'],['order-btn','order'],['build-btn','build']])$(id).hidden=!toolShown(S,tool);
   box.hidden=!o||modalOpen();
-  if(o){if($('guide-text').textContent!==o.text){$('guide-text').textContent=o.text;$('guide-name').textContent=S.guide.name+':';}guideFace($('guide-face'));}
+  if(o){if($('guide-text').textContent!==objectiveText(o,S)){$('guide-text').textContent=objectiveText(o,S);$('guide-name').textContent=S.guide.name+':';}guideFace($('guide-face'));}
   // Point at the button the step needs (a bar button, or a button on the open card).
   let target=null;
   if(o){if(o.highlight&&o.highlight!=='canvas')target=document.querySelector(o.highlight);
@@ -707,9 +708,48 @@ function refreshGuide(){
   // Skip hidden targets (offsetParent is null for fixed-position buttons too, so check the box instead).
   if(target&&!target.getClientRects().length)target=null;
   if(guideGlow!==target){guideGlow?.classList.remove('guide-glow');target?.classList.add('guide-glow');guideGlow=target;}
+  // While Pelly is talking in manager view the hint bar stays quiet (it repeated or contradicted her).
+  $('hint').classList.toggle('quiet',!box.hidden&&mode==='manager');
+  pointGuideArrow(o);
 }
+// A bouncing arrow over the thing Pelly means in the shop (the register, Pip, a shelf, a plot for sale),
+// and a gentle camera glide if it is off screen (playtest: "Tap the register" with the register out of view).
+const guideArrow=(()=>{const r=new B.TransformNode('guide arrow',scene);const m=new B.StandardMaterial('guide arrow',scene);m.diffuseColor=new C(.98,.78,.25);m.emissiveColor=new C(.55,.4,.08);
+  const tip=B.MeshBuilder.CreateCylinder('guide arrow tip',{diameterTop:.62,diameterBottom:0,height:.55,tessellation:20},scene);tip.material=m;tip.parent=r;tip.position.y=.28;tip.isPickable=false;
+  const stem=B.MeshBuilder.CreateCylinder('guide arrow stem',{diameter:.22,height:.5,tessellation:16},scene);stem.material=m;stem.parent=r;stem.position.y=.8;stem.isPickable=false;
+  r.scaling.setAll(1.5);
+  // A pulsing ring on the floor reads well from high up, where the arrow is seen end-on.
+  const ring=B.MeshBuilder.CreateTorus('guide ring',{diameter:2.2,thickness:.09,tessellation:40},scene);ring.material=m;ring.isPickable=false;ring.setEnabled(false);r.metadata={ring};
+  r.setEnabled(false);return r;})();
+let guideArrowAt=null,guideFramed=new Set();
+function guideWorldTarget(o){
+  if(!o||mode!=='manager'||building||modalOpen())return null;
+  const helpable=S.shoppers.find(x=>isHelpable(x)&&x.todo.length);
+  const shelfFor=p=>{const f=fixtureForProduct(S,p);return f?{x:f.x,z:f.z,h:2.2,r:3.4}:null;};
+  switch(o.id){
+    case 'shelf':case 'help':if(selected?.kind==='shelf')return null;return helpable?shelfFor(helpable.todo[0]):shelfFor(S.layout.fixtures.find(f=>f.kind==='shelf')?.product);
+    case 'serve':return selected?.kind==='register'||!S.queue.length?null:{x:checkout.x,z:checkout.z,h:2.3,r:3.8};
+    case 'possess':{if(selected?.kind==='register'||selected?.kind==='staff')return null;const w=S.staff.find(x=>x.role==='cashier'),m=w&&people.get(w.walker);return m?{x:m.x,z:m.z,h:2.6,r:1.6}:{x:checkout.x,z:checkout.z,h:2.3,r:3.8};}
+    case 'restock':{if(selected?.kind==='shelf')return null;const f=S.layout.fixtures.find(f=>f.kind==='shelf'&&(()=>{const st=stockOf(S,f.id);return st&&st.onShelf<st.capacity&&st.storeroom>0;})());return f?{x:f.x,z:f.z,h:2.2,r:3.4}:null;}
+    case 'expand':{if(selected?.kind==='plot')return null;const id=Object.keys(PLOTS).find(k=>!S.layout.plots.includes(k));if(!id)return null;const r=PLOTS[id].rect;return {x:(r.minX+r.maxX)/2,z:(r.minZ+r.maxZ)/2,h:1.2,r:3};}
+  }
+  return null;
+}
+function pointGuideArrow(o){
+  const t=guideWorldTarget(o);guideArrow.setEnabled(!!t);guideArrow.metadata.ring.setEnabled(!!t);guideArrowAt=t;
+  if(!t||guideFramed.has(o.id))return;
+  // Off screen (or nearly)? Glide the camera so it is in view, once per step.
+  const p=B.Vector3.Project(new B.Vector3(t.x,1,t.z),B.Matrix.Identity(),scene.getTransformMatrix(),mgr.viewport.toGlobal(engine.getRenderWidth(),engine.getRenderHeight()));
+  const w=engine.getRenderWidth(),h=engine.getRenderHeight();
+  guideFramed.add(o.id);
+  if(p.x<w*.1||p.x>w*.9||p.y<h*.15||p.y>h*.75){const from=mgr.target.clone(),to=new B.Vector3((from.x+t.x)/2+(t.x-from.x)*.3,from.y,(from.z+t.z)/2+(t.z-from.z)*.3);let k=0;const step=()=>{k=Math.min(1,k+.06);const e=k*k*(3-2*k);mgr.target.copyFrom(B.Vector3.Lerp(from,to,e));if(k<1)requestAnimationFrame(step);};step();}
+}
+scene.onBeforeRenderObservable.add(()=>{if(!guideArrowAt)return;const b=reduceMotion?0:Math.sin(performance.now()/260)*.18;guideArrow.position.set(guideArrowAt.x,guideArrowAt.h+b,guideArrowAt.z);const ring=guideArrow.metadata.ring,k=reduceMotion?1:1+.12*Math.sin(performance.now()/260);ring.position.set(guideArrowAt.x,.06,guideArrowAt.z);const rs=k*(guideArrowAt.r??2.2)/2.2;ring.scaling.set(rs,1,rs);});
 function guideSignal(name){const o=currentObjective(S);if(o&&((name==='looked'&&o.id==='look')||(name==='shelf'&&o.id==='shelf')))run('noteGuide',name);}
-function cardGuide(){const o=currentObjective(S);if(!o)return null;const d=document.createElement('div');d.className='card-guide';const f=document.createElement('span');f.className='guide-face';const b=document.createElement('span');b.className='beak';const h=document.createElement('span');h.className='hat';f.append(b,h);guideFace(f);const t=document.createElement('span');t.textContent=S.guide.name+': '+o.text;d.append(f,t);return d;}
+function cardGuide(){const o=currentObjective(S);if(!o)return null;const d=document.createElement('div');d.className='card-guide';const f=document.createElement('span');f.className='guide-face';const b=document.createElement('span');b.className='beak';const h=document.createElement('span');h.className='hat';f.append(b,h);guideFace(f);const t=document.createElement('span');t.textContent=S.guide.name+': '+objectiveText(o,S);d.append(f,t);return d;}
+// Pelly's line inside a full-screen panel (staff room, order, checkout): the floating guide hides
+// behind panels, which is exactly when a child needs the next step (playtest).
+function pellySays(text){const d=cardGuide();if(!d)return null;d.lastChild.textContent=S.guide.name+': '+text;d.classList.add('panel-guide');return d;}
 $('guide-face').onclick=()=>{if(mode==='manager'&&!building)select({kind:'guide'});};
 function refresh(){
   $('money').textContent=money(S.cash);$('sales').textContent=String(S.today.sales);$('day').textContent=String(S.day);$('goal').textContent=String(dayGoal(S));$('tips').textContent=money(S.tipJar);
@@ -794,6 +834,7 @@ function showCheckout(c){
   monitor(c.card?'CARD PAYMENT':'CASH PAYMENT',c.card?'ENTER TOTAL':'PAID '+money(c.paid));
   say(meshOf(shopperById(S,c.shopper)),c.card?'💳 Card, please!':'💵 Here you go!');
   overlayOrigins.set($('panel'),document.activeElement);
+  {$('panel').querySelector('.panel-guide')?.remove();if(currentObjective(S)?.id==='serve'){const g=pellySays(c.card?'Add up the prices. Tap the numbers, like 3 . 5 0, then Confirm.':'Take the price away from the money they give you. Tap the numbers, then Confirm.');if(g)$('question').before(g);}}
   $('panel').hidden=false;clearInput();$('undo').disabled=true;
   if(!matchMedia('(pointer: coarse)').matches)$('answer').focus({preventScroll:true});
 }
@@ -978,6 +1019,8 @@ $('next-day').onclick=startDay;
 function renderStaffPanel(){
   const roster=$('staff-roster'),cands=$('staff-candidates');roster.replaceChildren();cands.replaceChildren();
   const working=S.staff.filter(w=>w.status!=='leaving');
+  const hiring=currentObjective(S)?.id==='hire';
+  {const old=$('staff-panel').querySelector('.panel-guide');old?.remove();if(hiring){const g=pellySays(interviewing?'Ask your questions, pick 📦 Stock clerk, then tap Hire.':'Tap Interview to meet someone. We need a 📦 stock clerk!');if(g)$('staff-roster').before(g);}}
   $('staff-count').textContent=working.length+' of '+staffLimit(S)+' · wages so far today '+money(wagesSoFar(S));
   for(const w of working){
     const row=document.createElement('div');row.className='shop-item';
@@ -993,7 +1036,7 @@ function renderStaffPanel(){
     const row=document.createElement('div');row.className='shop-item';
     const icon=el('span','shop-icon interview-face',faceOf(c));
     const text=document.createElement('div');text.append(el('strong',null,c.name),el('small',null,(S.interviews[c.id]?.length?'You started an interview.':'Looking for a job. Interview them to find out more!')));
-    const b=document.createElement('button');b.type='button';b.textContent='💬 Interview';b.setAttribute('aria-label','Interview '+c.name);b.onclick=()=>{interviewing=c.id;interviewRole=null;renderStaffPanel();};
+    const b=document.createElement('button');b.type='button';b.textContent='💬 Interview';b.setAttribute('aria-label','Interview '+c.name);if(hiring&&!cands.querySelector('.guide-glow'))b.classList.add('guide-glow');b.onclick=()=>{interviewing=c.id;interviewRole=null;renderStaffPanel();};
     row.append(icon,text,b);cands.append(row);
   }
 }
@@ -1017,18 +1060,19 @@ function renderInterview(box,c,working){
   }
   if(qs.children.length)card.append(qs);
   if(REQUIRED_QUESTIONS.every(q=>asked.includes(q))){
-    const st=STRENGTHS[c.trait],suggested=st?.role??c.role;interviewRole=interviewRole??suggested;
+    // While Pelly asks for a stock clerk, the clerk job starts picked (playtest: Cashier was picked and the big Hire button hired the wrong job).
+    const st=STRENGTHS[c.trait],suggested=st?.role??c.role;interviewRole=interviewRole??(currentObjective(S)?.id==='hire'?'clerk':suggested);
     const sumBox=el('div','interview-summary');
     sumBox.append(el('p',null,'⭐ Best at: '+(st?.short??TRAITS[c.trait].name)+'. '+(st?.why??'')));
     sumBox.append(el('p',null,'💡 We suggest: '+ROLES[suggested].name+'. You choose!'));
     const roles=el('div','interview-roles');roles.setAttribute('role','group');roles.setAttribute('aria-label','Choose a job for '+c.name);
-    for(const r of Object.keys(ROLES)){const b=document.createElement('button');b.type='button';b.textContent=ROLES[r].emoji+' '+ROLES[r].name+(r===suggested?' ⭐':'');b.setAttribute('aria-pressed',String(interviewRole===r));b.onclick=()=>{interviewRole=r;renderStaffPanel();};roles.append(b);}
+    for(const r of Object.keys(ROLES)){const b=document.createElement('button');b.type='button';b.textContent=ROLES[r].emoji+' '+ROLES[r].name+(r===suggested?' ⭐':'');b.setAttribute('aria-pressed',String(interviewRole===r));b.onclick=()=>{interviewRole=r;renderStaffPanel();};if(r==='clerk'&&currentObjective(S)?.id==='hire'&&interviewRole!=='clerk')b.classList.add('guide-glow');roles.append(b);}
     sumBox.append(roles);
     const day=dailyWage(interviewRole),every=PAY[c.pay].days,first=nextPayday({pay:c.pay,hiredDay:S.day},S.day);
     sumBox.append(el('p',null,'💰 Wages: about '+money(day)+' a day, paid '+PAY[c.pay].name.toLowerCase()+' (about '+money(day*every)+' each payday). First payday: Day '+first+'.'));
     card.append(sumBox);
     const go=el('div','interview-go'),hire=document.createElement('button');hire.type='button';hire.className='primary';hire.textContent='✓ Hire '+c.name+' as '+ROLES[interviewRole].name.toLowerCase();
-    hire.disabled=working.length>=staffLimit(S);
+    hire.disabled=working.length>=staffLimit(S);if(currentObjective(S)?.id==='hire'&&interviewRole==='clerk')hire.classList.add('guide-glow');
     hire.onclick=()=>{hire.disabled=true;const r=run('hire',c.id,{role:interviewRole});if(!r.ok){toast(r.reason);hire.disabled=false;return;}interviewing=null;interviewRole=null;toast('Welcome to the team, '+c.name+'!');renderStaffPanel();};
     go.append(hire);card.append(go);
   }
@@ -1055,6 +1099,8 @@ function orderStatus(o){
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
 function renderOrders(){
   const list=$('supply-list');list.replaceChildren();const sug=suggestions(S);
+  const ordering=currentObjective(S)?.id==='order';
+  {$('order-panel').querySelector('.panel-guide')?.remove();if(ordering){const g=pellySays(Object.values(cart).some(n=>n>0)?'Now tap the button at the bottom to pay for your box.':'Tap + to add a box of something.');if(g)list.before(g);}}
   // Only things the shop has a shelf for can be ordered.
   for(const i of unlockedProducts().filter(i=>fixtureForProduct(S,i))){
     const p=products[i],f=fixtureForProduct(S,i),st=f&&stockOf(S,f.id),n=cart[i]??0,auto=S.autoOrder.skus[p.id];
@@ -1068,7 +1114,7 @@ function renderOrders(){
     const ctl=el('div','supply-controls'),step=el('div','stepper');
     const minus=el('button',null,'−');minus.type='button';minus.setAttribute('aria-label','Fewer '+p.name+' boxes');minus.disabled=n<=0;minus.onclick=()=>{cart[i]=Math.max(0,n-1);payConfirm=false;renderOrders();};
     const out=el('output',null,String(n));out.setAttribute('aria-label',p.name+' boxes in your order');
-    const plus=el('button',null,'+');plus.type='button';plus.setAttribute('aria-label','More '+p.name+' boxes');plus.disabled=n>=MAX_CASES_PER_LINE;plus.onclick=()=>{cart[i]=n+1;payConfirm=false;renderOrders();};
+    const plus=el('button',null,'+');plus.type='button';plus.setAttribute('aria-label','More '+p.name+' boxes');plus.disabled=n>=MAX_CASES_PER_LINE;plus.onclick=()=>{cart[i]=n+1;payConfirm=false;renderOrders();};if(ordering&&!Object.values(cart).some(n=>n>0)&&!list.querySelector('.guide-glow'))plus.classList.add('guide-glow');
     step.append(minus,out,plus);
     const at=el('button','auto-toggle','Auto: '+(auto?.on?'On':'Off'));at.type='button';at.setAttribute('aria-pressed',String(!!auto?.on));at.setAttribute('aria-label','Auto-order '+p.name);
     at.onclick=()=>{const r=run('setAutoOrder',i,{on:!auto?.on});if(!r.ok)toast(r.reason);persist();renderOrders();};
@@ -1076,7 +1122,7 @@ function renderOrders(){
   }
   const cost=cartCost(),boxes=cartLines().reduce((t,l)=>t+l.cases,0),can=spendable(S);
   $('cart-summary').replaceChildren(el('strong',null,boxes?boxes+(boxes===1?' box':' boxes')+' · '+money(cost):'Nothing in your order yet'),el('small',null,'Store money '+money(S.cash)+(boxes?' → '+money(S.cash-cost)+' after paying':'')+(can<S.cash?" · today's sales can be spent after closing":'')));
-  const place=$('order-place');place.classList.toggle('confirm',payConfirm);
+  const place=$('order-place');place.classList.toggle('confirm',payConfirm);place.classList.toggle('guide-glow',ordering&&Object.values(cart).some(n=>n>0));
   place.textContent=!boxes?'Choose some boxes':cost>can?'Not enough money to spend':payConfirm?'Tap again to pay '+money(cost):'Order '+boxes+(boxes===1?' box':' boxes')+' · '+money(cost);
   place.disabled=!boxes||cost>can;
   $('order-suggest').disabled=!Object.keys(sug).length;
@@ -1296,7 +1342,7 @@ function drawNavDebug(){
 // Test fixture: only present when automated tests drive the browser, or with ?fixture=1.
 if(navigator.webdriver||params.has('fixture')){
   window.seaside={assets:()=>assets.stats(),look:()=>({drawn:drawnLook.isOn(),outlines:drawnLook.hasOutlines()}),fitBubble:text=>{const c=document.createElement('canvas').getContext('2d');return fitText(c,text,256,78,440,120,58,28);},walkClip:id=>{const m=people.get(id);return m?.clip?{name:m.clip.name,playing:m.clip.isPlaying,speed:m.clip.speedRatio,walkFor:m.walkFor,x:m.x,z:m.z}:null;},
-    state:()=>JSON.parse(JSON.stringify(S)),waitedForHelp:sec=>{for(const sh of S.shoppers)if(sh.state==='waiting-help')sh.helpWait=Math.max(sh.helpWait,sec);},
+    state:()=>JSON.parse(JSON.stringify(S)),guideArrow:()=>guideArrowAt&&{...guideArrowAt},waitedForHelp:sec=>{for(const sh of S.shoppers)if(sh.state==='waiting-help')sh.helpWait=Math.max(sh.helpWait,sec);},
     staffMesh:id=>{const w=workerById(S,id);const m=w&&people.get(w.walker);return m?{x:m.x,z:m.z}:null;},
     customerMesh:()=>{const m=meshOf(S.shoppers[0]);return m?{x:m.x,z:m.z}:null;},
     forcePayment:type=>{forcedPayment=type;},
@@ -1551,10 +1597,11 @@ function renderSelection(){
     text=sv?(workerById(S,sv.worker)?.name??'Pip')+' is serving '+svName+'…':h?h.name+"'s order is ready to pay."+(S.queue.length>1?' '+(S.queue.length-1)+' more in line.':''):S.dayDone?'The shop is closed for today.':S.shoppers.length?'Nobody is ready to pay yet.':'Waiting for the next customer.';
     if(sv){const bar=document.createElement('div');bar.className='serve-progress';const fill=document.createElement('i');fill.style.transform='scaleX('+(1-sv.remaining/sv.duration).toFixed(3)+')';bar.append(fill);actions.append(bar);}
     actions.append(cardButton('Serve customer',()=>{const r=run('openCheckout',{payment:forcedPayment??undefined});if(!r.ok){toast(r.reason);tone(false);}},!!h&&!sv,true));
-    const auto=cardButton(S.register.auto?'Auto serve: On':'Auto serve: Off',()=>run('setAutoServe',!S.register.auto));auto.setAttribute('aria-pressed',String(S.register.auto));auto.classList.toggle('on',S.register.auto);actions.append(auto);
+    // Day 1 teaches serving by hand first: Auto serve shows up from Pelly's Auto serve step.
+    if(autoServeShown()){const auto=cardButton(S.register.auto?'Auto serve: On':'Auto serve: Off',()=>run('setAutoServe',!S.register.auto));auto.setAttribute('aria-pressed',String(S.register.auto));auto.classList.toggle('on',S.register.auto);actions.append(auto);}
     if(canUndo())actions.append(cardButton('Undo last item',undo));
     if(cashier)actions.append(cardButton(ROLES.cashier.emoji+' '+cashier.name,()=>select({kind:'staff',id:cashier.id})));
-    note=!cashier?'No cashier on the register. Hire one from Staff, or drop a cashier here. You can always serve by hand.':S.register.auto?cashier.name+' serves the line for smaller tips. Serve yourself to practise the math and earn full tips.':'Do the checkout math yourself for full tips, or turn on Auto serve and let '+cashier.name+' do it.';
+    note=!cashier?'No cashier on the register. Hire one from Staff, or drop a cashier here. You can always serve by hand.':!autoServeShown()?'Do the checkout math to earn tips!':S.register.auto?cashier.name+' serves the line for smaller tips. Serve yourself to practise the math and earn full tips.':'Do the checkout math yourself for full tips, or turn on Auto serve and let '+cashier.name+' do it.';
   }else if(selected.kind==='staff'){
     const worker=workerById(S,selected.id);
     if(!worker||worker.status==='leaving'){select(null);return;}
@@ -1652,7 +1699,8 @@ $('center-view').onclick=()=>{centerCamera();updateCutaway();};
 // One tap to turn Auto serve on or off. On Day 1 it appears when the guide reaches its Auto serve step
 // (Day 1 first teaches serving by hand); from Day 2 it is always there when there is a cashier.
 $('auto-serve').onclick=()=>{run('setAutoServe',!S.register.auto);persist();updateAutoButton();};
-function updateAutoButton(){const b=$('auto-serve');const o=currentObjective(S);b.hidden=!S.staff?.some(w=>w.role==='cashier')||(S.day<2&&o?.id!=='auto'&&!S.guide?.done?.includes('auto')&&!S.register.auto);b.textContent='🧾 Auto serve: '+(S.register.auto?'On':'Off');b.setAttribute('aria-pressed',String(S.register.auto));b.classList.toggle('on',S.register.auto);}
+function autoServeShown(){return S.day>1||!S.guide||S.guide.skipped||S.guide.done.includes('auto')||currentObjective(S)?.id==='auto'||S.register.auto;}
+function updateAutoButton(){const b=$('auto-serve');b.hidden=!S.staff?.some(w=>w.role==='cashier')||!autoServeShown();b.textContent='🧾 Auto serve: '+(S.register.auto?'On':'Off');b.setAttribute('aria-pressed',String(S.register.auto));b.classList.toggle('on',S.register.auto);}
 $('speed').onclick=()=>{simClock.speed=simClock.speed===1?2:1;const speed=simClock.speed+'×';$('speed').textContent=speed;$('speed').setAttribute('aria-label','Speed: '+speed);};
 $('pause').onclick=()=>{userPaused=!userPaused;barLabel('pause',userPaused?'▶':'⏸',userPaused?'Play':'Pause');$('pause').setAttribute('aria-pressed',String(userPaused));$('paused-chip').hidden=!userPaused;if(userPaused)clearInput();};
 // Touch and mouse gestures for the manager camera. A small movement threshold separates taps from drags.

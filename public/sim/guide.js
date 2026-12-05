@@ -17,10 +17,12 @@ export const OBJECTIVES = [
   // Points at the one-tap Auto serve button by the speed button (finding it on the register card was hard on an iPad).
   { id: 'auto', day: 1, text: 'Tap the glowing Auto serve button. Pip will help!', highlight: '#auto-serve', done: e => e.type === 'autoServe' && e.on, reward: 200 },
   { id: 'possess', day: 1, text: 'Tap Pip, then Take control. You can be Pip!', done: e => e.type === 'possessed' },
-  { id: 'return', day: 1, text: 'Tap Return to manager to come back.', highlight: '#view-toggle', done: e => e.type === 'possessionEnded' && e.reason === 'returned' },
-  { id: 'closeDay', day: 1, text: 'Serve everyone to finish the day!', done: e => e.type === 'dayClosed' },
+  // As Pip there is something to try before going back (playtest: Pelly said to leave at once).
+  { id: 'return', day: 1, text: "You're Pip! Tap Checkout to serve someone, then tap Return to manager.", highlight: '#view-toggle', done: e => e.type === 'possessionEnded' && e.reason === 'returned' },
+  // With Auto serve on Pip serves the line; the player's job is helping shoppers find things.
+  { id: 'closeDay', day: 1, text: s => s.register?.auto ? 'Help shoppers find their things. Pip will serve them!' : 'Serve everyone to finish the day!', done: e => e.type === 'dayClosed' },
   { id: 'hire', day: 2, text: 'Tap Staff, interview someone, and hire a stock clerk.', highlight: '#staff-btn', done: e => e.type === 'staffHired' && e.worker.role === 'clerk' },
-  { id: 'restock', day: 2, text: 'Tap a shelf and press Restock now.', done: e => e.type === 'restockRequested' || (e.type === 'restocked' && !e.worker) },
+  { id: 'restock', day: 2, text: 'Tap a shelf that is not full, then press Restock now.', done: e => e.type === 'restockRequested' || (e.type === 'restocked' && !e.worker) },
   { id: 'order', day: 2, text: 'Tap Order and buy a box from Harbor Wholesale.', highlight: '#order-btn', done: e => e.type === 'orderPlaced' && !e.auto, reward: 300 },
   { id: 'build', day: 3, text: 'Tap Build and add a plant or a bench.', highlight: '#build-btn', done: e => e.type === 'fixturePlaced', reward: 500 },
   { id: 'profit', day: 3, text: 'Make a profit today: sell more than things cost!', done: e => e.type === 'dayClosed' && e.summary.operating > 0 },
@@ -51,6 +53,8 @@ export const cleanName = n => String(n).replace(/[^\p{L}\p{N} '-]/gu, '').trim()
 export const guideForSave = g => ({ done: [...g.done], paid: [...(g.paid ?? [])], skipped: g.skipped, name: g.name, color: g.color, hat: g.hat });
 
 // The objective to show now: the first one not done whose day has come. None if skipped.
+// An objective's sentence (some depend on the shop, like whether Auto serve is on).
+export const objectiveText = (o, s) => typeof o.text === 'function' ? o.text(s) : o.text;
 export function currentObjective(s) {
   const g = s.guide;
   if (!g || g.skipped) return null;
