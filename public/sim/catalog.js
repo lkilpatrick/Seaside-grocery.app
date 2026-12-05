@@ -12,6 +12,8 @@ export const PRODUCTS = [
   { id: 'icecream', cost: 125, caseSize: 4, name: 'Ice cream', price: 225, emoji: '🍦', type: 'icecream', theme: '#b0577d', unlockedBy: 'freezer', dept: 'Freezer' },
   { id: 'sunscreen', cost: 330, caseSize: 4, name: 'Sunscreen', price: 600, emoji: '🧴', type: 'sunscreen', theme: '#c7782a', unlockedBy: 'annex', dept: 'Beach' },
   { id: 'fish', cost: 440, caseSize: 4, name: 'Fresh fish', price: 800, emoji: '🐟', type: 'fish', theme: '#2f6f8f', unlockedBy: 'dock', dept: 'Seafood' },
+  // A quiet nod to the Mia Kingtide books: the storybook on the shelf is Book 1, The Octopus' Gift.
+  { id: 'book', cost: 440, caseSize: 4, name: 'Storybook', price: 800, emoji: '📘', type: 'book', theme: '#2b5f8a', unlockedBy: 'bookcorner', dept: 'Books' },
 ];
 export const UPGRADES = [
   { id: 'bell', emoji: '🔔', name: 'Shop bell', cost: 1000, desc: 'A cheerful ding whenever a customer walks in.' },
@@ -21,6 +23,7 @@ export const UPGRADES = [
   { id: 'scanner', emoji: '📟', name: 'Fast scanner', cost: 6000, desc: 'Pip and your cashiers serve 30% faster.' },
   { id: 'storeroom', emoji: '🗃️', name: 'Bigger storeroom', cost: 8000, desc: 'Room for 100 of each product instead of 60.' },
   { id: 'freezer', emoji: '🍦', name: 'Ice cream freezer', cost: 8000, desc: 'Sell ice cream for $2.25. Find it by the back wall.' },
+  { id: 'bookcorner', emoji: '📚', name: 'Book corner', cost: 4000, needsRoom: true, desc: 'Sell storybooks about a girl who loves tide pools. A box of 8 arrives; build a Storybook shelf for them.' },
 ];
 export const NAMES = ['Alex', 'Sam', 'Jordan', 'Taylor', 'Casey', 'Riley', 'Morgan', 'Jamie', 'Avery', 'Quinn', 'Rowan', 'Skyler', 'Marina', 'Coral', 'Finn', 'Pearl', 'Kai', 'Shelly', 'Ollie', 'Luna', 'Max', 'Ruby', 'Theo', 'Ivy'];
 // The first two customers of a brand-new shop are always the same, as a gentle tutorial.
