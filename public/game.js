@@ -1,4 +1,4 @@
-import { snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
+import { WALK_SPEED, snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
 import { setupSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
 import { shouldShow, showWhatsNew } from './whats-new.js';
@@ -69,6 +69,22 @@ function texMaterial(name,w,h,draw,emissive=false){
   if(emissive){m.emissiveTexture=texture;m.emissiveColor=C.White();m.disableLighting=true;}
   return {texture,material:m};
 }
+// Draw text that always fits its box (issue: speech bubble text ran past the edges).
+// Tries one line, shrinking the font down to `min`; then two lines; then cuts it short with "…".
+function fitText(ctx,text,cx,cy,maxW,maxH,max=58,min=26,{lines:maxLines=2,font='bold {px}px sans-serif'}={}){
+  const set=px=>{ctx.font=font.replace('{px}',px);};
+  const fits=(ls,px)=>{set(px);return ls.every(l=>ctx.measureText(l).width<=maxW)&&ls.length*px*1.12<=maxH;};
+  const draw=(ls,px)=>{set(px);const lh=px*1.08;ls.forEach((l,i)=>ctx.fillText(l,cx,cy+(i-(ls.length-1)/2)*lh));return {px,lines:ls,widths:ls.map(l=>ctx.measureText(l).width)};};
+  for(let px=max;px>=min;px-=2)if(fits([text],px))return draw([text],px);
+  const words=String(text).split(' ');
+  if(maxLines>1&&words.length>1){
+    // Split where the two lines come out most even.
+    let best=null;for(let i=1;i<words.length;i++){const ls=[words.slice(0,i).join(' '),words.slice(i).join(' ')];set(min);const w=Math.max(...ls.map(l=>ctx.measureText(l).width));if(!best||w<best.w)best={ls,w};}
+    for(let px=Math.min(max,Math.floor(maxH/2.3));px>=min;px-=2)if(fits(best.ls,px))return draw(best.ls,px);
+  }
+  set(min);let s=String(text);while(s.length>1&&ctx.measureText(s+'…').width>maxW)s=s.slice(0,-1);
+  return draw([s.trimEnd()+'…'],min);
+}
 function panel(n,x,y,z,w,h,m,rotation=0,parent=null){
   const o=mesh(n,'CreatePlane',{width:w,height:h},x,y,z,m,parent);o.rotation.y=rotation;return o;
 }
@@ -76,8 +92,8 @@ function sign(n,label,sub,x,y,z,w,h,rotation=0,theme='#216361',parent=null){
   const tm=texMaterial(n,768,192,(ctx,W,H)=>{
     ctx.fillStyle=theme;ctx.fillRect(0,0,W,H);ctx.strokeStyle='#f9df94';ctx.lineWidth=5;ctx.strokeRect(9,9,W-18,H-18);
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff9e9';
-    ctx.font='bold '+(label.length>18?46:58)+'px sans-serif';ctx.fillText(label,W/2,sub?76:96);
-    if(sub){ctx.fillStyle='#f9df94';ctx.font='bold 30px sans-serif';ctx.fillText(sub,W/2,136);}
+    fitText(ctx,label,W/2,sub?76:96,W-60,sub?100:150,58,30);
+    if(sub){ctx.fillStyle='#f9df94';fitText(ctx,sub,W/2,136,W-60,40,30,20,{lines:1});}
   },true);
   return panel(n,x,y,z,w,h,tm.material,rotation,parent);
 }
@@ -223,7 +239,7 @@ sign('checkout marker','CHECKOUT','PAY HERE',5.4,2.57,-3.9,2.6,.72,Math.PI);
 sign('checkout reverse','CHECKOUT','PAY HERE',5.4,2.57,-3.98,2.6,.72);
 const marker=mesh('checkout mat','CreateGround',{width:2.8,height:.7},5.4,.021,-2.66,M.teal);
 const beltRoot=node('groceries on belt');
-function monitor(line1,line2){const c=screen.texture.getContext();c.fillStyle='#143d46';c.fillRect(0,0,512,320);c.fillStyle='#9ce0cc';c.font='bold 40px sans-serif';c.fillText('SEASIDE POS',24,65);c.fillStyle='#fff7d5';c.font='bold 45px sans-serif';c.fillText(line1,24,155);c.font='32px sans-serif';c.fillText(line2,24,235);screen.texture.update();}
+function monitor(line1,line2){const c=screen.texture.getContext();c.fillStyle='#143d46';c.fillRect(0,0,512,320);c.fillStyle='#9ce0cc';c.font='bold 40px sans-serif';c.fillText('SEASIDE POS',24,65);c.fillStyle='#fff7d5';fitText(c,line1,24,155,464,60,45,26,{lines:1});fitText(c,line2,24,235,464,44,32,20,{lines:1,font:'{px}px sans-serif'});screen.texture.update();}
 // Seaside touches: life rings, animated waves in every window and a whale mobile.
 const lifeRing=material('life ring','#FFF6EC');
 for(const z of [-1.6,2.9]){
@@ -282,7 +298,7 @@ function plotSign(plot,id){
     ctx.clearRect(0,0,W,H);ctx.strokeStyle='#f9d05d';ctx.lineWidth=12;ctx.setLineDash([36,24]);ctx.strokeRect(10,10,W-20,H-20);
     ctx.fillStyle='rgba(22,61,70,.55)';ctx.fillRect(16,16,W-32,H-32);ctx.textAlign='center';ctx.fillStyle='#fff9e9';
     ctx.font='bold 96px sans-serif';ctx.fillText(plot.emoji,W/2,150);ctx.font='bold 50px sans-serif';ctx.fillText('FOR SALE',W/2,250);
-    ctx.font='bold 40px sans-serif';ctx.fillText(plot.name,W/2,320);ctx.fillStyle='#f9d05d';ctx.fillText(money(plot.cost),W/2,385);
+    fitText(ctx,plot.name,W/2,320,W-60,50,40,24,{lines:1});ctx.fillStyle='#f9d05d';ctx.font='bold 40px sans-serif';ctx.fillText(money(plot.cost),W/2,385);
   },true);
   tm.texture.hasAlpha=true;tm.material.useAlphaFromDiffuseTexture=true;return tm;
 }
@@ -447,7 +463,7 @@ function say(c,text){
   ctx.beginPath();ctx.moveTo(230,146);ctx.lineTo(256,192);ctx.lineTo(282,146);ctx.closePath();ctx.fill();ctx.stroke();
   ctx.fillStyle='#fffaeb';ctx.fillRect(226,138,60,14);
   ctx.fillStyle='#163d46';ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.font='bold '+(text.length>16?44:58)+'px sans-serif';ctx.fillText(text,256,80);t.update();
+  fitText(ctx,text,256,78,440,120,58,28);t.update();
 }
 function disposeCustomer(c){
   if(!c)return;
@@ -617,7 +633,7 @@ function syncStockTags(){
     if(t.text===text)continue;t.text=text;
     if(!text){t.plane.setEnabled(false);continue;}
     const ctx=t.tex.getContext();ctx.clearRect(0,0,512,128);ctx.fillStyle=st.onShelf===0&&!st.incoming?'#e96b5d':st.incoming?'#fff9e9':'#f9d05d';ctx.strokeStyle='#163d46';ctx.lineWidth=7;
-    ctx.beginPath();ctx.roundRect(6,6,500,116,30);ctx.fill();ctx.stroke();ctx.fillStyle=st.onShelf===0&&!st.incoming?'#fff9e9':'#163d46';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 56px sans-serif';ctx.fillText(text,256,66);t.tex.update();
+    ctx.beginPath();ctx.roundRect(6,6,500,116,30);ctx.fill();ctx.stroke();ctx.fillStyle=st.onShelf===0&&!st.incoming?'#fff9e9':'#163d46';ctx.textAlign='center';ctx.textBaseline='middle';fitText(ctx,text,256,66,460,100,56,28,{lines:1});t.tex.update();
     t.plane.setEnabled(true);
   }
 }
@@ -1190,7 +1206,7 @@ function drawNavDebug(){
 }
 // Test fixture: only present when automated tests drive the browser, or with ?fixture=1.
 if(navigator.webdriver||params.has('fixture')){
-  window.seaside={assets:()=>assets.stats(),
+  window.seaside={assets:()=>assets.stats(),fitBubble:text=>{const c=document.createElement('canvas').getContext('2d');return fitText(c,text,256,78,440,120,58,28);},walkClip:id=>{const m=people.get(id);return m?.clip?{name:m.clip.name,playing:m.clip.isPlaying,speed:m.clip.speedRatio,walkFor:m.walkFor}:null;},
     state:()=>JSON.parse(JSON.stringify(S)),
     staffMesh:id=>{const w=workerById(S,id);const m=w&&people.get(w.walker);return m?{x:m.x,z:m.z}:null;},
     customerMesh:()=>{const m=meshOf(S.shoppers[0]);return m?{x:m.x,z:m.z}:null;},
@@ -1615,8 +1631,12 @@ function playCharacter(c,pose,speed=1){
     c.clip=next;
     next.start(true,speed);
     if(reduceMotion){next.goToFrame(next.from);next.pause();}
-  }
+  }else if(Math.abs(next.speedRatio-speed)>.01)next.speedRatio=speed; // keep the stride going, just faster or slower
 }
+// How long someone keeps their walk cycle after their last step in the simulation. People move
+// in 0.1 s game steps, so without this they flickered between walking and standing every few
+// frames, and the walk clip restarted before a single stride finished.
+const WALK_GRACE=.3;
 // Each customer mesh follows its walker in the simulation (which moves in 0.1 s steps),
 // gliding to smooth the motion. After the walker leaves through the door, the mesh
 // takes a few more steps outside and disappears.
@@ -1627,18 +1647,24 @@ function animCustomer(c,dt,realDt=dt){
   let tx,tz,state;
   if(w){tx=w.x;tz=w.z;state=w.state;c.simState=state;}
   else{tx=DOOR.x;tz=-7.9;state='leave';c.simState='gone';if(Math.hypot(c.x-tx,c.z-tz)<.05){c.state='gone';return;}}
-  const dx=tx-c.x,dz=tz-c.z,d=Math.hypot(dx,dz),max=2.4*realDt,walking=d>.015;
+  // Walking comes from the simulation: did this person's walker move since the last frame?
+  if(c.simX===undefined||Math.abs(tx-c.simX)>1e-4||Math.abs(tz-c.simZ)>1e-4){if(c.simX!==undefined)c.walkFor=WALK_GRACE;c.simX=tx;c.simZ=tz;}
+  else c.walkFor=Math.max(0,(c.walkFor||0)-realDt);
+  const pace=WALK_SPEED*simClock.speed*(w?.speed||1);
+  const dx=tx-c.x,dz=tz-c.z,d=Math.hypot(dx,dz),max=Math.max(2.4,pace*1.6)*realDt,walking=c.walkFor>0||d>.05;
   if(d>max){c.x+=dx/d*max;c.z+=dz/d*max;}else{c.x=tx;c.z=tz;}
   c.root.position.set(c.x,0,c.z);
   const want=walking?Math.atan2(dx,dz):w?(w.heading??c.root.rotation.y):c.root.rotation.y;
   let diff=want-c.root.rotation.y;diff=Math.atan2(Math.sin(diff),Math.cos(diff));c.root.rotation.y+=diff*Math.min(1,dt*(walking?9:6));
   if(c.model){
-    const pose=c.workPose==='carry'?'carry':walking?'walk':c.wave>0?'wave':c.workPose||'idle';
-    playCharacter(c,pose,walking?1.35:1);
+    // Legs first: anyone moving walks (a clerk with a box too; there is no carrying-walk clip).
+    const pose=walking?'walk':c.workPose==='carry'?'carry':c.wave>0?'wave':c.workPose||'idle';
+    // The walk clip's stride matches walking pace (faster at 2×).
+    playCharacter(c,pose,walking&&pose==='walk'?1.35*pace/WALK_SPEED:1);
     c.wave=Math.max(0,c.wave-dt);
     return;
   }
-  c.phase=(c.phase||0)+dt*(walking?9:1.8);
+  c.phase=(c.phase||0)+dt*(walking?9*pace/WALK_SPEED:1.8);
   const swing=walking&&!reduceMotion?Math.sin(c.phase)*.55:0;
   c.legs[0].rotation.x=swing;c.legs[1].rotation.x=-swing;
   c.arms[0].rotation.x=-swing*.8;c.arms[1].rotation.x=swing*.8;
