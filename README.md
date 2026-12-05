@@ -75,7 +75,7 @@ The shop has new shelves, a checkout counter, a freezer, and little displays. Yo
 
 ## v0.16.0 · Meet the crew
 
-Shoppers have new outfits and walking animations. Pip wears teal and stock clerks wear orange. Thanks to Kenney for Mini Characters 2.0 (CC0).
+Shoppers have new outfits and walking animations. Pip wears teal and stock clerks wear orange. Thanks to Kenney for Mini Characters 2.0 (CC0); since v0.26.0 people come from Quaternius's Ultimate Animated Character Pack (CC0).
 
 ## Fresh from the pack (v0.15.0)
 - **Real little groceries:** apples, bananas, bread, milk, peas, ice cream and fish are now proper 3D models from Kenney's free **Food Kit** (CC0). They show on the shelves, on the checkout belt and in your hand. T-shirts and sunscreen keep their drawn shapes for now (no matching model in the packs).
@@ -145,6 +145,12 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
   - Great at filling shelves: fills shelves 30% faster.
 - **Weekly or monthly pay:** new helpers earn the same each day, but are paid on their payday (every 7 or 30 game days). The Staff room shows what they have earned so far and their next payday. If someone leaves, everything they are owed is paid at closing. Helpers hired before this update keep being paid every day.
 - Today's job seekers are now the same people after a reload.
+
+## New people (v0.26.0)
+- **Shoppers and helpers look like people, not blocks:** six cartoon body shapes for shoppers (including an older gentleman) and two for staff, from Quaternius (CC0).
+- **Everyone looks a little different:** each person gets their own skin tone, hair, shirt and trousers. Cashiers wear a teal vest and cap, stock clerks wear orange.
+- **They walk again:** if your computer or phone has "Reduce motion" turned on, people used to slide around frozen. Now their legs always walk; Reduce motion still calms waves, cheers and camera bob.
+- **Clerks carry boxes as they walk,** with a proper carrying walk.
 
 ## Comic look (v0.25.0)
 - **Bold black ink** around shelves, people and walls, thicker on big screens and still strong from the manager view.

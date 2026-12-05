@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.25.0 · Comic look')).toBeVisible();
+  await expect(page.getByText('Version 0.26.0 · New people')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -1158,11 +1158,11 @@ test('curated Kenney models dress shelves, belt and hand, and a missing one fall
   page.on('request', r => { if (r.url().endsWith('.glb')) glbs.push(new URL(r.url()).pathname); });
   // Pretend the apple model is gone: apples must still be on the shelf, drawn by the game.
   await page.route('**/assets/products/apple.glb', r => r.fulfill({ status: 404, body: '' }));
-  await page.route('**/assets/characters/character-worker.glb', r => r.fulfill({ status: 404, body: '' }));
+  await page.route('**/assets/characters/worker-female.glb', r => r.fulfill({ status: 404, body: '' }));
   await ready(page, 'manager');
   const stats = await page.evaluate(() => (window as any).seaside.assets());
   expect(stats.failed).toBe(2);
-  expect(stats.ready).not.toContain('character.worker');
+  expect(stats.ready).not.toContain('character.worker-female');
   await expect.poll(() => page.evaluate(() => {
     const scene = (window as any).BABYLON.EngineStore.LastCreatedScene;
     const proxy = scene.meshes.find((m: any) => m.metadata?.pick?.staff === 's0');
@@ -1468,14 +1468,21 @@ test('speech bubble text always fits inside the bubble', async ({page}) => {
 test('people play a steady walk cycle while they walk, not a flicker of restarts', async ({page}) => {
   await ready(page, 'manager');
   // Count every time a walk clip starts while shoppers walk in.
-  await page.evaluate(() => { const P = (window as any).BABYLON.AnimationGroup.prototype, o = P.start; (window as any).walkStarts = 0; P.start = function (...a: any[]) { if (/ walk$/.test(this.name)) (window as any).walkStarts++; return o.apply(this, a); }; });
+  await page.evaluate(() => { const P = (window as any).BABYLON.AnimationGroup.prototype, o = P.start; (window as any).walkStarts = 0; P.start = function (...a: any[]) { if (/ walk$/i.test(this.name)) (window as any).walkStarts++; return o.apply(this, a); }; });
   const walking = async () => page.evaluate(() => { const s = (window as any).seaside; return s.state().walkers.filter((w: any) => w.role !== 'staff' && w.route?.length).map((w: any) => s.walkClip(w.id)).filter(Boolean); });
-  await expect.poll(async () => (await walking()).some((c: any) => /walk$/.test(c.name) && c.playing), { timeout: 30000 }).toBe(true);
+  await expect.poll(async () => (await walking()).some((c: any) => /walk$/i.test(c.name) && c.playing), { timeout: 30000 }).toBe(true);
   await page.waitForTimeout(3000);
   const starts = await page.evaluate(() => (window as any).walkStarts);
   const people = (await page.evaluate(() => (window as any).seaside.state().shoppers.length)) + 1;
   // A few starts per person (walk in, stop at a shelf, walk on), not ten a second.
   expect(starts).toBeLessThanOrEqual(people * 4);
+});
+
+test('people still walk with their legs when the device asks for reduced motion', async ({page}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page, 'manager');
+  const walking = async () => page.evaluate(() => { const s = (window as any).seaside; return s.state().walkers.filter((w: any) => w.role !== 'staff' && w.route?.length).map((w: any) => s.walkClip(w.id)).filter(Boolean); });
+  await expect.poll(async () => (await walking()).some((c: any) => /walk$/i.test(c.name) && c.playing), { timeout: 30000 }).toBe(true);
 });
 
 test('job interview: ask, compare two people, choose a job, hire; Not today is free; answers survive a reload', async ({page}) => {

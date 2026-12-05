@@ -16,6 +16,8 @@ export function createAssets(B, scene, manifest, { base = '/assets/', timeoutMs 
     if (textures.has(key)) { const known = textures.get(key); if (!known.isReady()) known._spare?.push(src); else if (src !== known && !scene.materials.some(m => m.diffuseTexture === src)) src.dispose(); return known; }
     // The loader names buffer images "data:" + their path; real data URIs stay as they are.
     const url = /^data:\//.test(src.url) ? src.url.slice(5) : src.url;
+    // An image packed inside a .glb (url like "person.glb#image0") cannot be fetched again; keep it.
+    if (/\.glb#/.test(url)) { textures.set(key, src); return src; }
     // If the image cannot load again, go back to the loader's copy so the shop never waits on it.
     const spare = [src];
     const tex = new B.Texture(url, scene, false, src.invertY, src.samplingMode,

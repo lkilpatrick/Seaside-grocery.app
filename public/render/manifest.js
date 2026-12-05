@@ -33,7 +33,7 @@ export function validateManifest(m, files = null) {
     const ids = Array.isArray(id) ? id : [id];
     for (const i of ids) if (!m.assets[i]) errors.push(`${map}.${key} points at unknown asset ${i}`);
   }
-  for (const [p, info] of Object.entries(m.packs || {})) if (!/^https:\/\/kenney\.nl\//.test(info.url || '') || !/CC0/.test(info.license || '')) errors.push(`pack ${p} needs an official URL and CC0 license`);
+  for (const [p, info] of Object.entries(m.packs || {})) if (!/^https:\/\/(kenney\.nl|quaternius\.com)\//.test(info.url || '') || !/CC0/.test(info.license || '')) errors.push(`pack ${p} needs an official URL and CC0 license`);
   return errors;
 }
 // JSON.parse keeps the last of two equal keys, so look for repeats in the text itself.

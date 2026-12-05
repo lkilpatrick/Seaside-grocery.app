@@ -409,17 +409,30 @@ const HAIRS=[M.hair,material('hair black','#2B2A2E'),material('hair blond','#D9B
 const SHIRTS=[M.coral,M.blue,M.green,M.gold,M.pink,M.mint,material('lilac','#B79BDA'),material('stripe navy','#3E5C8A')];
 const PANTS=[M.pants,material('khaki','#C9AE7C'),material('shorts teal','#2F7F7A'),material('plum','#6B4C6E')];
 const HATS=['none','sun','captain','bucket','none','sun'];
-const staffMaterials=new Map();
-function colorUniform(model,role){
-  const mesh=model.root.getChildMeshes().find(m=>m.name.endsWith(' body-mesh')&&m.material);
-  if(!mesh)return;
-  if(!staffMaterials.has(role)){
-    const mat=mesh.material.clone(role+' uniform');
-    const original=mat.diffuseTexture;
-    mat.diffuseTexture=new B.Texture('/assets/characters/Textures/'+role+'.png',scene,false,original?.invertY,original?.samplingMode,null,()=>{mat.diffuseTexture=original;});
-    staffMaterials.set(role,mat);
+// People share one model per body shape and get their own colours from a tiny palette
+// texture (one pixel per colour, issue: better people). Same look = same material, so a
+// busy shop still draws each person in one call.
+const paletteMaterials=new Map();
+const hexOf=m=>(m?.diffuseColor||m)?.toHexString?.()??null;
+function paintPerson(model,assetId,colors){
+  const a=assets.manifest.assets[assetId],mesh=model.root.getChildMeshes().find(m=>m.material?.diffuseTexture);
+  if(!a?.palette||!mesh)return;
+  const slots=a.palette.map(([name,hex])=>colors[name]||hex),key=assetId+'|'+slots.join(',');
+  if(!paletteMaterials.has(key)){
+    const mat=mesh.material.clone(assetId+' look '+paletteMaterials.size);
+    const tex=new B.DynamicTexture('person palette',{width:8,height:1},scene,false,B.Texture.NEAREST_SAMPLINGMODE);
+    const ctx=tex.getContext();slots.forEach((hex,i)=>{ctx.fillStyle=hex;ctx.fillRect(i,0,1,1);});tex.update(false);
+    tex.wrapU=tex.wrapV=B.Texture.CLAMP_ADDRESSMODE;
+    mat.diffuseTexture=tex;paletteMaterials.set(key,mat);
   }
-  mesh.material=staffMaterials.get(role);
+  for(const m of model.root.getChildMeshes())if(m.material===mesh.material)m.material=paletteMaterials.get(key);
+}
+function lookColors(look,role){
+  const c={Skin:hexOf(look.skin),Face:'#2B211C',Hair:hexOf(look.hair),Pants:hexOf(look.pants)};
+  if(role){const vest=role==='cashier'?hexOf(M.teal):hexOf(CLERK_APRON);c.Vest=vest;c.Hat=vest;}
+  else c.Shirt=hexOf(look.shirt);
+  for(const k in c)if(!c[k])delete c[k];
+  return c;
 }
 function makeCustomer(look,assetId,role){
   const root=node('customer',DOOR.x,0,-7.7);
@@ -437,7 +450,7 @@ function makeCustomer(look,assetId,role){
       clips[role]=group;
     }
     model.animations=Object.values(clips);
-    if(role)colorUniform(model,role);
+    paintPerson(model,assetId,lookColors(look,role));
   }
   const legs=[],armsList=[];
   if(!model){
@@ -1686,20 +1699,24 @@ function managerHint(){
 
 function held(k){return keys.has(k)||[...pressedPointers.values()].includes(k);}
 function playCharacter(c,pose,speed=1){
-  const next=c.clips[reduceMotion?'idle':pose]||c.clips.idle;
+  // People always walk with their legs, even with Reduce motion on: a person gliding in a
+  // frozen pose looked broken (Luke's Mac has Reduce motion on). Reduce motion still calms
+  // the extras: waves and work gestures become a still idle, and the camera never bobs.
+  const calm=reduceMotion&&pose!=='walk'&&pose!=='carryWalk';
+  const next=c.clips[calm?'idle':pose]||c.clips.idle;
   if(!next)return;
-  if(next!==c.clip||c.motionPaused!==reduceMotion){
-    c.motionPaused=reduceMotion;
+  if(next!==c.clip){
     c.clip?.stop();
     c.clip=next;
     next.start(true,speed);
-    if(reduceMotion){next.goToFrame(next.from);next.pause();}
   }else if(Math.abs(next.speedRatio-speed)>.01)next.speedRatio=speed; // keep the stride going, just faster or slower
 }
 // How long someone keeps their walk cycle after their last step in the simulation. People move
 // in 0.1 s game steps, so without this they flickered between walking and standing every few
 // frames, and the walk clip restarted before a single stride finished.
 const WALK_GRACE=.3;
+// Walk clip playback rate at normal walking pace, so feet do not slide on the floor.
+const STRIDE=1.8;
 // Each customer mesh follows its walker in the simulation (which moves in 0.1 s steps),
 // gliding to smooth the motion. After the walker leaves through the door, the mesh
 // takes a few more steps outside and disappears.
@@ -1720,15 +1737,15 @@ function animCustomer(c,dt,realDt=dt){
   const want=walking?Math.atan2(dx,dz):w?(w.heading??c.root.rotation.y):c.root.rotation.y;
   let diff=want-c.root.rotation.y;diff=Math.atan2(Math.sin(diff),Math.cos(diff));c.root.rotation.y+=diff*Math.min(1,dt*(walking?9:6));
   if(c.model){
-    // Legs first: anyone moving walks (a clerk with a box too; there is no carrying-walk clip).
-    const pose=walking?'walk':c.workPose==='carry'?'carry':c.wave>0?'wave':c.workPose||'idle';
+    // Legs first: anyone moving walks; a clerk with a box uses the carrying walk.
+    const pose=walking?(c.workPose==='carry'&&c.clips.carryWalk?'carryWalk':'walk'):c.workPose==='carry'?'carry':c.wave>0?'wave':c.workPose||'idle';
     // The walk clip's stride matches walking pace (faster at 2×).
-    playCharacter(c,pose,walking&&pose==='walk'?1.35*pace/WALK_SPEED:1);
+    playCharacter(c,pose,walking?STRIDE*pace/WALK_SPEED:1);
     c.wave=Math.max(0,c.wave-dt);
     return;
   }
   c.phase=(c.phase||0)+dt*(walking?9*pace/WALK_SPEED:1.8);
-  const swing=walking&&!reduceMotion?Math.sin(c.phase)*.55:0;
+  const swing=walking?Math.sin(c.phase)*.55:0;
   c.legs[0].rotation.x=swing;c.legs[1].rotation.x=-swing;
   c.arms[0].rotation.x=-swing*.8;c.arms[1].rotation.x=swing*.8;
   c.body.position.y=reduceMotion?0:walking?Math.abs(Math.sin(c.phase))*.04:Math.sin(c.phase)*.012;
