@@ -146,6 +146,18 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
 - **Weekly or monthly pay:** new helpers earn the same each day, but are paid on their payday (every 7 or 30 game days). The Staff room shows what they have earned so far and their next payday. If someone leaves, everything they are owed is paid at closing. Helpers hired before this update keep being paid every day.
 - Today's job seekers are now the same people after a reload.
 
+## Smoother shop (v0.27.0)
+From a full playtest on an iPad-sized and a phone-sized screen:
+- **Smooth walking:** people glide at their real walking pace instead of dashing and stopping ten times a second.
+- **No rush during the math:** nobody's patience runs down while the checkout math screen is open, and Day 1's two tutorial shoppers never get tired (they also wait 90 seconds for help instead of 20).
+- **Life-sized checkouts:** counters, belts, screens and signs come down to 78% height so cashiers show above them.
+- **Finer ink:** the comic outlines are 25% thinner.
+- **Easier to read and use:** speech bubbles are twice as big from above; the shelf card closes after Pick 1 and is simpler on Day 1 (no prices yet); in walk-in mode you hear how many are waiting at the register.
+- **Phones:** the shop fills the screen held upright, and today's goal stays on screen.
+- **One money number for kids** at closing time ("Left over"); profit moved to Grown-up details.
+- **Shorter home page:** how to play and the grown-up details fold away.
+- **Fixed:** a Safari error when a person's walk blended in.
+
 ## New people (v0.26.0)
 - **Shoppers and helpers look like people, not blocks:** six cartoon body shapes for shoppers (including an older gentleman) and two for staff, from Quaternius (CC0).
 - **Everyone looks a little different:** each person gets their own skin tone, hair, shirt and trousers. Cashiers wear a teal vest and cap, stock clerks wear orange.

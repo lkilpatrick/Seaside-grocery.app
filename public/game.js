@@ -216,11 +216,15 @@ box('door frame top',0,2.26,-7.36,2.5,.14,.16,M.wood);
 for(const s of [-1,1])box('door frame side',s*1.18,1.1,-7.36,.14,2.2,.16,M.wood);
 const doors=[-1,1].map(s=>{const d=box('sliding door',s*.55,1.1,-7.3,1.08,2.16,.04,M.glass);d.material=material('door glass','#CBEFF0',{alpha:.32});box('door handle',-s*.42,0,-.03,.04,.5,.04,M.metal,d);return {mesh:d,side:s,open:0};});
 // Register and belt, with a readable, live monitor and staged groceries.
+// Counters were sized for the old big-headed characters; the new people are life-sized, so every
+// checkout is drawn at 78% height (DROP is how far the counter top comes down) and cashiers show above it.
+const COUNTER_K=.78,DROP=.24;
 const checkout={x:5.4,z:-3.9};shadow(checkout.x,checkout.z,2.7,1.65);obstacle(checkout.x,checkout.z,2.5,1.30);
 function buildRegister(){
   const pos=node('checkout model',checkout.x,0,checkout.z);
   if(fixtureModel('register',pos)){
-    const basket=node('checkout basket',6.44,1.19,-4.35);
+    pos.scaling.y=COUNTER_K;
+    const basket=node('checkout basket',6.44,1.19-DROP,-4.35);
     basket.scaling.setAll(.6);
     if(!fixtureModel('basket',basket))basket.dispose();
     return;
@@ -234,12 +238,12 @@ function buildRegister(){
   box('scanner glass',5.94,1.19,-3.9,.24,.015,.37,M.dark);
   box('cash register base',6.22,1.20,-4.27,.56,.20,.40,M.white);
 }
-box('monitor stand',6.22,1.45,-4.27,.14,.4,.14,M.dark);
-box('monitor bezel',6.22,1.72,-4.27,.76,.52,.13,M.dark);
+box('monitor stand',6.22,1.45-DROP,-4.27,.14,.4,.14,M.dark);
+box('monitor bezel',6.22,1.72-DROP,-4.27,.76,.52,.13,M.dark);
 const screen=texMaterial('checkout monitor',512,320,()=>{},true);
-panel('monitor face',6.22,1.72,-4.195,.67,.42,screen.material,Math.PI);
-sign('checkout marker','CHECKOUT','PAY HERE',5.4,2.57,-3.9,2.6,.72,Math.PI);
-sign('checkout reverse','CHECKOUT','PAY HERE',5.4,2.57,-3.98,2.6,.72);
+panel('monitor face',6.22,1.72-DROP,-4.195,.67,.42,screen.material,Math.PI);
+sign('checkout marker','CHECKOUT','PAY HERE',5.4,2.57-DROP,-3.9,2.6,.72,Math.PI);
+sign('checkout reverse','CHECKOUT','PAY HERE',5.4,2.57-DROP,-3.98,2.6,.72);
 const marker=mesh('checkout mat','CreateGround',{width:2.8,height:.7},5.4,.021,-2.66,M.teal);
 const beltRoot=node('groceries on belt');
 function monitor(line1,line2){const c=screen.texture.getContext();c.fillStyle='#143d46';c.fillRect(0,0,512,320);c.fillStyle='#9ce0cc';c.font='bold 40px sans-serif';c.fillText('SEASIDE POS',24,65);c.fillStyle='#fff7d5';fitText(c,line1,24,155,464,60,45,26,{lines:1});fitText(c,line2,24,235,464,44,32,20,{lines:1,font:'{px}px sans-serif'});screen.texture.update();}
@@ -359,10 +363,10 @@ function drawShelf(f,root){
 }
 // An extra checkout: a counter with a till, the cashier's side at local +z (see laneSpots).
 function drawCheckout(f,root){
-  if(!fixtureModel('register',root)){box('checkout counter',0,.48,0,2,.96,.8,M.teal,root);box('checkout top',0,.98,0,2.06,.06,.86,M.wood,root);box('till',.5,1.15,.15,.45,.3,.35,M.deep,root);}
-  box('checkout belt',-.35,1.02,0,.9,.03,.5,M.deep,root);
+  {const model=fixtureModel('register',root);if(model)model.root.scaling.y*=COUNTER_K;else{box('checkout counter',0,.37,0,2,.75,.8,M.teal,root);box('checkout top',0,.77,0,2.06,.06,.86,M.wood,root);box('till',.5,.94,.15,.45,.3,.35,M.deep,root);}}
+  box('checkout belt',-.35,1.02-DROP,0,.9,.03,.5,M.deep,root);
   const n=checkoutsOf(S.layout).findIndex(x=>x.id===f.id)+2;
-  sign('checkout sign '+f.id,'CHECKOUT '+n,null,0,2.1,0,1.2,.32,0,'#216361',root);
+  sign('checkout sign '+f.id,'CHECKOUT '+n,null,0,2.1-DROP,0,1.2,.32,0,'#216361',root);
 }
 function drawDecor(f,root){
   if(f.kind==='plant'){const p=plant(0,0);p.parent=root;}
@@ -445,6 +449,9 @@ function makeCustomer(look,assetId,role){
     for(const group of model.animations){
       const role=Object.keys(names).find(key=>group.name===name+' '+names[key]);
       if(!role){group.dispose();continue;}
+      // Blending copies each bone's current value first; a bone with no rotation quaternion yet
+      // (some converted rigs) made Safari throw "null is not an object (s.clone)". Give them one.
+      for(const t of group.targetedAnimations){const n=t.target;if(t.animation.targetProperty==='rotationQuaternion'&&n&&!n.rotationQuaternion)n.rotationQuaternion=B.Quaternion.FromEulerVector(n.rotation||B.Vector3.Zero());}
       group.enableBlending=!reduceMotion;
       group.blendingSpeed=.16;
       clips[role]=group;
@@ -775,7 +782,7 @@ function showCheckout(c){
   $('details').textContent=c.card?'Customer pays by card.':'Customer gives you '+money(c.paid)+'.';
   $('question').textContent=c.card?'Enter the correct total ($):':'How much change should you give ($)?';
   $('answer').inputMode=touchMode.matches?'none':'decimal';$('answer').value='';$('feedback').textContent='';$('feedback').classList.remove('good');$('submit').disabled=false;$('close').disabled=false;
-  clearBelt();basketProducts(S,shopperById(S,c.shopper)).slice(0,6).forEach((p,i)=>{const slot=node('belt item',4.43+(i%3)*.48,1.19,-4.12+Math.floor(i/3)*.42,beltRoot);productModel(products[p],slot,.80);});
+  clearBelt();basketProducts(S,shopperById(S,c.shopper)).slice(0,6).forEach((p,i)=>{const slot=node('belt item',4.43+(i%3)*.48,1.19-DROP,-4.12+Math.floor(i/3)*.42,beltRoot);productModel(products[p],slot,.80);});
   monitor(c.card?'CARD PAYMENT':'CASH PAYMENT',c.card?'ENTER TOTAL':'PAID '+money(c.paid));
   say(meshOf(shopperById(S,c.shopper)),c.card?'💳 Card, please!':'💵 Here you go!');
   overlayOrigins.set($('panel'),document.activeElement);
@@ -855,7 +862,7 @@ function onEvent(e){
     case 'leftEmpty':say(meshOf(e.shopper),'😕 Maybe next time');break;
     case 'arrived':say(meshOf(e.shopper),'⏳ Ready to pay!');break;
     case 'collected':{const p=products[e.product];showHeld(p);tone();toast('Gave '+e.shopper.name+' '+p.name+' • '+money(p.price));say(meshOf(e.shopper),p.emoji+' Thank you!');break;}
-    case 'orderReady':chime([660,880],'sine',.1);say(meshOf(e.shopper),'🛒 Done! To the register');if(S.queue.length===1)toast(e.shopper.name+' is ready to pay! Head to the checkout.',1800);break;
+    case 'orderReady':chime([660,880],'sine',.1);say(meshOf(e.shopper),'🛒 Done! To the register');if(S.queue.length===1)toast(e.shopper.name+' is ready to pay! Head to the checkout.',1800);else if(mode==='walk'&&!S.register.auto)toast('🧾 '+S.queue.length+' waiting at the register',1800);break;
     case 'returned':{const p=products[e.product];const last=S.assisted.at(-1);showHeld(last?products[last.product]:null);tone();toast('Returned '+p.name+' to its shelf.');break;}
     case 'checkoutOpened':showCheckout(e.checkout);break;
     case 'wrongAnswer':$('feedback').textContent=e.hint||'Not quite! Check the prices and try again.';$('feedback').classList.remove('good');tone(false);break;
@@ -922,13 +929,16 @@ function renderMoneyStory(s){
     const rv=document.createElement('div');rv.className='reviews';for(const r of s.reviews){const d=document.createElement('div');d.className='review';const st=document.createElement('small');st.textContent='★'.repeat(r.stars)+'☆'.repeat(5-r.stars);d.append(st,document.createTextNode('“'+r.text+'”'));rv.append(d);}box.append(rv);
     for(const a of s.advice||[]){const d=document.createElement('p');d.className='advice';d.textContent='💡 '+a;box.append(d);}}
   const msg=document.createElement('p');msg.className='money-msg';
-  msg.textContent=s.operating>0?'The shop made '+money(s.operating)+' profit today. Great work!':"Let's try to sell more tomorrow.";
+  // One number for kids: "Left over" above. Profit (which also counts what the groceries cost) lives
+  // in Grown-up details, so the card never shows two different "how much did we make" numbers.
+  msg.textContent=left>0?'Great work! 🎉':"Let's try to sell more tomorrow.";
   if(s.wagesDue>0)msg.textContent+=' There wasn\'t enough to pay everyone: '+money(s.wagesDue)+' is waiting for the next payday.';
   for(const p of s.payday||[])msg.textContent+=' 💰 Payday for '+p.name+': '+money(p.amount)+'!';
   if(s.owedLater>0)msg.textContent+=' The team has earned '+money(s.owedLater)+' that will be paid on their paydays.';
   story.append(msg);
   const det=document.createElement('details');det.className='money-details';const sum=document.createElement('summary');sum.textContent='Grown-up details';det.append(sum);
   const rows=[['Money at the start of the day',s.startCash,'start'],['Sales','+'+money(s.earn),'Money customers paid'],['Cost of the things we sold',(s.cogs?'−':'')+money(s.cogs),'What those things cost us from Harbor Wholesale'],['Gross profit',s.gross,'Sales minus what the things cost'],['Tips','+'+money(s.tips),'Thank-yous from happy customers'],...(s.guide?[['Gifts from your guide','+'+money(s.guide),'Rewards for learning something new']]:[]),['Wages',(s.todayWages?'−':'')+money(s.todayWages),'Paid to helpers for their time today'+(s.wages!==s.todayWages?' ('+money(s.wages)+' paid now)':'')],['Operating profit',s.operating,'What the shop really earned today'],['Stock bought',(s.supplies?'−':'')+money(s.supplies),"Cash spent on boxes. Not a cost yet: it's still on the shelves"],['Building and upgrades',(s.building+s.upgrades?'−':'')+money(s.building+s.upgrades),'Things the shop keeps'],['Money at the end of the day',s.endCash,'end']];
+  rows.push(['Profit today',s.operating,'Sales and tips, minus what the things cost and today\'s wages']);
   for(const [k,v,why] of rows){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=typeof v==='number'?money(v):v;row.append(a,b);row.title=why;det.append(row);
     if(why&&!['start','end'].includes(why)){const n=document.createElement('small');n.className='money-why';n.textContent=why;det.append(n);}}
   const chk=document.createElement('p');chk.className='money-check';chk.textContent=s.reconciles?'✓ Start + money in − money out = end. It all adds up!':'⚠️ Something does not add up. Please tell a grown-up.';det.append(chk);
@@ -1275,7 +1285,7 @@ function drawNavDebug(){
 }
 // Test fixture: only present when automated tests drive the browser, or with ?fixture=1.
 if(navigator.webdriver||params.has('fixture')){
-  window.seaside={assets:()=>assets.stats(),look:()=>({drawn:drawnLook.isOn(),outlines:drawnLook.hasOutlines()}),fitBubble:text=>{const c=document.createElement('canvas').getContext('2d');return fitText(c,text,256,78,440,120,58,28);},walkClip:id=>{const m=people.get(id);return m?.clip?{name:m.clip.name,playing:m.clip.isPlaying,speed:m.clip.speedRatio,walkFor:m.walkFor}:null;},
+  window.seaside={assets:()=>assets.stats(),look:()=>({drawn:drawnLook.isOn(),outlines:drawnLook.hasOutlines()}),fitBubble:text=>{const c=document.createElement('canvas').getContext('2d');return fitText(c,text,256,78,440,120,58,28);},walkClip:id=>{const m=people.get(id);return m?.clip?{name:m.clip.name,playing:m.clip.isPlaying,speed:m.clip.speedRatio,walkFor:m.walkFor,x:m.x,z:m.z}:null;},
     state:()=>JSON.parse(JSON.stringify(S)),
     staffMesh:id=>{const w=workerById(S,id);const m=w&&people.get(w.walker);return m?{x:m.x,z:m.z}:null;},
     customerMesh:()=>{const m=meshOf(S.shoppers[0]);return m?{x:m.x,z:m.z}:null;},
@@ -1394,7 +1404,8 @@ const MGR_HOME={alpha:-Math.PI/2,beta:.95,radius:17,x:.4,z:-.6};
 // The camera can look over everything the shop owns plus the plots for sale next to it.
 function clampTarget(){const b=WORLD;mgr.target.x=Math.max(b.minX+1,Math.min(b.maxX-1,mgr.target.x));mgr.target.z=Math.max(b.minZ+.5,Math.min(b.maxZ-1,mgr.target.z));mgr.target.y=0;}
 // Portrait phones look more steeply down so the whole shop fills the tall screen.
-function centerCamera(){const portrait=canvas.clientWidth<canvas.clientHeight;mgr.alpha=MGR_HOME.alpha;mgr.beta=portrait?.58:MGR_HOME.beta;mgr.radius=portrait?18.5:MGR_HOME.radius;mgr.target.set(MGR_HOME.x,0,portrait?-.2:MGR_HOME.z);}
+// Phones held upright look more from above and a little closer, so the shop fills the tall screen.
+function centerCamera(){const portrait=canvas.clientWidth<canvas.clientHeight;mgr.lowerBetaLimit=portrait?.3:.55;mgr.alpha=MGR_HOME.alpha;mgr.beta=portrait?.34:MGR_HOME.beta;mgr.radius=portrait?15.5:MGR_HOME.radius;mgr.target.set(MGR_HOME.x,0,portrait?-.2:MGR_HOME.z);}
 // Walls between the camera and the shop are hidden, like a dollhouse with one side open.
 function updateCutaway(){
   const p=mgr.position,manager=mode==='manager';
@@ -1453,23 +1464,24 @@ function renderSelection(){
     const p=products[f.product];
     const who=S.shoppers.find(x=>isHelpable(x)&&x.todo.includes(f.product));
     const need=who?countOf(who.todo,f.product):0;
-    title=p.emoji+' '+p.name;text=money(priceOf(S,f.product))+' each · '+st.onShelf+' of '+st.capacity+' on the shelf · '+st.storeroom+' in the storeroom'+(st.incoming?' · 📦 '+st.incoming+' on the way':'')+(who?' · '+who.name+' needs '+need+' more':'');
+    title=p.emoji+' '+p.name;text=money(priceOf(S,f.product))+' each · '+st.onShelf+' of '+st.capacity+' on the shelf'+(S.day>1?' · '+st.storeroom+' in the storeroom':'')+(st.incoming?' · 📦 '+st.incoming+' on the way':'')+(who?' · '+who.name+' needs '+need+' more':'');
     // A row of little squares: one per slot, filled when there is something in it.
     const bar=document.createElement('div');bar.className='stock-bar';bar.setAttribute('role','img');bar.setAttribute('aria-label',st.onShelf+' of '+st.capacity+' on the shelf');
     for(let i=0;i<st.capacity;i++){const c=document.createElement('i');c.className=i<st.onShelf?'full':i<st.onShelf+st.incoming?'coming':'';bar.append(c);}
     actions.append(bar);
     // Price tag: − and + in 25¢ steps, with how shoppers will feel and what the shop keeps.
-    {const price=priceOf(S,f.product),r=priceRange(f.product),feel=reactionTo(S,f.product),row=document.createElement('div');row.className='price-row';
+    // Day 1 keeps the card simple: prices and the clerk tip come from Day 2 on.
+    if(S.day>1){const price=priceOf(S,f.product),r=priceRange(f.product),feel=reactionTo(S,f.product),row=document.createElement('div');row.className='price-row';
       const dn=cardButton('−',()=>{const q=run('setPrice',f.product,price-PRICE_STEP);if(!q.ok)toast(q.reason);},price>r.min);dn.setAttribute('aria-label','Lower the price of '+p.name);
       const up=cardButton('+',()=>{const q=run('setPrice',f.product,price+PRICE_STEP);if(!q.ok)toast(q.reason);},price<r.max);up.setAttribute('aria-label','Raise the price of '+p.name);
       const tag=document.createElement('span');tag.className='price-tag';tag.textContent=REACTION[feel]+' '+money(price);tag.setAttribute('aria-label','Price '+money(price)+', shoppers think it is '+{bargain:'a bargain',fair:'fair',pricey:'pricey',tooPricey:'too pricey'}[feel]);
       const info=document.createElement('small');info.textContent=(price-p.cost>=0?'You keep '+money(price-p.cost)+' each':'You lose '+money(p.cost-price)+' each')+' · suggested '+money(r.suggested);
       row.append(dn,tag,up,info);actions.append(row);}
-    actions.append(cardButton(who?'Pick 1 for '+who.name:'Pick 1',()=>{const slot=freeSlotFor(f.product,f.id);const r=slot?run('collect',slot.id):{ok:false,reason:'That shelf is empty.'};if(!r.ok){toast(r.reason);tone(false);}},!!who&&st.available>0,!!who));
+    actions.append(cardButton(who?'Pick 1 for '+who.name:'Pick 1',()=>{const slot=freeSlotFor(f.product,f.id);const r=slot?run('collect',slot.id):{ok:false,reason:'That shelf is empty.'};if(!r.ok){toast(r.reason);tone(false);}else select(null);},!!who&&st.available>0,!!who));
     const open=S.tasks.find(t=>t.type==='restock'&&t.target===f.id&&['queued','claimed','in-progress'].includes(t.state));
     actions.append(cardButton(open?.state==='queued'&&open.priority>=3?'📦 Restock asked':open&&open.state!=='queued'?'📦 Restocking…':'📦 Restock now',()=>{const r=run('requestRestock',f.id);if(!r.ok){toast(r.reason);tone(false);}},st.empty>st.incoming&&st.storeroom>0&&!(open&&(open.state!=='queued'||open.priority>=3)),!who&&st.onShelf<=st.capacity/2));
     const clerk=S.staff.some(w=>w.role==='clerk'&&w.status!=='leaving');
-    note=!clerk?'No stock clerk yet: hire one from Staff, or walk in and fetch a box from the storeroom.':st.storeroom===0?'The storeroom is out of '+p.name+'. Tap 📦 Order to buy more from '+SUPPLIER+'.':'Your clerk refills shelves when they are half empty.';
+    note=S.day===1?'':!clerk?'No stock clerk yet: hire one from Staff, or walk in and fetch a box from the storeroom.':st.storeroom===0?'The storeroom is out of '+p.name+'. Tap 📦 Order to buy more from '+SUPPLIER+'.':'Your clerk refills shelves when they are half empty.';
   }else if(selected.kind==='guide'){
     title='🦩 Your guide';text='Give your guide a name, a colour and a hat.';
     const f=document.createElement('form');f.className='rename';const i=document.createElement('input');i.value=S.guide.name;i.maxLength=12;i.setAttribute('aria-label','Guide name');const sb=document.createElement('button');sb.type='submit';sb.textContent='Save';f.append(i,sb);
@@ -1589,7 +1601,7 @@ function stepTween(dt){
   setPose({alpha:a.alpha+(b.alpha-a.alpha)*k,beta:a.beta+(b.beta-a.beta)*k,radius:a.radius+(b.radius-a.radius)*k,x:a.x+(b.x-a.x)*k,z:a.z+(b.z-a.z)*k});updateCutaway();
   if(tween.t>=1){const done=tween.done;tween=null;done();}
 }
-const closeTo=(x,z)=>({alpha:mgr.alpha,beta:mgr.lowerBetaLimit,radius:mgr.lowerRadiusLimit,x,z});
+const closeTo=(x,z)=>({alpha:mgr.alpha,beta:Math.max(.55,mgr.lowerBetaLimit),radius:mgr.lowerRadiusLimit,x,z});
 function takeControl(id){
   const worker=workerById(S,id),w=worker&&S.walkers.find(x=>x.id===worker.walker);
   if(!w||tween||modalOpen())return;
@@ -1715,12 +1727,15 @@ function playCharacter(c,pose,speed=1){
 // in 0.1 s game steps, so without this they flickered between walking and standing every few
 // frames, and the walk clip restarted before a single stride finished.
 const WALK_GRACE=.3;
+const BUBBLE_BIG=2;
 // Walk clip playback rate at normal walking pace, so feet do not slide on the floor.
 const STRIDE=1.8;
 // Each customer mesh follows its walker in the simulation (which moves in 0.1 s steps),
 // gliding to smooth the motion. After the walker leaves through the door, the mesh
 // takes a few more steps outside and disappears.
 function animCustomer(c,dt,realDt=dt){
+  // Speech bubbles read from above: twice the size in manager view (playtest: too small to read).
+  {const big=mode==='manager'?BUBBLE_BIG:1;if(c.bubble.scaling.x!==big){c.bubble.scaling.setAll(big);c.bubble.position.y=2.32+(big-1)*.3;}}
   // Picked up by the Helping Hand: dangle above the floor and wiggle.
   if(c.carried){c.root.position.set(c.x,.75,c.z);if(c.model){playCharacter(c,'wave');return;}c.phase=(c.phase||0)+dt*14;c.legs[0].rotation.x=Math.sin(c.phase)*.6;c.legs[1].rotation.x=-Math.sin(c.phase)*.6;return;}
   const w=S.walkers.find(x=>x.id===c.walkerId);
@@ -1728,13 +1743,25 @@ function animCustomer(c,dt,realDt=dt){
   if(w){tx=w.x;tz=w.z;state=w.state;c.simState=state;}
   else{tx=DOOR.x;tz=-7.9;state='leave';c.simState='gone';if(Math.hypot(c.x-tx,c.z-tz)<.05){c.state='gone';return;}}
   // Walking comes from the simulation: did this person's walker move since the last frame?
-  if(c.simX===undefined||Math.abs(tx-c.simX)>1e-4||Math.abs(tz-c.simZ)>1e-4){if(c.simX!==undefined)c.walkFor=WALK_GRACE;c.simX=tx;c.simZ=tz;}
-  else c.walkFor=Math.max(0,(c.walkFor||0)-realDt);
+  if(c.simX===undefined||Math.abs(tx-c.simX)>1e-4||Math.abs(tz-c.simZ)>1e-4){
+    if(c.simX!==undefined)c.walkFor=WALK_GRACE;
+    c.prevX=c.simX??tx;c.prevZ=c.simZ??tz;c.simX=tx;c.simZ=tz;c.simT=S.time;
+  }else{
+    c.walkFor=Math.max(0,(c.walkFor||0)-realDt);
+    if(S.time-(c.simT??0)>=simClock.step-1e-6){c.prevX=tx;c.prevZ=tz;}
+  }
+  // Draw people between their last two simulation positions, by how far the clock is into the
+  // next 0.1 s step, so they move smoothly at any frame rate.
+  if(w&&c.prevX!==undefined&&Math.hypot(tx-c.prevX,tz-c.prevZ)<1){const a=Math.min(1,Math.max(0,simClock.carry/simClock.step));tx=c.prevX+(tx-c.prevX)*a;tz=c.prevZ+(tz-c.prevZ)*a;}
   const pace=WALK_SPEED*simClock.speed*(w?.speed||1);
-  const dx=tx-c.x,dz=tz-c.z,d=Math.hypot(dx,dz),max=Math.max(2.4,pace*1.6)*realDt,walking=c.walkFor>0||d>.05;
+  // Glide at the person's own walking pace. The simulation moves people in 0.1 s steps; chasing
+  // each step faster than walking pace made bodies dash and stop ten times a second (choppy).
+  // Walking at pace keeps a small steady lag; only a bigger gap (a teleport, a speed change) is caught up.
+  const dx=tx-c.x,dz=tz-c.z,d=Math.hypot(dx,dz),walking=c.walkFor>0||d>.05;
+  const max=(pace*1.25+Math.max(0,d-.3)*6)*realDt+(d>3?d:0);
   if(d>max){c.x+=dx/d*max;c.z+=dz/d*max;}else{c.x=tx;c.z=tz;}
   c.root.position.set(c.x,0,c.z);
-  const want=walking?Math.atan2(dx,dz):w?(w.heading??c.root.rotation.y):c.root.rotation.y;
+  const want=walking&&d>.03?Math.atan2(dx,dz):walking?c.root.rotation.y:w?(w.heading??c.root.rotation.y):c.root.rotation.y;
   let diff=want-c.root.rotation.y;diff=Math.atan2(Math.sin(diff),Math.cos(diff));c.root.rotation.y+=diff*Math.min(1,dt*(walking?9:6));
   if(c.model){
     // Legs first: anyone moving walks; a clerk with a box uses the carrying walk.

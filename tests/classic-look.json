@@ -1,0 +1,9 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://127.0.0.1:8000",
+      "localStorage": [{ "name": "seaside-groceries-settings-v1", "value": "{\"classic\":true}" }]
+    }
+  ]
+}
