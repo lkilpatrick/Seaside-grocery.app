@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { validateManifest, duplicateIds } from '../public/render/manifest.js';
+import { createAssets } from '../public/render/assets.js';
+import { checkAssets } from '../scripts/check-assets.mjs';
+import { PRODUCTS } from '../public/sim/catalog.js';
+
+const manifest = JSON.parse(readFileSync(new URL('../public/assets/manifest.json', import.meta.url)));
+
+test('the asset registry, files, budgets and licences agree', () => {
+  const { errors, total } = checkAssets();
+  assert.deepEqual(errors, []);
+  assert.ok(total < manifest.budget.totalBytes);
+  // Every product has a model or a written reason to keep its drawn shape.
+  for (const p of PRODUCTS) assert.ok(manifest.products[p.type] || manifest.fallbacks[p.type], p.type);
+});
+
+test('the validator catches bad entries', () => {
+  const bad = structuredClone(manifest);
+  bad.assets['product.apple'].scale = -1;
+  bad.assets['product.apple'].offset = [0, 'x', 0];
+  bad.assets['product.banana'].pack = 'nope';
+  bad.products.milk = 'product.nothing';
+  const errors = validateManifest(bad, { 'products/apple.glb': 10 });
+  for (const bit of ['apple: scale', 'apple: offset', 'banana: unknown pack', 'milk points at unknown', 'missing file products/banana.glb']) assert.ok(errors.some(e => e.includes(bit)), bit);
+  assert.ok(validateManifest(bad, { 'products/apple.glb': 900000 }).some(e => e.includes('over the products budget')));
+  assert.deepEqual(duplicateIds('{\n  "assets": {\n    "product.a": {},\n    "product.a": {}\n  }\n}'), ['product.a']);
+});
+
+// A pretend Babylon: enough to count requests and make copies.
+function fakeBabylon({ fail = new Set(), delay = 0 } = {}) {
+  const calls = [];
+  class Node { constructor(n) { this.name = n; this.parent = null; this.scaling = { setAll: v => { this.scale = v; } }; this.rotation = {}; this.position = { set: (...p) => { this.pos = p; } }; this.children = []; } getChildMeshes() { return this.children; } }
+  const B = {
+    PBRMaterial: class {}, StandardMaterial: class {}, TransformNode: Node,
+    SceneLoader: {
+      IsPluginForExtensionAvailable: () => true,
+      LoadAssetContainerAsync: async (dir, file) => {
+        calls.push(dir + file);
+        if (delay) await new Promise(r => setTimeout(r, delay));
+        if (fail.has(file)) throw new Error('404');
+        return { materials: [], meshes: [], instantiateModelsToScene: () => ({ rootNodes: [new Node(file)], animationGroups: [], skeletons: [] }) };
+      },
+    },
+  };
+  return { B, calls };
+}
+
+test('one request per model, copies share it, failures fall back quietly', async () => {
+  const { B, calls } = fakeBabylon({ fail: new Set(['banana.glb']) });
+  const warnings = [];
+  const a = createAssets(B, {}, manifest, { warn: m => warnings.push(m) });
+  await a.preload(['product.apple', 'product.apple', 'product.banana', 'product.bread', 'product.bread-round']);
+  await a.load('product.apple');
+  assert.equal(calls.filter(c => c.endsWith('apple.glb')).length, 1);
+  assert.ok(a.has('product.apple') && !a.has('product.banana'));
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /banana\.glb/);
+  const parent = new B.TransformNode('slot');
+  const one = a.instantiate('product.apple', parent), two = a.instantiate('product.apple', parent);
+  assert.notEqual(one.root, two.root);
+  assert.equal(one.root.scale, manifest.assets['product.apple'].scale);
+  assert.equal(a.instantiate('product.banana', parent), null);
+  assert.equal(a.stats().requests, 4);
+});
+
+test('a slow model never holds up opening the shop', async () => {
+  const { B } = fakeBabylon({ delay: 300 });
+  const a = createAssets(B, {}, manifest, { timeoutMs: 50, warn: () => {} });
+  const t = Date.now();
+  await a.preload(['product.apple'], 100);
+  assert.ok(Date.now() - t < 250);
+  assert.equal(a.has('product.apple'), false);
+});
+
+test('without the glTF loader the drawn shapes stay', async () => {
+  const { B } = fakeBabylon();
+  B.SceneLoader.IsPluginForExtensionAvailable = () => false;
+  const a = createAssets(B, {}, manifest, { warn: () => {} });
+  await a.preload(['product.apple']);
+  assert.equal(a.has('product.apple'), false);
+});

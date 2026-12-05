@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "conventions": "1 unit is 1 metre. +y is up. Each model rests on y=0 at its own origin (centre of its base) before scale, rotationY (radians) and offset [x,y,z] in metres are applied. Logical positions (slots, ports, footprints) always come from the simulation, never from mesh bounds.",
+  "assets": {
+    "product.apple": { "url": "products/apple.glb", "pack": "food-kit", "file": "Models/GLB format/apple.glb", "scale": 1.7, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.33, 0.32, 0.33], "tris": 136 },
+    "product.banana": { "url": "products/banana.glb", "pack": "food-kit", "file": "Models/GLB format/banana.glb", "scale": 0.8, "rotationY": 1.5708, "offset": [0, 0, 0], "bounds": [0.11, 0.16, 0.5], "tris": 104 },
+    "product.bread": { "url": "products/loaf.glb", "pack": "food-kit", "file": "Models/GLB format/loaf.glb", "scale": 0.7, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.41, 0.31, 0.26], "tris": 116 },
+    "product.bread-round": { "url": "products/loaf-round.glb", "pack": "food-kit", "file": "Models/GLB format/loaf-round.glb", "scale": 0.6, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.46, 0.18, 0.31], "tris": 116 },
+    "product.milk": { "url": "products/carton.glb", "pack": "food-kit", "file": "Models/GLB format/carton.glb", "scale": 0.76, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.17, 0.45, 0.17], "tris": 94 },
+    "product.peas": { "url": "products/can-open.glb", "pack": "food-kit", "file": "Models/GLB format/can-open.glb", "scale": 0.95, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.28, 0.39, 0.28], "tris": 216 },
+    "product.icecream": { "url": "products/ice-cream-cup.glb", "pack": "food-kit", "file": "Models/GLB format/ice-cream-cup.glb", "scale": 1.8, "rotationY": 0, "offset": [0, 0, 0], "bounds": [0.36, 0.32, 0.42], "tris": 68 },
+    "product.fish": { "url": "products/fish.glb", "pack": "food-kit", "file": "Models/GLB format/fish.glb", "scale": 0.7, "rotationY": 1.5708, "offset": [0, 0, 0], "bounds": [0.14, 0.23, 0.43], "tris": 233 }
+  },
+  "products": {
+    "apple": "product.apple",
+    "banana": "product.banana",
+    "bread": "product.bread",
+    "milk": "product.milk",
+    "peas": "product.peas",
+    "icecream": "product.icecream",
+    "fish": "product.fish"
+  },
+  "fallbacks": {
+    "shirt": "No folded T-shirt in Food Kit, Mini Market or Mini Characters. Keeps the procedural folded tee.",
+    "sunscreen": "No sunscreen bottle in the approved packs. Keeps the procedural coral bottle."
+  },
+  "packs": {
+    "food-kit": { "name": "Kenney Food Kit", "version": "2.0", "url": "https://kenney.nl/assets/food-kit", "license": "CC0 1.0" },
+    "mini-market": { "name": "Kenney Mini Market", "version": "1.0", "url": "https://kenney.nl/assets/mini-market", "license": "CC0 1.0" },
+    "mini-characters": { "name": "Kenney Mini Characters", "version": "2.0", "url": "https://kenney.nl/assets/mini-characters", "license": "CC0 1.0" }
+  },
+  "budget": { "productBytes": 100000, "fixtureBytes": 500000, "characterBytes": 1000000, "totalBytes": 5000000 }
+}

@@ -1,5 +1,6 @@
 import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
-(() => {
+import { createAssets } from './render/assets.js';
+(async () => {
 'use strict';
 const $ = id => document.getElementById(id);
 const canvas = $('game');
@@ -119,8 +120,12 @@ function plant(x,z){const p=node('potted plant',x,0,z);cylinder('pot',0,.24,0,.4
 plant(-7,6.5);plant(7,6.5);plant(-7,-6.6);
 box('entry mat',0,.02,-6.7,3.3,.04,1.0,M.deep);sign('entry sign','WELCOME','FRESH FOOD & FRIENDLY FACES',0,2.58,-7.35,4.4,.75,Math.PI);
 const products=PRODUCTS;
+// Curated Kenney models replace the drawn shapes when they load (see docs/assets.md).
+let assets={has:()=>false,instantiate:()=>null,stats:()=>({off:true}),manifest:{products:{}}};
 function productModel(p,parent,scale=1){
   const o=node(p.name+' model',0,0,0,parent);o.scaling.setAll(scale);
+  const asset=assets.manifest.products?.[p.type];
+  if(asset&&assets.has(asset)&&assets.instantiate(asset,o,p.name))return o;
   switch(p.type){
     case 'apple': sphere('apple',0,.18,0,.32,.33,.32,M.red,o);cylinder('stem',0,.36,0,.025,.035,.08,M.edge,o,8);{const leaf=sphere('apple leaf',.055,.39,0,.14,.035,.07,M.green,o);leaf.rotation.z=.35;}break;
     case 'bread': box('paper band',0,.11,0,.35,.14,.31,M.breadLight,o);sphere('loaf',0,.16,0,.36,.28,.33,M.bread,o);for(let i=-1;i<=1;i++){const slit=box('loaf score',i*.08,.29,0,.035,.02,.14,M.breadLight,o);slit.rotation.y=.35;}break;
@@ -1037,7 +1042,7 @@ function drawNavDebug(){
 }
 // Test fixture: only present when automated tests drive the browser, or with ?fixture=1.
 if(navigator.webdriver||params.has('fixture')){
-  window.seaside={
+  window.seaside={assets:()=>assets.stats(),
     state:()=>JSON.parse(JSON.stringify(S)),
     staffMesh:id=>{const w=workerById(S,id);const m=w&&people.get(w.walker);return m?{x:m.x,z:m.z}:null;},
     customerMesh:()=>{const m=meshOf(S.shoppers[0]);return m?{x:m.x,z:m.z}:null;},
@@ -1511,6 +1516,12 @@ window.addEventListener('resize',resize);resize();
 if(params.get('guide')==='skip'||(navigator.webdriver&&!params.has('guide')&&!loaded.progress?.guide))Cmd.skipGuide(S);if(params.get('guide')==='replay')Cmd.replayGuide(S);
 // Use a guide link once: reloading the page must not start the lessons again.
 if(params.has('guide')){persist();try{const u=new URL(location.href);u.searchParams.delete('guide');history.replaceState(null,'',u);}catch(_){}}
+// Load the curated models first (bounded), so shelves start with them. Any failure keeps the drawn shapes.
+if(params.get('assets')!=='off'){try{
+  const r=await Promise.race([fetch('/assets/manifest.json'),new Promise((_,no)=>setTimeout(()=>no(new Error('manifest timeout')),5000))]);
+  if(!r.ok)throw new Error('manifest '+r.status);
+  assets=createAssets(B,scene,await r.json());await assets.preload(Object.values(assets.manifest.products||{}),8000);
+}catch(e){console.warn('Drawing the shop without curated models: '+(e?.message||e));}}
 syncPlots();syncFixtures();applyUpgrades();centerCamera();scene.activeCamera=mgr;document.body.dataset.mode='manager';arms.setEnabled(false);avatarShoes.setEnabled(false);updateCutaway();refresh();
 if(S.day>1)toast('Welcome back! Day '+S.day+': serve '+dayGoal(S)+' customers.',2600);
 else toast('Welcome, manager! Your first shoppers will ask for help. Tap Walk in any time to step inside.',3200);
