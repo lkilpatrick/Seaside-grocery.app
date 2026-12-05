@@ -838,6 +838,8 @@ export function checkPlacement(s, cand, ignoreId = null) {
   if (cand.rot !== 0 && cand.rot !== 90) return { ok: false, reason: 'Turn it a quarter at a time.' };
   if (!Number.isFinite(cand.x) || !Number.isFinite(cand.z)) return { ok: false, reason: 'Choose a spot on the floor.' };
   if (kind.needsProduct && !(Number.isInteger(cand.product) && PRODUCTS[cand.product])) return { ok: false, reason: 'Choose what the shelf will sell.' };
+  // New shelves need room to grow: buy a new room first (moving the shelves you have is fine).
+  if (cand.kind === 'shelf' && ignoreId == null && (s.layout.plots ?? ['base']).length < 2) return { ok: false, reason: 'Grow your shop first! Buy a new room, then you can add more shelves.', needsRoom: true };
   if (kind.needsProduct && PRODUCTS[cand.product].unlockedBy && !owns(s, PRODUCTS[cand.product].unlockedBy)) return { ok: false, reason: PRODUCTS[cand.product].name + ' needs the ' + unlockName(PRODUCTS[cand.product].unlockedBy) + ' first.' };
   const r = fixtureRect(cand), cells = cellRect(cand);
   const pts = [];

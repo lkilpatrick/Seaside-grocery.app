@@ -1,7 +1,7 @@
 // Buying stock from the supplier (issue #11). Orders are paid for once, when they are placed,
 // and arrive in the storeroom a little later. Everything is whole cents and whole units.
 import { PRODUCTS } from './catalog.js';
-import { STOREROOM_CAP, storeroomCap, productKey, toStoreroom } from './stock.js';
+import { STOREROOM_CAP, storeroomCap, productKey, toStoreroom, fixturesForProduct } from './stock.js';
 import { PLOTS } from './layout.js';
 import { UPGRADES } from './catalog.js';
 import { addToPool } from './economy.js';
@@ -56,6 +56,7 @@ function cleanLines(s, lines) {
     const p = l?.product, cases = l?.cases;
     if (!Number.isInteger(p) || !PRODUCTS[p]) return { error: 'That product is not sold here.' };
     if (!unlocked(s, p)) return { error: PRODUCTS[p].name + ' needs the ' + unlockName(PRODUCTS[p].unlockedBy) + ' first.' };
+    if (!fixturesForProduct(s, p).length) return { error: 'No shelf sells ' + PRODUCTS[p].name.toLowerCase() + ' yet. Build one first.' };
     if (!Number.isInteger(cases) || cases <= 0) return { error: 'Choose at least one box.' };
     merged.set(p, (merged.get(p) ?? 0) + cases);
   }
@@ -143,7 +144,7 @@ export function stepSupply(s, dt, events) {
     s.autoCheckAt = s.time + AUTO_CHECK;
     PRODUCTS.forEach((prod, p) => {
       const a = s.autoOrder.skus[prod.id];
-      if (!a?.on || !unlocked(s, p)) return;
+      if (!a?.on || !unlocked(s, p) || !fixturesForProduct(s, p).length) return;
       if (openOrders(s).some(o => o.auto && o.lines.some(l => l.product === p))) return;
       if ((s.stock.storeroom[prod.id] ?? 0) + incomingUnits(s, p) > a.threshold) return;
       const cost = a.cases * caseCost(p);

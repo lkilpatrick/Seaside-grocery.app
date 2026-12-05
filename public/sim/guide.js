@@ -21,7 +21,7 @@ export const OBJECTIVES = [
   { id: 'hire', day: 2, text: 'Tap Staff and hire a stock clerk to fill the shelves.', highlight: '#staff-btn', done: e => e.type === 'staffHired' && e.worker.role === 'clerk' },
   { id: 'restock', day: 2, text: 'Tap a shelf and press Restock now.', done: e => e.type === 'restockRequested' || (e.type === 'restocked' && !e.worker) },
   { id: 'order', day: 2, text: 'Tap Order and buy a box from Harbor Wholesale.', highlight: '#order-btn', done: e => e.type === 'orderPlaced' && !e.auto, reward: 300 },
-  { id: 'build', day: 3, text: 'Tap Build and add a shelf or a plant.', highlight: '#build-btn', done: e => e.type === 'fixturePlaced', reward: 500 },
+  { id: 'build', day: 3, text: 'Tap Build and add a plant or a bench.', highlight: '#build-btn', done: e => e.type === 'fixturePlaced', reward: 500 },
   { id: 'profit', day: 3, text: 'Make a profit today: sell more than things cost!', done: e => e.type === 'dayClosed' && e.summary.operating > 0 },
   { id: 'expand', day: 3, text: 'Tap a For sale plot to make your shop bigger.', done: e => e.type === 'plotBought', reward: 1000 },
   { id: 'rating', day: 4, text: 'Make shoppers happy and reach 4 seashells!', highlight: '#rating-btn', done: e => e.type === 'dayClosed' && e.summary.shellsAfter >= 4, reward: 1000 },

@@ -1,6 +1,6 @@
 // A short "What's new" card, shown once after the game updates (issue #20).
 // New players never see it: there is nothing "new" on your first day.
-export const RELEASE = '0.20.0';
+export const RELEASE = '0.21.0';
 export const WHATS_NEW = {
   title: "What's new in your shop",
   items: [
@@ -9,6 +9,8 @@ export const WHATS_NEW = {
     ['⏩', 'Speed up time, or pause, whenever you like.'],
     ['📮', 'Save a shop postcard in Settings to keep your shop safe.'],
     ['🤝', 'Pip now remembers Auto serve when you come back.'],
+    ['🔨', 'Building is easier: tap a spot, then tap it again to place.'],
+    ['🏗️', 'New shops start with three shelves. Buy a new room to add more!'],
   ],
 };
 export const SEEN_KEY = 'seaside-groceries-seen-release';
