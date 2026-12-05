@@ -64,6 +64,14 @@ Every product now belongs to a department (Produce, Bakery, Chilled, Pantry, Clo
 
   Combined bonuses are capped.
 
+## Meet your guide (v0.14.0)
+- **Pelly the pelican:** shows new managers around, one short sentence at a time, and highlights the button to press.
+  - The steps: look around, tap a shelf, help a shopper, serve at the register, turn on Auto serve, become Pip and come back, finish the day. Later: hire a clerk, restock, order, build, make a profit, grow the shop, and reach 4 shells.
+  - Some steps come with a small reward, paid only once.
+  - The Staff, Order and Build buttons appear when Pelly gets to them.
+- **Make Pelly yours:** tap Pelly to change the name, colour and hat, turn the guide off, or start the lessons again. The home page also has links to play with the guide from the start, or skip it.
+- **Practice the math:** on the home page, with no timer: one price, adding up, or giving change. Wrong answers get a hint, and 5 right earns a sticker. Nothing about the player is collected; everything stays on the device.
+
 ## Development
 The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) and the 3D view in `public/game.js`. See `docs/architecture.md`.
 

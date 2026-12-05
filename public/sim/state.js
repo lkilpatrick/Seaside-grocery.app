@@ -8,6 +8,7 @@ import { newStock, stockSnapshot, SAVE_MAX } from './stock.js';
 import { loadOrders, ordersForSave } from './supply.js';
 import { initPool, priceRange } from './economy.js';
 import { REP_START, demandFor, extraGoal, extraShoppers, modifiers } from './reputation.js';
+import { loadGuide, guideForSave } from './guide.js';
 
 export const STATE_VERSION = 2;
 
@@ -29,7 +30,7 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     best: progress?.best ?? 0,
     // Today only.
     tipJar: 0,
-    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, units: {}, visits: [] },
+    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, guide: 0, units: {}, visits: [] },
     // The register (issue #7): Auto serve uses the starter helper until you hire a cashier.
     register: { auto: false, serving: null },
     // Shoppers in the shop today, the line at the register, and items the player handed over.
@@ -72,6 +73,8 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
   s.paidDays = Array.isArray(progress?.paidDays) ? progress.paidDays.filter(Number.isInteger).slice(-10) : [];
   s.lastRescueDay = Number.isInteger(progress?.lastRescueDay) ? progress.lastRescueDay : -99;
   s.dayStartCash = s.cash;
+  // The guide (issue #16): objectives done, skipped or not, and how Mia dressed the guide.
+  s.guide = loadGuide(progress?.guide, !progress);
   // Reputation (issue #15), 0..100, saved; and the parts of the last day's score.
   s.reputation = Number.isInteger(progress?.reputation) ? Math.max(0, Math.min(100, progress.reputation)) : REP_START;
   s.lastReport = progress?.lastReport && typeof progress.lastReport === 'object' ? progress.lastReport : null;
@@ -185,7 +188,7 @@ export function progressOf(s) {
     staff: s.staff.filter(w => w.status !== 'leaving').map(w => ({ id: w.id, name: w.name, role: w.role, trait: w.trait, station: w.station, starter: w.starter, look: w.look })),
     staffGranted: s.staffGranted, nextStaffId: s.nextStaffId,
     stock: s.bankedStock,
-    reputation: s.reputation, lastReport: s.lastReport,
+    reputation: s.reputation, lastReport: s.lastReport, guide: guideForSave(s.guide),
     prices: { ...s.prices }, wagesDue: s.wagesDue, paidDays: [...s.paidDays], lastRescueDay: s.lastRescueDay,
     layout: layoutForSave(s.layout),
     plots: (s.layout.plots ?? []).filter(id => id !== 'base'),

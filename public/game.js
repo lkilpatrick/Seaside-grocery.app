@@ -1,4 +1,4 @@
-import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
+import { PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -530,6 +530,28 @@ function barLabel(id,icon,text){const b=$(id);if(b.dataset.label===icon+text)ret
 function shellsHtml(n){const f=document.createDocumentFragment();for(let i=0;i<5;i++){const e=document.createElement('span');e.textContent='🐚';if(i>=n)e.className='dim';f.append(e);}return f;}
 function refreshRating(){const n=shellsFor(S.reputation),b=$('rating-btn');if(b.dataset.n!==String(n)){b.dataset.n=String(n);b.replaceChildren(shellsHtml(n));b.setAttribute('aria-label','Shop rating: '+n+' of 5 shells. Tap to see why.');}}
 $('rating-btn').onclick=()=>{if(mode==='manager'&&!building)select({kind:'rating'});};
+// ---- The guide (issue #16) ----
+const HAT_EMOJI={none:'',captain:'🧢',sun:'👒',crown:'👑',bucket:'🎩'};
+// Buttons inside cards are found by their words, so the guide can point at them.
+const CARD_TARGET={help:/^Pick 1/,serve:/^Serve customer/,auto:/^Auto serve: Off/,possess:/Take control/,restock:/Restock now/};
+let guideGlow=null,guideLooked=false;
+function guideFace(el){el.style.setProperty('--guide',S.guide.color);el.querySelector('.hat').textContent=HAT_EMOJI[S.guide.hat]??'';}
+function refreshGuide(){
+  const o=currentObjective(S),box=$('guide');
+  for(const [id,tool] of [['staff-btn','staff'],['order-btn','order'],['build-btn','build']])$(id).hidden=!toolShown(S,tool);
+  box.hidden=!o||modalOpen();
+  if(o){if($('guide-text').textContent!==o.text){$('guide-text').textContent=o.text;$('guide-name').textContent=S.guide.name+':';}guideFace($('guide-face'));}
+  // Point at the button the step needs (a bar button, or a button on the open card).
+  let target=null;
+  if(o){if(o.highlight&&o.highlight!=='canvas')target=document.querySelector(o.highlight);
+    const re=CARD_TARGET[o.id];if(re)target=[...document.querySelectorAll('#sel-actions button')].find(b=>re.test(b.textContent))||target;
+    if(o.id==='possess'&&!target&&selected?.kind==='register')target=[...document.querySelectorAll('#sel-actions button')].find(b=>/🧾/.test(b.textContent));}
+  if(target&&target.offsetParent===null)target=null;
+  if(guideGlow!==target){guideGlow?.classList.remove('guide-glow');target?.classList.add('guide-glow');guideGlow=target;}
+}
+function guideSignal(name){const o=currentObjective(S);if(o&&((name==='looked'&&o.id==='look')||(name==='shelf'&&o.id==='shelf')))run('noteGuide',name);}
+function cardGuide(){const o=currentObjective(S);if(!o)return null;const d=document.createElement('div');d.className='card-guide';const f=document.createElement('span');f.className='guide-face';const b=document.createElement('span');b.className='beak';const h=document.createElement('span');h.className='hat';f.append(b,h);guideFace(f);const t=document.createElement('span');t.textContent=S.guide.name+': '+o.text;d.append(f,t);return d;}
+$('guide-face').onclick=()=>{if(mode==='manager'&&!building)select({kind:'guide'});};
 function refresh(){
   $('money').textContent=money(S.cash);$('sales').textContent=String(S.today.sales);$('day').textContent=String(S.day);$('goal').textContent=String(dayGoal(S));$('tips').textContent=money(S.tipJar);
   const fb=F()?.basket??[],waiting=S.queue.length;
@@ -538,7 +560,7 @@ function refresh(){
   barLabel('staff-btn','👥','Staff ('+S.staff.filter(w=>w.status!=='leaving').length+')');
   {const n=openOrders(S).length;barLabel('order-btn','📦',n?'Order · 🚚'+n:'Order');$('order-btn').setAttribute('aria-label',n?'Order stock, '+n+' on the way':'Order stock');}
   $('undo').disabled=!canUndo()||!!S.checkout?.open;
-  refreshRating();updateOrder();updateMood();syncShelves();if(selected)renderSelection();monitor('IN LINE: '+waiting,validOrder()?'READY TO PAY':S.shoppers.length?'SHOPPING…':'NEXT CUSTOMER');
+  refreshRating();refreshGuide();updateOrder();updateMood();syncShelves();if(selected)renderSelection();monitor('IN LINE: '+waiting,validOrder()?'READY TO PAY':S.shoppers.length?'SHOPPING…':'NEXT CUSTOMER');
 }
 function clearBelt(){for(const child of beltRoot.getChildren())child.dispose();}
 function clearHeld(){for(const child of carried.getChildren())child.dispose();}
@@ -668,6 +690,11 @@ function onEvent(e){
     case 'autoOrderSkipped':toast('Auto-order skipped '+products[e.product].name+': it would go below the money you keep.',2600);break;
     case 'autoOrderSet':break;
     case 'buildStarted':case 'buildEnded':break;
+    case 'signal':case 'guideChanged':break;
+    case 'guideSkipped':toast('The guide is off. All your tools are showing.',2400);break;
+    case 'guideReplayed':toast(S.guide.name+' will show you around again!',2200);break;
+    case 'objectiveDone':persist();chime([784,988]);if(e.reward)floatText('+'+money(e.reward),'money');
+      toast('🎉 '+S.guide.name+': Great job!'+(e.reward?' Here is '+money(e.reward)+' for the shop.':''),2200);break;
     case 'priceReaction':say(meshOf(e.shopper),REACTION[e.feel]+' '+products[e.product].emoji+(e.feel==='tooPricey'?' too pricey!':''));break;
     case 'priceSet':persist();toast(products[e.product].name+' now '+money(e.price)+' '+REACTION[e.feel]+' '+{bargain:'Shoppers will love it!',fair:'A fair price.',pricey:'A bit pricey: shoppers grumble.',tooPricey:"Too pricey: shoppers won't buy it."}[e.feel],2200);if(selected)renderSelection();break;
     case 'helpingHand':toast('🎁 Harbor Wholesale sent a free box of '+products[e.product].name+' to help you get going!',3200);break;
@@ -737,7 +764,7 @@ function endDay(){
 }
 // The day's money story: three big rows for kids, the full report for grown-ups.
 function renderMoneyStory(s){
-  const box=$('day-stats'),moneyIn=s.earn+s.tips,moneyOut=s.supplies+s.wages+s.building+s.upgrades,left=moneyIn-moneyOut;
+  const box=$('day-stats'),moneyIn=s.earn+s.tips+(s.guide??0),moneyOut=s.supplies+s.wages+s.building+s.upgrades,left=moneyIn-moneyOut;
   const story=document.createElement('div');story.className='money-story';
   for(const [icon,label,v,cls] of [['🪙','Money in',moneyIn,'in'],['🧾','Money out',moneyOut,'out'],[left>=0?'😊':'🌱','Left over',left,left>=0?'good':'low']]){
     const row=document.createElement('div');row.className='money-row '+cls;const a=document.createElement('span');a.textContent=icon+' '+label;const b=document.createElement('strong');b.textContent=(v&&(cls==='out'||(cls==='low'&&left<0))?'−':'')+money(Math.abs(v));row.append(a,b);story.append(row);}
@@ -750,7 +777,7 @@ function renderMoneyStory(s){
   if(s.wagesDue>0)msg.textContent+=' There wasn\'t enough to pay everyone: '+money(s.wagesDue)+' is waiting for the next payday.';
   story.append(msg);
   const det=document.createElement('details');det.className='money-details';const sum=document.createElement('summary');sum.textContent='Grown-up details';det.append(sum);
-  const rows=[['Money at the start of the day',s.startCash,'start'],['Sales','+'+money(s.earn),'Money customers paid'],['Cost of the things we sold',(s.cogs?'−':'')+money(s.cogs),'What those things cost us from Harbor Wholesale'],['Gross profit',s.gross,'Sales minus what the things cost'],['Tips','+'+money(s.tips),'Thank-yous from happy customers'],['Wages',(s.todayWages?'−':'')+money(s.todayWages),'Paid to helpers for their time today'+(s.wages!==s.todayWages?' ('+money(s.wages)+' paid now)':'')],['Operating profit',s.operating,'What the shop really earned today'],['Stock bought',(s.supplies?'−':'')+money(s.supplies),"Cash spent on boxes. Not a cost yet: it's still on the shelves"],['Building and upgrades',(s.building+s.upgrades?'−':'')+money(s.building+s.upgrades),'Things the shop keeps'],['Money at the end of the day',s.endCash,'end']];
+  const rows=[['Money at the start of the day',s.startCash,'start'],['Sales','+'+money(s.earn),'Money customers paid'],['Cost of the things we sold',(s.cogs?'−':'')+money(s.cogs),'What those things cost us from Harbor Wholesale'],['Gross profit',s.gross,'Sales minus what the things cost'],['Tips','+'+money(s.tips),'Thank-yous from happy customers'],...(s.guide?[['Gifts from your guide','+'+money(s.guide),'Rewards for learning something new']]:[]),['Wages',(s.todayWages?'−':'')+money(s.todayWages),'Paid to helpers for their time today'+(s.wages!==s.todayWages?' ('+money(s.wages)+' paid now)':'')],['Operating profit',s.operating,'What the shop really earned today'],['Stock bought',(s.supplies?'−':'')+money(s.supplies),"Cash spent on boxes. Not a cost yet: it's still on the shelves"],['Building and upgrades',(s.building+s.upgrades?'−':'')+money(s.building+s.upgrades),'Things the shop keeps'],['Money at the end of the day',s.endCash,'end']];
   for(const [k,v,why] of rows){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=typeof v==='number'?money(v):v;row.append(a,b);row.title=why;det.append(row);
     if(why&&!['start','end'].includes(why)){const n=document.createElement('small');n.className='money-why';n.textContent=why;det.append(n);}}
   const chk=document.createElement('p');chk.className='money-check';chk.textContent=s.reconciles?'✓ Start + money in − money out = end. It all adds up!':'⚠️ Something does not add up. Please tell a grown-up.';det.append(chk);
@@ -1096,7 +1123,7 @@ $('action').addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!moda
 $('action').addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preventDefault();lastTouchAction=performance.now();interact();}});
 $('action').onclick=e=>{if(e.pointerType!=='touch'&&(e.detail===0||performance.now()-lastTouchAction>500))interact();};
 // ---- Manager view (issue #4): an angled overhead camera over the same shop ----
-let plotConfirm=null;
+let plotConfirm=null,guideSkipConfirm=false;
 let mode='manager',userPaused=false,selected=null,renaming=null,renameDraft=null,byeConfirm=null;
 const mgr=new B.ArcRotateCamera('manager',-Math.PI/2,.95,17,new V(.4,0,-.6),scene);
 mgr.inputs.clear();mgr.minZ=.1;mgr.maxZ=120;mgr.fov=.9;
@@ -1116,6 +1143,7 @@ function updateCutaway(){
 }
 // Screen drag in pixels -> move the camera target across the floor.
 function panBy(dx,dy){
+  if(!guideLooked&&Math.hypot(dx,dy)>4){guideLooked=true;guideSignal('looked');}
   const fx=-Math.cos(mgr.alpha),fz=-Math.sin(mgr.alpha),rx=fz,rz=-fx,k=mgr.radius*.0019;
   mgr.target.x+=(-rx*dx+fx*dy)*k;mgr.target.z+=(-rz*dx+fz*dy)*k;clampTarget();
 }
@@ -1136,12 +1164,12 @@ function selectedPosition(sel){
   if(sel.kind==='customer'){const m=people.get(sel.walker);return m?{x:m.x,z:m.z,w:.9,d:.9}:null;}
   if(sel.kind==='staff'){const w=workerById(S,sel.id);const m=w&&people.get(w.walker);return m?{x:m.x,z:m.z,w:.9,d:.9}:null;}
   if(sel.kind==='storeroom')return {x:STAFF_DOOR.x+.5,z:STAFF_DOOR.z,w:1.1,d:1.6};
-  if(sel.kind==='rating')return {x:checkout.x,z:checkout.z,w:0,d:0};
+  if(sel.kind==='rating'||sel.kind==='guide')return {x:checkout.x,z:checkout.z,w:0,d:0};
   if(sel.kind==='plot'){const r=PLOTS[sel.plot].rect;return {x:(r.minX+r.maxX)/2,z:(r.minZ+r.maxZ)/2,w:r.maxX-r.minX,d:r.maxZ-r.minZ};}
   const f=sel.fixture?S.layout.fixtures.find(x=>x.id===sel.fixture):S.layout.fixtures.find(x=>x.product===sel.product);
   if(!f)return null;const {w,d}=sizeOf(f);return {x:f.x,z:f.z,w:w+.5,d:d+.5};
 }
-function select(sel){plotConfirm=null;selected=sel;renaming=null;renameDraft=null;byeConfirm=null;renderSelection();if(sel)tone();}
+function select(sel){if(sel?.kind==='shelf')setTimeout(()=>guideSignal('shelf'),0);plotConfirm=null;selected=sel;renaming=null;renameDraft=null;byeConfirm=null;renderSelection();if(sel)tone();}
 function freeSlotFor(product,fixture=null){const used=takenSlots(S),empty=new Set(S.stock.empty),ok=i=>i.slot.product===product&&!used.has(i.slot.id)&&!empty.has(i.slot.id);return (fixture&&items.find(i=>ok(i)&&i.slot.fixture===fixture)||items.find(ok))?.slot;}
 function clerkDoing(worker){
   const t=S.tasks.find(x=>x.id===worker.task),f=t&&fixtureById(S,t.target),name=f&&products[f.product].name;
@@ -1179,6 +1207,15 @@ function renderSelection(){
     actions.append(cardButton(open?.state==='queued'&&open.priority>=3?'📦 Restock asked':open&&open.state!=='queued'?'📦 Restocking…':'📦 Restock now',()=>{const r=run('requestRestock',f.id);if(!r.ok){toast(r.reason);tone(false);}},st.empty>st.incoming&&st.storeroom>0&&!(open&&(open.state!=='queued'||open.priority>=3)),!who&&st.onShelf<=st.capacity/2));
     const clerk=S.staff.some(w=>w.role==='clerk'&&w.status!=='leaving');
     note=!clerk?'No stock clerk yet: hire one from Staff, or walk in and fetch a box from the storeroom.':st.storeroom===0?'The storeroom is out of '+p.name+'. Tap 📦 Order to buy more from '+SUPPLIER+'.':'Your clerk refills shelves when they are half empty.';
+  }else if(selected.kind==='guide'){
+    title='🦩 Your guide';text='Give your guide a name, a colour and a hat.';
+    const f=document.createElement('form');f.className='rename';const i=document.createElement('input');i.value=S.guide.name;i.maxLength=12;i.setAttribute('aria-label','Guide name');const sb=document.createElement('button');sb.type='submit';sb.textContent='Save';f.append(i,sb);
+    f.onsubmit=ev=>{ev.preventDefault();const r=run('setGuideLook',{name:i.value});if(!r.ok)toast(r.reason);else persist();renderSelection();};actions.append(f);
+    const cols=document.createElement('div');cols.className='chip-row';for(const c of GUIDE_COLORS){const b=cardButton('',()=>{run('setGuideLook',{color:c});persist();renderSelection();});b.className='swatch';b.style.background=c;b.setAttribute('aria-label','Colour '+c);b.setAttribute('aria-pressed',String(S.guide.color===c));cols.append(b);}actions.append(cols);
+    const hats=document.createElement('div');hats.className='chip-row';for(const h of GUIDE_HATS){const b=cardButton(h==='none'?'No hat':HAT_EMOJI[h],()=>{run('setGuideLook',{hat:h});persist();renderSelection();});b.setAttribute('aria-pressed',String(S.guide.hat===h));b.setAttribute('aria-label',h==='none'?'No hat':h+' hat');hats.append(b);}actions.append(hats);
+    if(!S.guide.skipped){const sk=cardButton(guideSkipConfirm?'Tap again to turn the guide off':'Turn the guide off',()=>{if(!guideSkipConfirm){guideSkipConfirm=true;renderSelection();return;}guideSkipConfirm=false;run('skipGuide');persist();select(null);});sk.classList.add('bye');actions.append(sk);}
+    actions.append(cardButton('Start the lessons again',()=>{run('replayGuide');persist();select(null);}));
+    note='You can turn the guide back on from the home page.';
   }else if(selected.kind==='rating'){
     const n=shellsFor(S.reputation),r=S.lastReport;title='🐚 '+n+(n===1?' shell':' shells')+' · '+S.reputation+' of 100';
     text=r?'Yesterday\'s shoppers gave the shop '+r.score+' out of 100. The rating moves a little towards that each day.':'Shoppers will rate the shop at closing time.';
@@ -1241,7 +1278,8 @@ function renderSelection(){
     text=doing+' · basket '+sh.basket.length+' of '+sh.items.length+(sh.skipped.length?' · could not find '+sh.skipped.map(i=>products[i].emoji).join(' '):'');
   }
   actions.append(cardButton('Close',()=>select(null)));
-  $('sel-title').textContent=title;$('sel-text').textContent=text;$('sel-note').textContent=note;$('sel-note').hidden=!note;card.hidden=false;
+  const gl=selected.kind!=='guide'&&cardGuide();if(gl)actions.prepend(gl);
+  $('sel-title').textContent=title;$('sel-text').textContent=text;$('sel-note').textContent=note;$('sel-note').hidden=!note;card.hidden=false;refreshGuide();
 }
 function updateToggle(){
   const w=mode==='walk'?me():null;
@@ -1469,6 +1507,10 @@ function tick(){
 }
 function resize(){const dpr=touchMode.matches?1:Math.max(1,Math.min(1.4,window.devicePixelRatio||1));engine.setHardwareScalingLevel(1/dpr);engine.resize();cam.fov=canvas.clientWidth<canvas.clientHeight?(touchMode.matches?1.48:1.24):1.12;const portrait=canvas.clientWidth<canvas.clientHeight;mgr.fovMode=portrait?B.Camera.FOVMODE_HORIZONTAL_FIXED:B.Camera.FOVMODE_VERTICAL_FIXED;mgr.fov=portrait?1.25:.9;}
 window.addEventListener('resize',resize);resize();
+// Automated tests run without the guide unless they ask for it (?guide=replay).
+if(params.get('guide')==='skip'||(navigator.webdriver&&!params.has('guide')&&!loaded.progress?.guide))Cmd.skipGuide(S);if(params.get('guide')==='replay')Cmd.replayGuide(S);
+// Use a guide link once: reloading the page must not start the lessons again.
+if(params.has('guide')){persist();try{const u=new URL(location.href);u.searchParams.delete('guide');history.replaceState(null,'',u);}catch(_){}}
 syncPlots();syncFixtures();applyUpgrades();centerCamera();scene.activeCamera=mgr;document.body.dataset.mode='manager';arms.setEnabled(false);avatarShoes.setEnabled(false);updateCutaway();refresh();
 if(S.day>1)toast('Welcome back! Day '+S.day+': serve '+dayGoal(S)+' customers.',2600);
 else toast('Welcome, manager! Your first shoppers will ask for help. Tap Walk in any time to step inside.',3200);

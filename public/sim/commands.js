@@ -18,6 +18,7 @@ import {
   productKey, emptySet, isStocked, stockOf, isLow, transfer, toStoreroom, stockSnapshot,
 } from './stock.js';
 import { stepSupply, unlockName } from './supply.js';
+import { GUIDE_COLORS, GUIDE_HATS } from './guide.js';
 import { REP_START, extraItems, visitOf, dayScore, nextReputation, shellsFor, reviewsFor, suggestionsFor } from './reputation.js';
 import { priceOf, priceRange, reactionTo, wageOf, wagesSoFar, dailyWage, takeFromPool, addToPool, RESCUE, PRICE_STEP } from './economy.js';
 // Supplier commands live in supply.js (issue #11).
@@ -425,7 +426,8 @@ export function closeDay(s) {
   summary.todayWages = todayWages;
   summary.operating = gross + tips - todayWages;
   // Closing reconciliation: start + money in - money out = end, to the cent.
-  summary.reconciles = s.dayStartCash + t.earn + tips - (t.supplies ?? 0) - (t.building ?? 0) - (t.upgrades ?? 0) - paid === s.cash;
+  summary.guide = t.guide ?? 0;
+  summary.reconciles = s.dayStartCash + t.earn + tips + summary.guide - (t.supplies ?? 0) - (t.building ?? 0) - (t.upgrades ?? 0) - paid === s.cash;
   // Reputation: today's score from what really happened, then a gentle step towards it.
   const firstRate = t.sales ? (t.firstTry + (t.autoGood || 0)) / t.sales : 1;
   const { score, part } = dayScore(t.visits, Math.min(1, firstRate));
@@ -447,7 +449,7 @@ export function startDay(s) {
   putAwayBoxes(s);
   s.closed = false; s.dayDone = false; s.checkout = null; s.walkers = []; s.possessed = null; s.shoppers = []; s.queue = []; s.assisted = [];
   s.register.serving = null;
-  s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, units: {}, visits: [] };
+  s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, guide: 0, units: {}, visits: [] };
   // Everyone on the staff starts the new day at their station; jobs from yesterday are gone.
   const roster = s.staff.filter(w => w.status !== 'leaving');
   s.staff = []; s.tasks = [];
@@ -1018,4 +1020,25 @@ function helpingHand(s) {
   toStoreroom(s, p, RESCUE.gift); s.stock.delivered += RESCUE.gift; addToPool(s, p, RESCUE.gift, 0);
   s.lastRescueDay = s.day;
   return { type: 'helpingHand', product: p, units: RESCUE.gift };
+}
+
+// ---- The guide (issue #16) ----
+// Things only the view can see (looking around, tapping a shelf) are passed in as signals.
+export function noteGuide(s, name) {
+  if (!['looked', 'shelf'].includes(name)) return no('Unknown signal.');
+  return ok([{ type: 'signal', name }]);
+}
+export function skipGuide(s) { s.guide.skipped = true; return ok([{ type: 'guideSkipped' }]); }
+export function replayGuide(s) {
+  // Replaying starts the lessons again, but rewards already paid are never paid twice.
+  s.guide.paid = [...new Set([...(s.guide.paid ?? []), ...s.guide.done])];
+  s.guide.done = []; s.guide.skipped = false;
+  return ok([{ type: 'guideReplayed' }]);
+}
+export function setGuideLook(s, { name, color, hat } = {}) {
+  const g = s.guide;
+  if (name != null) { const n = String(name).replace(/[^\p{L}\p{N} '-]/gu, '').trim().slice(0, 12); if (!n) return no('Give your guide a name with letters.'); g.name = n; }
+  if (color != null) { if (!GUIDE_COLORS.includes(color)) return no('Pick one of the colours.'); g.color = color; }
+  if (hat != null) { if (!GUIDE_HATS.includes(hat)) return no('Pick one of the hats.'); g.hat = hat; }
+  return ok([{ type: 'guideChanged' }]);
 }
