@@ -706,7 +706,8 @@
   },
   "fallbacks": {
     "shirt": "No folded T-shirt in Food Kit, Mini Market or Mini Characters. Keeps the procedural folded tee.",
-    "sunscreen": "No sunscreen bottle in the approved packs. Keeps the procedural coral bottle."
+    "sunscreen": "No sunscreen bottle in the approved packs. Keeps the procedural coral bottle.",
+    "book": "Book 1 of Mia Kingtide (The Octopus' Gift) by Luke Kilpatrick: a drawn book with the real cover art from public/art/kingtide."
   },
   "packs": {
     "food-kit": {

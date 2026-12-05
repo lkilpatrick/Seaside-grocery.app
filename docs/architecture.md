@@ -299,6 +299,12 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
   - Leaving moves `owed` into `wagesDue`, which is saved and paid at that closing. A short payday pays what it can and the rest waits in `wagesDue`, as in #14.
 - The view: the Staff room's interview card (`renderInterview` in `game.js`) and the agreement line on each team member.
 
+## Book corner (v0.28.0)
+
+- **Product:** `book` (index 9, appended so existing product indices are unchanged), unlocked by the `bookcorner` upgrade. Upgrades with `needsRoom` refuse until `layout.plots` has a bought room, and the closing-time shop hides them until then. Buying it puts 8 books in the storeroom (like the freezer's first stock).
+- **Art:** `artMaterial()` loads `public/art/kingtide/book1-cover.webp` (Book 1 cover, 256 x 410) for the cover of the drawn book, which lies face up, and `tee-print.webp` (the series logo) for a print on the drawn T-shirt. The shelf card adds a one-line nod for both; 35% of shoppers who pick a book say "Ooh, the octopus one!".
+- **Tests:** `test/release.test.mjs` checks the room requirement, the starter box and building a Storybook shelf.
+
 ## Smoother shop (v0.27.0)
 
 - **Interpolated people:** `animCustomer` keeps each walker's last two simulation positions (`prevX/Z`, `simX/Z`) and draws them at `simClock.carry / simClock.step` between the two, then glides at about walking pace (snaps only past 3 m). Before, bodies chased each 0.1 s step at 2.5 m/s and stopped, which looked choppy at 60 fps.

@@ -72,6 +72,7 @@ function texMaterial(name,w,h,draw,emissive=false){
   if(emissive){m.emissiveTexture=texture;m.emissiveColor=C.White();m.disableLighting=true;}
   return {texture,material:m};
 }
+function artMaterial(name,url){const m=new B.StandardMaterial(name,scene);m.diffuseTexture=new B.Texture(url,scene,false,true);m.specularColor=new C(.05,.05,.05);m.emissiveColor=new C(.12,.12,.12);return m;}
 // Draw text that always fits its box (issue: speech bubble text ran past the edges).
 // Tries one line, shrinking the font down to `min`; then two lines; then cuts it short with "…".
 function fitText(ctx,text,cx,cy,maxW,maxH,max=58,min=26,{lines:maxLines=2,font='bold {px}px sans-serif'}={}){
@@ -141,6 +142,8 @@ function plant(x,z){const p=node('potted plant',x,0,z);cylinder('pot',0,.24,0,.4
 const backCornerPlant=plant(-7,6.5);plant(7,6.5);plant(-7,-6.6);
 box('entry mat',0,.02,-6.7,3.3,.04,1.0,M.deep);sign('entry sign','WELCOME','FRESH FOOD & FRIENDLY FACES',0,2.58,-7.35,4.4,.75,Math.PI);
 const products=PRODUCTS;
+// Mia Kingtide art (Luke's own books): Book 1's cover on storybooks, the series logo on T-shirts.
+const KINGTIDE={book:artMaterial('kingtide book','/art/kingtide/book1-cover.webp'),tee:artMaterial('kingtide tee','/art/kingtide/tee-print.webp')};
 // Curated Kenney models replace the drawn shapes when they load (see docs/assets.md).
 let assets={has:()=>false,instantiate:()=>null,stats:()=>({off:true}),manifest:{products:{}}};
 function productModel(p,parent,scale=1){
@@ -153,7 +156,11 @@ function productModel(p,parent,scale=1){
     case 'milk': box('carton',0,.19,0,.26,.38,.25,M.white,o);box('blue label',0,.15,-.128,.235,.17,.012,M.blue,o);box('blue label back',0,.15,.128,.235,.17,.012,M.blue,o);{const roof=box('folded carton',0,.39,0,.27,.10,.25,M.blue,o);roof.rotation.z=.10;}cylinder('cap',.06,.455,0,.10,.10,.045,M.white,o,12);break;
     case 'banana': for(let i=-1;i<=1;i++){const a=sphere('banana fruit',i*.085,.14,0,.12,.25,.29,M.yellow,o);a.rotation.x=-.65;a.rotation.z=i*.24;const b=sphere('banana tip',i*.085,.24,.1,.08,.17,.13,M.yellow,o);b.rotation.x=.2;}box('banana stems',0,.34,.08,.17,.07,.07,M.edge,o);break;
     case 'peas': cylinder('tin',0,.16,0,.27,.27,.32,M.green,o);cylinder('tin lid',0,.326,0,.28,.28,.025,M.metal,o);cylinder('label band',0,.18,0,.275,.275,.11,M.white,o);for(let i=-1;i<=1;i++)sphere('pea print',i*.065,.18,-.136,.047,.047,.018,M.green,o);break;
-    case 'shirt': box('folded tee',0,.065,0,.37,.13,.31,M.teal,o);box('fold',0,.135,0,.34,.035,.25,M.blue,o);box('tee collar',0,.157,-.045,.12,.018,.09,M.deep,o);break;
+    case 'shirt': box('folded tee',0,.065,0,.37,.13,.31,M.teal,o);box('fold',0,.135,0,.34,.035,.25,M.blue,o);box('tee collar',0,.157,-.045,.12,.018,.09,M.deep,o);
+      // The print on the tee is the Mia Kingtide wave logo (an Easter egg; the shop just calls it a T-shirt).
+      {const pr=panel('tee print',0,.155,.035,.3,.11,KINGTIDE.tee,0,o);pr.rotation.x=Math.PI/2;}break;
+    // Books lie face up, like a display table, so the cover shows from above and from the aisle.
+    case 'book': box('book pages',0,.03,0,.27,.06,.42,M.white,o);box('book spine',-.135,.03,0,.012,.062,.42,M.navy,o);{const c=panel('book cover',0,.062,0,.27,.42,KINGTIDE.book,0,o);c.rotation.x=Math.PI/2;}break;
     case 'sunscreen': cylinder('bottle',0,.17,0,.17,.2,.34,M.coral,o);cylinder('bottle cap',0,.37,0,.09,.11,.07,M.white,o);box('sun label',0,.18,-.095,.15,.13,.01,M.yellow,o);break;
     case 'fish': box('ice tray',0,.035,0,.44,.07,.3,M.white,o);sphere('fish body',0,.13,0,.4,.14,.16,M.blue,o);{const t=sphere('fish tail',.22,.13,0,.1,.13,.04,M.blue,o);t.rotation.z=.4;}sphere('fish eye',-.15,.16,-.07,.035,.035,.02,M.dark,o);break;
     case 'icecream': {const cone=cylinder('cone',0,.13,0,.17,.02,.26,M.bread,o,10);cone.rotation.x=0;sphere('scoop',0,.29,0,.19,.17,.19,M.pink,o);sphere('scoop top',0,.38,0,.14,.13,.14,M.mint,o);sphere('cherry',0,.46,0,.05,.05,.05,M.red,o);}break;
@@ -823,7 +830,7 @@ function onEvent(e){
       if(e.note==='selfService')say(meshOf(e.shopper),"I'll find it myself!");
       else if(e.product!==undefined)say(meshOf(e.shopper),products[e.product].emoji+' ?');
       break;
-    case 'picked':say(meshOf(e.shopper),products[e.product].emoji+' ✓');break;
+    case 'picked':say(meshOf(e.shopper),products[e.product].type==='book'&&Math.random()<.35?'📘 Ooh, the octopus one!':products[e.product].emoji+' ✓');break;
     case 'skipped':say(meshOf(e.shopper),(e.reason==='outOfStock'?'😞 Sold out of ':'🤔 No ')+products[e.product].emoji);break;
     case 'outOfStock':say(meshOf(e.shopper),'😟 No '+products[e.product].emoji+' left?');break;
     case 'restockStarted':break;
@@ -947,6 +954,8 @@ function renderMoneyStory(s){
 function renderShop(){
   const list=$('shop-list');list.replaceChildren();
   for(const u of UPGRADES){
+    // The Book corner only shows up once the shop has grown (a little surprise for later).
+    if(u.needsRoom&&S.layout.plots.length<2&&!owned.has(u.id))continue;
     const has=owned.has(u.id),row=document.createElement('div');row.className='shop-item'+(has?' owned':'');
     const icon=document.createElement('span');icon.className='shop-icon';icon.textContent=u.emoji;
     const text=document.createElement('div');const t=document.createElement('strong');t.textContent=u.name;const d=document.createElement('small');d.textContent=u.desc;text.append(t,d);
@@ -1286,7 +1295,7 @@ function drawNavDebug(){
 // Test fixture: only present when automated tests drive the browser, or with ?fixture=1.
 if(navigator.webdriver||params.has('fixture')){
   window.seaside={assets:()=>assets.stats(),look:()=>({drawn:drawnLook.isOn(),outlines:drawnLook.hasOutlines()}),fitBubble:text=>{const c=document.createElement('canvas').getContext('2d');return fitText(c,text,256,78,440,120,58,28);},walkClip:id=>{const m=people.get(id);return m?.clip?{name:m.clip.name,playing:m.clip.isPlaying,speed:m.clip.speedRatio,walkFor:m.walkFor,x:m.x,z:m.z}:null;},
-    state:()=>JSON.parse(JSON.stringify(S)),
+    state:()=>JSON.parse(JSON.stringify(S)),waitedForHelp:sec=>{for(const sh of S.shoppers)if(sh.state==='waiting-help')sh.helpWait=Math.max(sh.helpWait,sec);},
     staffMesh:id=>{const w=workerById(S,id);const m=w&&people.get(w.walker);return m?{x:m.x,z:m.z}:null;},
     customerMesh:()=>{const m=meshOf(S.shoppers[0]);return m?{x:m.x,z:m.z}:null;},
     forcePayment:type=>{forcedPayment=type;},
@@ -1481,7 +1490,9 @@ function renderSelection(){
     const open=S.tasks.find(t=>t.type==='restock'&&t.target===f.id&&['queued','claimed','in-progress'].includes(t.state));
     actions.append(cardButton(open?.state==='queued'&&open.priority>=3?'📦 Restock asked':open&&open.state!=='queued'?'📦 Restocking…':'📦 Restock now',()=>{const r=run('requestRestock',f.id);if(!r.ok){toast(r.reason);tone(false);}},st.empty>st.incoming&&st.storeroom>0&&!(open&&(open.state!=='queued'||open.priority>=3)),!who&&st.onShelf<=st.capacity/2));
     const clerk=S.staff.some(w=>w.role==='clerk'&&w.status!=='leaving');
-    note=S.day===1?'':!clerk?'No stock clerk yet: hire one from Staff, or walk in and fetch a box from the storeroom.':st.storeroom===0?'The storeroom is out of '+p.name+'. Tap 📦 Order to buy more from '+SUPPLIER+'.':'Your clerk refills shelves when they are half empty.';
+    // Little Mia Kingtide nods, only for people who look closely.
+    const nod=p.type==='book'?"📘 The Octopus' Gift: Mia finds a friend in a tide pool. ":p.type==='shirt'?'👕 Mia Kingtide tees, a local favourite. ':'';
+    note=nod+(S.day===1?'':!clerk?'No stock clerk yet: hire one from Staff, or walk in and fetch a box from the storeroom.':st.storeroom===0?'The storeroom is out of '+p.name+'. Tap 📦 Order to buy more from '+SUPPLIER+'.':'Your clerk refills shelves when they are half empty.');
   }else if(selected.kind==='guide'){
     title='🦩 Your guide';text='Give your guide a name, a colour and a hat.';
     const f=document.createElement('form');f.className='rename';const i=document.createElement('input');i.value=S.guide.name;i.maxLength=12;i.setAttribute('aria-label','Guide name');const sb=document.createElement('button');sb.type='submit';sb.textContent='Save';f.append(i,sb);

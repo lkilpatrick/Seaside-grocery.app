@@ -146,6 +146,11 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
 - **Weekly or monthly pay:** new helpers earn the same each day, but are paid on their payday (every 7 or 30 game days). The Staff room shows what they have earned so far and their next payday. If someone leaves, everything they are owed is paid at closing. Helpers hired before this update keep being paid every day.
 - Today's job seekers are now the same people after a reload.
 
+## Book corner (v0.28.0)
+- **Book corner** ($40): appears in the upgrades once the shop has a new room. It brings a box of 8 storybooks; build a Storybook shelf ($8 each) to sell them.
+- **A quiet nod to the Mia Kingtide books:** the storybooks are Book 1, *Mia Kingtide: The Octopus' Gift*, with the real cover, and the shop's T-shirts carry the Mia Kingtide wave logo. The game never advertises it: you notice it on the shelf, in the shelf card, or when a shopper says "Ooh, the octopus one!"
+- Cover art and logo are from Luke Kilpatrick's own books (`public/art/kingtide/`).
+
 ## Smoother shop (v0.27.0)
 From a full playtest on an iPad-sized and a phone-sized screen:
 - **Smooth walking:** people glide at their real walking pace instead of dashing and stopping ten times a second.

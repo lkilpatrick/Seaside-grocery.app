@@ -498,6 +498,7 @@ export function buyUpgrade(s, id) {
   const u = UPGRADES.find(x => x.id === id);
   if (!u) return no('Unknown upgrade.');
   if (owns(s, id)) return no('You already own the ' + u.name + '.');
+  if (u.needsRoom && (s.layout.plots?.length ?? 1) < 2) return no('Grow your shop first: buy a new room, then add the ' + u.name + '.');
   if (s.cash < u.cost) return no('Not enough store money yet.');
   // Upgrades that stand on the floor need their spot to be free (the player may have built there).
   const extra = fixedFixtures([...s.owned, id]).find(f => !s.layout.fixtures.some(g => g.id === f.id));
@@ -509,6 +510,8 @@ export function buyUpgrade(s, id) {
   if (extra) s.layout = { ...s.layout, rev: s.layout.rev + 1, fixtures: [...s.layout.fixtures, extra] };
   // A new freezer arrives full of ice cream, with a little more in the storeroom.
   if (id === 'freezer') { const n = fixtureById(s, 'freezer').slots.length; s.stock.delivered += n + 12; toStoreroom(s, 6, 12); addToPool(s, 6, n + 12, PRODUCTS[6].cost); s.bankedStock = stockSnapshot(s); }
+  // The Book corner comes with a first box of storybooks in the storeroom.
+  if (id === 'bookcorner') { const b = PRODUCTS.findIndex(p => p.id === 'book'); s.stock.delivered += 8; toStoreroom(s, b, 8); addToPool(s, b, 8, PRODUCTS[b].cost); s.bankedStock = stockSnapshot(s); }
   return ok([{ type: 'upgradeBought', id }]);
 }
 

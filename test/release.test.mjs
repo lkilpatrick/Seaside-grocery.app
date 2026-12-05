@@ -120,3 +120,15 @@ test("What's new shows once for a returning player, never for a new one", async 
   assert.equal(shouldShow(back, { hasSave: true }), false, 'only once');
   assert.equal(shouldShow(memory(), { hasSave: true }), true, 'a player from before the card existed');
 });
+
+test('Mia Kingtide nod: the Book corner waits for a new room, then brings storybooks to shelve', async () => {
+  const { createState, commands: C, PRODUCTS } = await import('../public/sim/index.js');
+  const s = createState({ seed: 3 }); s.day = 3; s.cash = 50000; s.banked = 50000;
+  assert.ok(!C.buyUpgrade(s, 'bookcorner').ok, 'needs a new room first');
+  assert.ok(C.buyPlot(s, 'annex').ok);
+  assert.ok(C.buyUpgrade(s, 'bookcorner').ok);
+  assert.equal(s.stock.storeroom.book, 8);
+  const book = PRODUCTS.findIndex(p => p.id === 'book');
+  C.beginBuild(s);
+  assert.ok(C.placeFixture(s, 'shelf', { x: 11, z: 2, rot: 0, product: book }).ok, 'a Storybook shelf can be built');
+});

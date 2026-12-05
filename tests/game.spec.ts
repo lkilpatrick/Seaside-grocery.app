@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.27.0 · Smoother shop')).toBeVisible();
+  await expect(page.getByText('Version 0.28.0 · Book corner')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -484,13 +484,13 @@ test('several shoppers fill their own baskets and line up for the register', asy
 });
 
 test('Alex asks for help, and shops by himself if nobody helps', async ({page},info) => {
-  test.setTimeout(180000);
+  test.setTimeout(120000);
   await ready(page,'manager');
   await expect.poll(() => page.evaluate(() => (window as any).seaside.state().shoppers[0]?.state), {timeout:20000}).toBe('waiting-help');
   await tapUntil(page,info,'customer',1,'Needs help finding');
-  // Day 1 shoppers wait 90 game seconds for help; run the clock at 2× to keep the test short.
-  await page.locator('#speed').click();
-  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().queue.length), {timeout:110000}).toBe(1);
+  // Day 1 shoppers wait 90 game seconds for help; skip most of that wait to keep the test short.
+  await page.evaluate(() => (window as any).seaside.waitedForHelp(85));
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().queue.length), {timeout:60000}).toBe(1);
   await expect(page.locator('#hint')).toContainText('Alex is ready to pay');
 });
 
