@@ -1265,7 +1265,9 @@ test('shop list and modal controls work by keyboard in a narrow viewport', async
   await expect(page.locator('#manager-list')).toBeInViewport();
   await page.getByRole('button',{name:'Order stock'}).click();
   await expect(page.locator('#order-panel')).toBeVisible();
-  await page.keyboard.press('Escape');
+  const back=page.getByRole('button',{name:'Back to the shop'});
+  await expect(back).toBeInViewport({ratio:1});
+  await back.press('Enter');
   await expect(page.getByRole('button',{name:'Order stock'})).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(620);
   expect(errors).toEqual([]);

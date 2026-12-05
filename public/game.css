@@ -146,7 +146,9 @@ body[data-mode=manager] #select-card:not([hidden])~#hint,body[data-mode=manager]
 .order-row button{background:#dbe5df;color:var(--ink);padding:6px 9px;font-size:12px;min-height:34px}
 .order-row button.confirm{background:#e96b5d;color:#fff}
 .stepper-row{display:flex;align-items:center;gap:8px;font-size:14px;margin:6px 0}
-#order-close{width:100%;margin:14px 0 18px;background:var(--gold);color:var(--ink);font-size:17px;padding:13px;box-shadow:0 4px 0 #9a7339}
+#order-close{background:var(--gold);color:var(--ink);font-size:16px;padding:8px 12px}
+.order-actions{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
+#staff-close{position:sticky;bottom:0;z-index:1}
 #day-order{width:100%;margin-top:12px;background:#226d70;color:#fff;font-size:16px;padding:12px}
 
 #cart-summary strong,#cart-summary small{display:block}
