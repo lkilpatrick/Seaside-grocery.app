@@ -14,7 +14,8 @@ export const OBJECTIVES = [
   { id: 'shelf', day: 1, text: 'Tap a shelf to see what is on it.', highlight: 'canvas', done: e => e.type === 'signal' && e.name === 'shelf' },
   { id: 'help', day: 1, text: 'A shopper needs something. Tap Pick 1 to help them.', done: e => e.type === 'collected' },
   { id: 'serve', day: 1, text: 'Tap the register, then Serve customer. Add up the prices!', done: e => e.type === 'sale' && !e.auto },
-  { id: 'auto', day: 1, text: 'Tap the register and turn on Auto serve. Pip will help!', done: e => e.type === 'autoServe' && e.on, reward: 200 },
+  // Points at the one-tap Auto serve button by the speed button (finding it on the register card was hard on an iPad).
+  { id: 'auto', day: 1, text: 'Tap the glowing Auto serve button. Pip will help!', highlight: '#auto-serve', done: e => e.type === 'autoServe' && e.on, reward: 200 },
   { id: 'possess', day: 1, text: 'Tap Pip, then Take control. You can be Pip!', done: e => e.type === 'possessed' },
   { id: 'return', day: 1, text: 'Tap Return to manager to come back.', highlight: '#view-toggle', done: e => e.type === 'possessionEnded' && e.reason === 'returned' },
   { id: 'closeDay', day: 1, text: 'Serve everyone to finish the day!', done: e => e.type === 'dayClosed' },

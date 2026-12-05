@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.28.0 · Book corner')).toBeVisible();
+  await expect(page.getByText('Version 0.29.0 · Easy Auto serve')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -1122,14 +1122,17 @@ test('a brand new manager follows Pelly: look, a shelf, help, serve, Pip helps, 
   await page.locator('#answer').fill('3.50');
   await page.getByRole('button',{name:'Confirm'}).click();
   await expect.poll(async () => (await S(page)).guide.done).toContain('serve');
-  await expect(guide).toHaveText('Tap the register and turn on Auto serve. Pip will help!');
+  await expect(guide).toHaveText('Tap the glowing Auto serve button. Pip will help!');
   // Reload here: the guide picks up at the same step.
   await page.reload();
   await expect(page.locator('#loading')).toBeHidden({timeout:30000});
-  await expect(guide).toHaveText('Tap the register and turn on Auto serve. Pip will help!');
-  await openRegister(page, info);
-  await page.getByRole('button',{name:'Auto serve: Off'}).click();
+  await expect(guide).toHaveText('Tap the glowing Auto serve button. Pip will help!');
+  // The one-tap button by the speed button is showing and glowing, no register hunt needed.
+  await expect(page.locator('#auto-serve')).toBeVisible();
+  await expect(page.locator('#auto-serve')).toHaveClass(/guide-glow/);
+  await page.locator('#auto-serve').click();
   await expect(guide).toHaveText('Tap Pip, then Take control. You can be Pip!');
+  await openRegister(page, info);
   await expect(page.locator('#staff-btn')).toBeVisible();
   await page.getByRole('button',{name:'🧾 Pip'}).click();
   await page.getByRole('button',{name:'🎮 Take control'}).click();
@@ -1579,4 +1582,36 @@ test('drawn look is on by default and Classic 3D look turns it off', async ({pag
   await expect.poll(() => page.evaluate(() => (window as any).seaside.look())).toEqual({drawn: true, outlines: true});
   expect(errors).toEqual([]);
 });
+});
+
+test('Auto serve is one tap from the HUD on a touch screen, and stays on after a reload @mobile', async ({page}) => {
+  await seedStock(page, 18);
+  await ready(page, 'manager');
+  const auto = page.locator('#auto-serve');
+  await expect(auto).toBeVisible();
+  await expect(auto).toHaveText(/Auto serve: Off/);
+  await auto.tap().catch(() => auto.click());
+  await expect(auto).toHaveText(/Auto serve: On/);
+  await expect(auto).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => (window as any).seaside.state().register.auto)).toBe(true);
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
+  await expect(page.locator('#auto-serve')).toHaveText(/Auto serve: On/);
+});
+
+test('the register card holds still while a finger is on it, so a tap is never lost to a rebuild', async ({page}) => {
+  await seedStock(page, 18);
+  await ready(page, 'manager');
+  const reg = await page.evaluate(() => (window as any).seaside.screenOf('register'));
+  await page.mouse.click(reg.x, reg.y);
+  const btn = page.getByRole('button', {name: /^Auto serve:/});
+  await expect(btn).toBeVisible();
+  const box = (await btn.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  const before = await btn.elementHandle();
+  await page.waitForTimeout(2500); // the shop keeps changing underneath
+  expect(await before!.evaluate((e: Element) => e.isConnected)).toBe(true);
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().register.auto)).toBe(true);
 });
