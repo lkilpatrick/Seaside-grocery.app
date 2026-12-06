@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.32.0 · Seaside makeover')).toBeVisible();
+  await expect(page.getByText('Version 0.33.0 · Dressed-up rooms')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -1656,4 +1656,22 @@ test('on Day 2 Pelly walks you through hiring a stock clerk and ordering a box, 
   await plus.click();
   await expect(page.locator('#order-panel .panel-guide')).toContainText('pay for your box');
   await expect(page.locator('#order-place')).toHaveClass(/guide-glow/);
+});
+
+test('the shop is dressed: decor in every bought room, and a clock that follows the day', async ({page}) => {
+  test.setTimeout(120000);
+  await seedStock(page, 18, false, 30, { plots: ['annex', 'dock', 'garden'], day: 9, cash: 60000 });
+  const errors = await ready(page, 'manager');
+  await expect.poll(async () => (await page.evaluate(() => (window as any).seaside.decor())).ready, {timeout:30000}).toBe(true);
+  const decor = await page.evaluate(() => (window as any).seaside.decor());
+  expect(decor.floor).toEqual(['beach corner', 'crates', 'dock corner', 'garden corner', 'produce stand']);
+  expect(decor.rooms).toBeGreaterThan(6);
+  // The clock opens at 9 and reads 5 o'clock when the day is done.
+  const morning = await page.evaluate(() => (window as any).seaside.clock());
+  expect(morning.clocks).toBe(1);
+  expect(morning.hour).toBeGreaterThanOrEqual(9);
+  expect(morning.hour).toBeLessThan(17);
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await expect.poll(async () => (await page.evaluate(() => (window as any).seaside.clock())).shown, {timeout:15000}).toBeGreaterThan(16.9);
+  expect(errors).toEqual([]);
 });

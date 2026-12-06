@@ -299,6 +299,13 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
   - Leaving moves `owed` into `wagesDue`, which is saved and paid at that closing. A short payday pays what it can and the rest waits in `wagesDue`, as in #14.
 - The view: the Staff room's interview card (`renderInterview` in `game.js`) and the agreement line on each team member.
 
+## Dressed-up rooms (v0.33.0)
+
+- **Room decor:** `dressRooms(segs)` runs at the end of `syncPlots` once the decor models are ready (`decorReady`; `placeDecor` calls `syncPlots` again). Wall pieces (`roomWall`) are built only where that room still has the wall segment. They are baked per material, tagged with the wall's `at` for the cutaway and kept in `plotParts`, so a resync rebuilds them. Floor corners (`roomFloor`) join `decorFloor`. Their footprints are `DECOR` entries with a `plot`, which `decorShown` includes only when that plot is bought.
+- **Shared textures:** paintings, the chalkboard, the clock face, net, trellis, deck chair and signs come from `sharedTex`, made once, so rebuilding rooms never leaks textures. Room walls use `paperFor(kind, len)`, a wallpaper drawn per wall length (cloning the DynamicTexture stalled startup).
+- **Clock:** `clockOn()` builds the rim and face (baked) and two hand meshes on a pivot. `dayHour()` maps the day's progress (sales against the goal, or visits against twice the goal, or done) to 9:00 to 17:00. `updateClock` eases the hands there each frame. Test hooks: `seaside.clock()`, `seaside.decor()`.
+- **Clock catch-up under tests:** `CATCH_UP` is 0.5 s per frame for players (no jumps) and 3 s under `navigator.webdriver`, so game time keeps pace with real time on slow CI software rendering.
+
 ## Seaside makeover (v0.32.0)
 
 - **Floor and walls:** `drawShopFloor` paints one 1024×960 canvas for the whole base floor (64 px per metre, seeded `rnd`), including sun patches under the windows and wall shade. `wallpaper()` makes the plank-and-stripe wall textures (`seaPaper` front and back, `creamPaper` sides).

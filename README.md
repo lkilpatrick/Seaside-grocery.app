@@ -146,6 +146,15 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
 - **Weekly or monthly pay:** new helpers earn the same each day, but are paid on their payday (every 7 or 30 game days). The Staff room shows what they have earned so far and their next payday. If someone leaves, everything they are owed is paid at closing. Helpers hired before this update keep being paid every day.
 - Today's job seekers are now the same people after a reload.
 
+## Dressed-up rooms (v0.33.0)
+- **Every bought room is decorated:**
+  - Seaside annex: surfboards, bunting, a life ring, a palm painting, and a beach umbrella with a deck chair.
+  - Dock storage: a ship's wheel, a fishing net with floats, an anchor painting, a life ring, and barrels with a coiled rope.
+  - Garden corner: a flower trellis, a Garden corner sign, flower paintings, and a cluster of pots.
+- **Room walls** use the same plank and wallpaper look as the shop.
+- **The wall clock follows the day:** 9 o'clock when the shop opens, moving towards 5 as the day's goal fills up (or the visitors come and go). If the annex opens up the clock's wall, the clock moves to the annex.
+- **Tests on GitHub:** game time keeps up with real time under automated tests, even when software rendering is slow. Before, slow runners made deliveries miss their test timeouts.
+
 ## Seaside makeover (v0.32.0)
 The shop looked too plain and too repetitive, so it got an art pass (after looking at how cozy shop games dress their rooms: varied floors, busy walls, props and warm light).
 - **Outside:** a sandy beach with the sea on two sides, a plank boardwalk to the door, palm trees and dune grass, fading into a soft sea haze.

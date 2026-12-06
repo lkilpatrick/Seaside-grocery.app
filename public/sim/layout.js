@@ -66,6 +66,11 @@ export const PLANTS = [{ x: -7, z: 6.5 }, { x: 7, z: 6.5 }, { x: -7, z: -6.6 }];
 export const DECOR = [
   { id: 'produce stand', x: -4.3, z: -7.15, w: 2.6, d: 0.6 },
   { id: 'crates', x: -7.55, z: 3.65, w: 0.7, d: 1.2 },
+  // Each bought room gets its own corner: a beach umbrella and deck chair in the annex,
+  // barrels and rope on the dock, a cluster of pots in the garden.
+  { id: 'beach corner', plot: 'annex', x: 13.1, z: -6.55, w: 1.5, d: 1.5 },
+  { id: 'dock corner', plot: 'dock', x: -7.1, z: 12.65, w: 1.5, d: 1.4 },
+  { id: 'garden corner', plot: 'garden', x: 13.15, z: 12.7, w: 1.4, d: 1.3 },
 ];
 // Where customers come in, wait to pay, and where the player stands to serve.
 export const DOOR = { x: 0, z: -7.05 };
@@ -191,10 +196,12 @@ export function obstacleRects(x) {
   for (const d of decorShown(x)) list.push({ ...rect(d.x, d.z, d.w, d.d, 'decor'), id: d.id });
   return list;
 }
-// The floor decor that is out: anything a built fixture overlaps is packed away.
+// The floor decor that is out: pieces in rooms not bought yet are not there, and anything a
+// built fixture overlaps is packed away.
 export function decorShown(x) {
-  const fx = asLayout(x).fixtures.map(fixtureRect);
+  const layout = asLayout(x), fx = layout.fixtures.map(fixtureRect);
   return DECOR.filter(d => {
+    if (d.plot && !layout.plots.includes(d.plot)) return false;
     const r = rect(d.x, d.z, d.w, d.d);
     return !fx.some(o => o.minX < r.maxX && o.maxX > r.minX && o.minZ < r.maxZ && o.maxZ > r.minZ);
   });

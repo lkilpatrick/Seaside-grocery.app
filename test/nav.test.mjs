@@ -119,3 +119,20 @@ test('a straight line through a shelf is not clear', () => {
   assert.equal(lineClear(grid, { x: -6.6, z: 0 }, { x: -3.35, z: 0 }), false);
   assert.equal(lineClear(grid, { x: 1, z: -1 }, { x: 1, z: 5 }), true);
 });
+
+test('shop decor blocks walking only where it stands, and only in rooms that are bought', async () => {
+  const { DECOR, decorShown, defaultLayout, STAFF_DOOR, STORE_SPOT } = await import('../public/sim/index.js');
+  const base = defaultLayout(), all = defaultLayout(['annex', 'dock', 'garden']);
+  all.plots = ['base', 'annex', 'dock', 'garden'];
+  assert.deepEqual(decorShown(base).map(d => d.id), ['produce stand', 'crates']);
+  assert.deepEqual(decorShown(all).map(d => d.id), DECOR.map(d => d.id));
+  for (const layout of [base, all]) {
+    const grid = gridFor(layout);
+    for (const d of decorShown(layout)) { const c = toCell(d.x, d.z); assert.ok(!walkable(grid, c.c, c.r), d.id + ' blocks'); }
+    // Every shelf side and the storeroom stay reachable from the door.
+    for (const p of [...shelfPorts(layout), STORE_SPOT, COUNTER_SPOT]) assert.ok(findPath(grid, DOOR, p).ok, `reach ${p.x},${p.z}`);
+  }
+  // A fixture built over a piece packs it away.
+  const covered = { ...all, fixtures: [...all.fixtures, { id: 'p1', kind: 'plant', x: 13.1, z: -6.55, rot: 0 }] };
+  assert.ok(!decorShown(covered).some(d => d.id === 'beach corner'));
+});

@@ -1,9 +1,10 @@
 // A short "What's new" card, shown once after the game updates (issue #20).
 // New players never see it: there is nothing "new" on your first day.
-export const RELEASE = '0.32.0';
+export const RELEASE = '0.33.0';
 export const WHATS_NEW = {
   title: "What's new in your shop",
   items: [
+    ['🕰️', 'New rooms come decorated: a beach umbrella in the annex, a ship wheel and barrels on the dock, flowers in the garden. The wall clock now follows the day, from 9 to 5.'],
     ['🏖️', 'A seaside makeover: a beach and boardwalk outside, painted pictures, a produce stand, a wall clock, a surfboard and sunny windows.'],
     ['💬', 'Speech bubbles are crisp again, with no extra thick line around them, and they stay readable behind shelves.'],
     ['🦩', 'Pelly points the way now: a bouncing arrow and a ring show where to tap, and Pelly helps inside the Staff, Order and checkout screens.'],
