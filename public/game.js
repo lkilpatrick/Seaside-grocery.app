@@ -488,7 +488,7 @@ function makeCustomer(look,assetId,role){
   if(role&&!model)box('staff apron',0,1.02,.165,.42,.42,.035,role==='cashier'?M.teal:CLERK_APRON,body);
   const bubbleTex=new B.DynamicTexture('speech bubble',{width:512,height:200},scene,false);bubbleTex.hasAlpha=true;
   const bubbleMat=new B.StandardMaterial('speech bubble mat',scene);bubbleMat.diffuseTexture=bubbleTex;bubbleMat.useAlphaFromDiffuseTexture=true;bubbleMat.emissiveColor=C.White();bubbleMat.disableLighting=true;
-  const bubble=mesh('speech bubble','CreatePlane',{width:1.15,height:.45},0,2.32,0,bubbleMat,root);bubble.billboardMode=B.Mesh.BILLBOARDMODE_ALL;
+  const bubble=mesh('speech bubble','CreatePlane',{width:1.15,height:.45},0,2.32,0,bubbleMat,root);bubble.billboardMode=B.Mesh.BILLBOARDMODE_ALL;bubble.layerMask=BUBBLE_LAYER;
   const ground=shadow(0,0,.75,.55);ground.parent=root;ground.position.y=.016;
   pickProxy('customer pick',0,.95,0,.8,1.9,.8,{kind:'customer'},root);
   return {root,body,model,clips,legs,arms:armsList,bubbleTex,bubbleMat,bubble,state:'active',x:DOOR.x,z:-7.7,wave:0};
@@ -660,7 +660,7 @@ function stockTag(f){
   let t=stockTags.get(f.id);if(t)return t;
   const tex=new B.DynamicTexture('stock tag',{width:512,height:128},scene,false);tex.hasAlpha=true;tex.update();
   const mat=new B.StandardMaterial('stock tag mat',scene);mat.diffuseTexture=tex;mat.useAlphaFromDiffuseTexture=true;mat.emissiveColor=C.White();mat.disableLighting=true;
-  const p=fixturePos(f),plane=mesh('stock tag','CreatePlane',{width:1.5,height:.375},p.x,p.y,p.z,mat);plane.billboardMode=B.Mesh.BILLBOARDMODE_ALL;plane.isPickable=false;plane.setEnabled(false);
+  const p=fixturePos(f),plane=mesh('stock tag','CreatePlane',{width:1.5,height:.375},p.x,p.y,p.z,mat);plane.billboardMode=B.Mesh.BILLBOARDMODE_ALL;plane.layerMask=BUBBLE_LAYER;plane.isPickable=false;plane.setEnabled(false);
   t={tex,mat,plane,text:null};stockTags.set(f.id,t);return t;
 }
 function syncStockTags(){
@@ -1456,6 +1456,20 @@ const mgr=new B.ArcRotateCamera('manager',-Math.PI/2,.95,17,new V(.4,0,-.6),scen
 mgr.inputs.clear();mgr.minZ=.1;mgr.maxZ=120;mgr.fov=.9;
 mgr.lowerBetaLimit=.55;mgr.upperBetaLimit=1.15;mgr.lowerRadiusLimit=8;mgr.upperRadiusLimit=32;
 mgr.layerMask=0x0FFFFFFF;
+// Speech bubbles and stock tags are drawn by overlay cameras after the comic ink pass, so they keep
+// only their own drawn border (the ink pass used to add a second thick outline around them).
+const BUBBLE_LAYER=0x20000000;
+const overlayMgr=new B.ArcRotateCamera('bubble overlay',0,1,10,V.Zero(),scene);overlayMgr.inputs.clear();overlayMgr.layerMask=BUBBLE_LAYER;
+const overlayCam=new B.UniversalCamera('bubble overlay walk',V.Zero(),scene);overlayCam.inputs.clear();overlayCam.layerMask=BUBBLE_LAYER;
+const mainCamera=()=>mode==='walk'?cam:mgr;
+function useCamera(c){scene.activeCameras=[c,c===cam?overlayCam:overlayMgr];scene.activeCamera=c;}
+scene.onBeforeRenderObservable.add(()=>{
+  const c=mainCamera();
+  if(c===mgr){overlayMgr.target.copyFrom(mgr.target);overlayMgr.alpha=mgr.alpha;overlayMgr.beta=mgr.beta;overlayMgr.radius=mgr.radius;overlayMgr.fov=mgr.fov;overlayMgr.fovMode=mgr.fovMode;overlayMgr.minZ=mgr.minZ;overlayMgr.maxZ=mgr.maxZ;}
+  else{overlayCam.position.copyFrom(cam.position);overlayCam.rotation.copyFrom(cam.rotation);overlayCam.fov=cam.fov;overlayCam.minZ=cam.minZ;overlayCam.maxZ=cam.maxZ;}
+  scene.activeCamera=c; // render targets (the ink pass's geometry buffer) use the main camera
+});
+scene.onAfterRenderObservable.add(()=>{scene.activeCamera=mainCamera();}); // picking and tests use the main camera
 const MGR_HOME={alpha:-Math.PI/2,beta:.95,radius:17,x:.4,z:-.6};
 // The camera can look over everything the shop owns plus the plots for sale next to it.
 function clampTarget(){const b=WORLD;mgr.target.x=Math.max(b.minX+1,Math.min(b.maxX-1,mgr.target.x));mgr.target.z=Math.max(b.minZ+.5,Math.min(b.maxZ-1,mgr.target.z));mgr.target.y=0;}
@@ -1649,7 +1663,7 @@ function setMode(next,quiet=false){
   if(next===mode)return;
   if(next==='manager'&&S.hands)run('dropBox');
   clearInput();mode=next;document.body.dataset.mode=mode;
-  scene.activeCamera=mode==='walk'?cam:mgr;
+  useCamera(mode==='walk'?cam:mgr);
   arms.setEnabled(mode==='walk');avatarShoes.setEnabled(mode==='walk');reticle.setEnabled(false);
   updateToggle();updateCutaway();renderSelection();
   const w=me();
@@ -1947,7 +1961,7 @@ if(params.get('assets')!=='off'){try{
 buildRegister();
 const cornerDisplay=node('corner display',-7,0,6.5);
 if(fixtureModel('fruit-display',cornerDisplay))backCornerPlant.setEnabled(false);else cornerDisplay.dispose();
-syncPlots();syncFixtures();applyUpgrades();centerCamera();scene.activeCamera=mgr;document.body.dataset.mode='manager';arms.setEnabled(false);avatarShoes.setEnabled(false);updateCutaway();refresh();
+syncPlots();syncFixtures();applyUpgrades();centerCamera();useCamera(mgr);document.body.dataset.mode='manager';arms.setEnabled(false);avatarShoes.setEnabled(false);updateCutaway();refresh();
 if(S.day>1)toast('Welcome back! Day '+S.day+': serve '+dayGoal(S)+' customers.',2600);
 else toast('Welcome, manager! Your first shoppers will ask for help. Tap Walk in any time to step inside.',3200);
 
