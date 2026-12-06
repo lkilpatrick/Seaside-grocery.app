@@ -299,6 +299,11 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
   - Leaving moves `owed` into `wagesDue`, which is saved and paid at that closing. A short payday pays what it can and the rest waits in `wagesDue`, as in #14.
 - The view: the Staff room's interview card (`renderInterview` in `game.js`) and the agreement line on each team member.
 
+## Clean bubbles (v0.31.0)
+
+- **Overlay cameras:** speech bubbles and stock tags use `BUBBLE_LAYER` (0x20000000), which neither main camera renders. `useCamera(c)` sets `scene.activeCameras` to the main camera plus a matching overlay (`overlayMgr` ArcRotate or `overlayCam` Universal) whose view is copied every frame. The overlay has no post-process, so the ink pass never sees bubbles; they draw on top.
+- **Active camera:** Babylon leaves the last rendered camera active, so `onBeforeRender` (render targets, including the ink pass's geometry buffer) and `onAfterRender` (picking, tests) set `scene.activeCamera` back to the main camera.
+
 ## Clearer tutorial (v0.30.0)
 
 - **World pointer:** `guideWorldTarget(o)` picks a spot for steps whose target is in the shop (`shelf`/`help`: the shelf a waiting shopper needs; `serve`: the register; `possess`: the cashier; `restock`: a shelf with room and storeroom stock; `expand`: an unbought plot). `pointGuideArrow` shows a bouncing arrow plus a floor ring sized by `r`, and once per step glides `mgr.target` partway toward it if it projects outside the middle of the screen. Hidden in walk view, build mode, under modals, and once the matching card is open. Test hook: `seaside.guideArrow()`.

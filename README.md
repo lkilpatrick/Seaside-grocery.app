@@ -146,6 +146,9 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
 - **Weekly or monthly pay:** new helpers earn the same each day, but are paid on their payday (every 7 or 30 game days). The Staff room shows what they have earned so far and their next payday. If someone leaves, everything they are owed is paid at closing. Helpers hired before this update keep being paid every day.
 - Today's job seekers are now the same people after a reload.
 
+## Clean bubbles (v0.31.0)
+- **No extra thick line around speech bubbles:** the comic ink pass outlined them on top of their own drawn border. Bubbles and stock tags now draw after the ink pass, so they keep just their own border and stay readable even behind a shelf.
+
 ## Clearer tutorial (v0.30.0)
 From playing the whole tutorial on an iPad:
 - **Pelly points at things in the shop:** a bouncing arrow and a pulsing ring mark the register, Pip, the shelf to use or a plot for sale, and the camera glides over if it is off screen.
