@@ -299,6 +299,15 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
   - Leaving moves `owed` into `wagesDue`, which is saved and paid at that closing. A short payday pays what it can and the rest waits in `wagesDue`, as in #14.
 - The view: the Staff room's interview card (`renderInterview` in `game.js`) and the agreement line on each team member.
 
+## Seaside makeover (v0.32.0)
+
+- **Floor and walls:** `drawShopFloor` paints one 1024×960 canvas for the whole base floor (64 px per metre, seeded `rnd`), including sun patches under the windows and wall shade. `wallpaper()` makes the plank-and-stripe wall textures (`seaPaper` front and back, `creamPaper` sides).
+- **Outside:** a 120 m beach ground with a painted sea, wet sand and foam lines, the boardwalk, palms (`palm()`) and grass. Outdoor meshes are merged by material and frozen, and linear fog hides the far edge.
+- **Decor:** KayKit GLBs live in `public/assets/decor` and the manifest's `decor` map (the validator accepts KayKit's pack URL). `loadDecor()` loads them after the shop opens; `placeDecor()` builds each group and `bakeDecor()` merges it into one mesh per material. Wall groups join `wallGroups`/`baseWalls`, so the cutaway hides them and a wall opened for a plot takes them with it (a wall already gone is skipped).
+- **Floor decor in the sim:** `DECOR` in `sim/layout.js` lists the produce stand and crates. `decorShown(layout)` drops any piece a fixture overlaps, and `obstacleRects` blocks the rest. The produce stand is a shallow bench against the front wall, because staff idle spots are just in front of it.
+- **Paintings:** `framed()` measures the frame model and puts a painted canvas (`PAINTINGS`) inside it.
+- **Product jitter:** `addSlotModel` turns and nudges each slot by a hash of its id, so it is the same every visit and the thin-instance batches still work.
+
 ## Clean bubbles (v0.31.0)
 
 - **Overlay cameras:** speech bubbles and stock tags use `BUBBLE_LAYER` (0x20000000), which neither main camera renders. `useCamera(c)` sets `scene.activeCameras` to the main camera plus a matching overlay (`overlayMgr` ArcRotate or `overlayCam` Universal) whose view is copied every frame. The overlay has no post-process, so the ink pass never sees bubbles; they draw on top.

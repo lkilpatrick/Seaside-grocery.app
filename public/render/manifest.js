@@ -20,7 +20,7 @@ export function validateManifest(m, files = null) {
       if (size == null) errors.push(`${id}: missing file ${a.url}`);
       else {
         const kind = a.url.split('/')[0];
-        const cap = { products: m.budget?.productBytes, fixtures: m.budget?.fixtureBytes, characters: m.budget?.characterBytes }[kind];
+        const cap = { products: m.budget?.productBytes, fixtures: m.budget?.fixtureBytes, characters: m.budget?.characterBytes, decor: m.budget?.productBytes }[kind];
         if (cap && size > cap) errors.push(`${id}: ${size} bytes is over the ${kind} budget of ${cap}`);
       }
     }
@@ -29,11 +29,11 @@ export function validateManifest(m, files = null) {
     total = Object.entries(files).reduce((t, [, s]) => t + s, 0);
     if (m.budget?.totalBytes && total > m.budget.totalBytes) errors.push(`assets total ${total} bytes is over budget`);
   }
-  for (const map of ['products', 'fixtures', 'characters']) for (const [key, id] of Object.entries(m[map] || {})) {
+  for (const map of ['products', 'fixtures', 'characters', 'decor']) for (const [key, id] of Object.entries(m[map] || {})) {
     const ids = Array.isArray(id) ? id : [id];
     for (const i of ids) if (!m.assets[i]) errors.push(`${map}.${key} points at unknown asset ${i}`);
   }
-  for (const [p, info] of Object.entries(m.packs || {})) if (!/^https:\/\/(kenney\.nl|quaternius\.com)\//.test(info.url || '') || !/CC0/.test(info.license || '')) errors.push(`pack ${p} needs an official URL and CC0 license`);
+  for (const [p, info] of Object.entries(m.packs || {})) if (!/^https:\/\/(kenney\.nl|quaternius\.com|kaylousberg\.itch\.io)\//.test(info.url || '') || !/CC0/.test(info.license || '')) errors.push(`pack ${p} needs an official URL and CC0 license`);
   return errors;
 }
 // JSON.parse keeps the last of two equal keys, so look for repeats in the text itself.

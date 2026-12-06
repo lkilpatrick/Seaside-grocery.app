@@ -673,6 +673,258 @@
         "serve": "PickUp",
         "wave": "Victory"
       }
+    },
+    "decor.crate-tomatoes": {
+      "url": "decor/crate-tomatoes.glb",
+      "pack": "kaykit-restaurant-bits",
+      "file": "Assets/gltf/crate_tomatoes.gltf",
+      "scale": 0.27,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.54,
+        0.25,
+        0.54
+      ],
+      "tris": 2072
+    },
+    "decor.crate-carrots": {
+      "url": "decor/crate-carrots.glb",
+      "pack": "kaykit-restaurant-bits",
+      "file": "Assets/gltf/crate_carrots.gltf",
+      "scale": 0.27,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.54,
+        0.26,
+        0.54
+      ],
+      "tris": 1752
+    },
+    "decor.crate-onions": {
+      "url": "decor/crate-onions.glb",
+      "pack": "kaykit-restaurant-bits",
+      "file": "Assets/gltf/crate_onions.gltf",
+      "scale": 0.27,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.54,
+        0.25,
+        0.54
+      ],
+      "tris": 1652
+    },
+    "decor.crate-potatoes": {
+      "url": "decor/crate-potatoes.glb",
+      "pack": "kaykit-restaurant-bits",
+      "file": "Assets/gltf/crate_potatoes.gltf",
+      "scale": 0.27,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.54,
+        0.26,
+        0.54
+      ],
+      "tris": 1068
+    },
+    "decor.crate-lettuce": {
+      "url": "decor/crate-lettuce.glb",
+      "pack": "kaykit-restaurant-bits",
+      "file": "Assets/gltf/crate_lettuce.gltf",
+      "scale": 0.27,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.54,
+        0.27,
+        0.54
+      ],
+      "tris": 1980
+    },
+    "decor.crate": {
+      "url": "decor/crate.glb",
+      "pack": "kaykit-restaurant-bits",
+      "file": "Assets/gltf/crate.gltf",
+      "scale": 0.27,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.54,
+        0.22,
+        0.54
+      ],
+      "tris": 132
+    },
+    "decor.jar-a-medium": {
+      "url": "decor/jar-a-medium.glb",
+      "pack": "kaykit-restaurant-bits",
+      "file": "Assets/gltf/jar_A_medium.gltf",
+      "scale": 0.3,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.15,
+        0.2,
+        0.15
+      ],
+      "tris": 188
+    },
+    "decor.jar-b-small": {
+      "url": "decor/jar-b-small.glb",
+      "pack": "kaykit-restaurant-bits",
+      "file": "Assets/gltf/jar_B_small.gltf",
+      "scale": 0.3,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.17,
+        0.17,
+        0.17
+      ],
+      "tris": 192
+    },
+    "decor.cactus-small-a": {
+      "url": "decor/cactus-small-a.glb",
+      "pack": "kaykit-furniture-bits",
+      "file": "Assets/gltf/cactus_small_A.gltf",
+      "scale": 0.5,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.25,
+        0.28,
+        0.25
+      ],
+      "tris": 252
+    },
+    "decor.pictureframe-large-a": {
+      "url": "decor/pictureframe-large-a.glb",
+      "pack": "kaykit-furniture-bits",
+      "file": "Assets/gltf/pictureframe_large_A.gltf",
+      "scale": 0.8,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.81,
+        0.96,
+        0.16
+      ],
+      "tris": 60
+    },
+    "decor.pictureframe-medium": {
+      "url": "decor/pictureframe-medium.glb",
+      "pack": "kaykit-furniture-bits",
+      "file": "Assets/gltf/pictureframe_medium.gltf",
+      "scale": 0.8,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.56,
+        0.72,
+        0.16
+      ],
+      "tris": 60
+    },
+    "decor.pictureframe-small-a": {
+      "url": "decor/pictureframe-small-a.glb",
+      "pack": "kaykit-furniture-bits",
+      "file": "Assets/gltf/pictureframe_small_A.gltf",
+      "scale": 0.8,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.4,
+        0.48,
+        0.16
+      ],
+      "tris": 60
+    },
+    "decor.shelf-a-small": {
+      "url": "decor/shelf-a-small.glb",
+      "pack": "kaykit-furniture-bits",
+      "file": "Assets/gltf/shelf_A_small.gltf",
+      "scale": 0.9,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.9,
+        0.36,
+        0.45
+      ],
+      "tris": 212
+    },
+    "decor.book-set": {
+      "url": "decor/book-set.glb",
+      "pack": "kaykit-furniture-bits",
+      "file": "Assets/gltf/book_set.gltf",
+      "scale": 0.4,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.31,
+        0.2,
+        0.15
+      ],
+      "tris": 196
     }
   },
   "products": {
@@ -727,6 +979,18 @@
       "version": "Nov 2019",
       "url": "https://quaternius.com/packs/ultimatedanimatedcharacter.html",
       "license": "CC0 1.0"
+    },
+    "kaykit-restaurant-bits": {
+      "name": "KayKit Restaurant Bits",
+      "version": "1.0",
+      "url": "https://kaylousberg.itch.io/restaurant-bits",
+      "license": "CC0 1.0"
+    },
+    "kaykit-furniture-bits": {
+      "name": "KayKit Furniture Bits",
+      "version": "1.0",
+      "url": "https://kaylousberg.itch.io/furniture-bits",
+      "license": "CC0 1.0"
     }
   },
   "budget": {
@@ -734,5 +998,21 @@
     "fixtureBytes": 500000,
     "characterBytes": 1000000,
     "totalBytes": 5000000
+  },
+  "decor": {
+    "crate-tomatoes": "decor.crate-tomatoes",
+    "crate-carrots": "decor.crate-carrots",
+    "crate-onions": "decor.crate-onions",
+    "crate-potatoes": "decor.crate-potatoes",
+    "crate-lettuce": "decor.crate-lettuce",
+    "crate": "decor.crate",
+    "jar-a-medium": "decor.jar-a-medium",
+    "jar-b-small": "decor.jar-b-small",
+    "cactus-small-a": "decor.cactus-small-a",
+    "pictureframe-large-a": "decor.pictureframe-large-a",
+    "pictureframe-medium": "decor.pictureframe-medium",
+    "pictureframe-small-a": "decor.pictureframe-small-a",
+    "shelf-a-small": "decor.shelf-a-small",
+    "book-set": "decor.book-set"
   }
 }

@@ -146,6 +146,16 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
 - **Weekly or monthly pay:** new helpers earn the same each day, but are paid on their payday (every 7 or 30 game days). The Staff room shows what they have earned so far and their next payday. If someone leaves, everything they are owed is paid at closing. Helpers hired before this update keep being paid every day.
 - Today's job seekers are now the same people after a reload.
 
+## Seaside makeover (v0.32.0)
+The shop looked too plain and too repetitive, so it got an art pass (after looking at how cozy shop games dress their rooms: varied floors, busy walls, props and warm light).
+- **Outside:** a sandy beach with the sea on two sides, a plank boardwalk to the door, palm trees and dune grass, fading into a soft sea haze.
+- **Floor:** tiles vary in tint, with sea-glass accent tiles, scuffs, patches of sun under the windows and shade along the walls. Bought rooms get varied tiles too.
+- **Walls:** wood planks below the rail and striped seaside wallpaper above.
+- **Props:** a produce stand of fresh crates under a "Fresh today!" chalkboard, spare crates by the Staff only door, floating shelves with jars and books, four painted pictures (sailboat, lighthouse, whale, shells), a wall clock, a surfboard, cacti on the window sills and a striped rug. Floor props block walking and pack away if you build over them.
+- **Shelves look hand-stocked:** every product sits at its own small angle.
+- **Warmer light** and a sunnier sky colour.
+- New CC0 models from KayKit (Kay Lousberg): see `public/assets/LICENSES.md`.
+
 ## Clean bubbles (v0.31.0)
 - **No extra thick line around speech bubbles:** the comic ink pass outlined them on top of their own drawn border. Bubbles and stock tags now draw after the ink pass, so they keep just their own border and stay readable even behind a shelf.
 

@@ -60,6 +60,13 @@ export function wallSegments(x) {
 }
 export const AQUARIUM = { x: -7.35, z: -4.3 };
 export const PLANTS = [{ x: -7, z: 6.5 }, { x: 7, z: 6.5 }, { x: -7, z: -6.6 }];
+// Shop dressing that stands on the floor: a produce stand by the front windows and spare crates
+// by the Staff only door. Each blocks walking, unless a built fixture covers its spot (then it is
+// packed away and the fixture wins).
+export const DECOR = [
+  { id: 'produce stand', x: -4.3, z: -7.15, w: 2.6, d: 0.6 },
+  { id: 'crates', x: -7.55, z: 3.65, w: 0.7, d: 1.2 },
+];
 // Where customers come in, wait to pay, and where the player stands to serve.
 export const DOOR = { x: 0, z: -7.05 };
 export const COUNTER_SPOT = { x: 5.4, z: -5.3 };
@@ -181,7 +188,16 @@ export function allSlots(x) {
 export function obstacleRects(x) {
   const list = asLayout(x).fixtures.map(fixtureRect);
   for (const p of PLANTS) list.push(rect(p.x, p.z, 0.45, 0.45, 'plant'));
+  for (const d of decorShown(x)) list.push({ ...rect(d.x, d.z, d.w, d.d, 'decor'), id: d.id });
   return list;
+}
+// The floor decor that is out: anything a built fixture overlaps is packed away.
+export function decorShown(x) {
+  const fx = asLayout(x).fixtures.map(fixtureRect);
+  return DECOR.filter(d => {
+    const r = rect(d.x, d.z, d.w, d.d);
+    return !fx.some(o => o.minX < r.maxX && o.maxX > r.minX && o.minZ < r.maxZ && o.maxZ > r.minZ);
+  });
 }
 // Where a shopper (or clerk) stands to reach a shelf side: one port per side.
 export function shelfPorts(x) {
