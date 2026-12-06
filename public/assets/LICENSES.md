@@ -1,12 +1,14 @@
 # Curated art: sources and licences
 
-All models here come from official Kenney and Quaternius packs, released under **Creative Commons CC0 1.0** (public domain, https://creativecommons.org/publicdomain/zero/1.0/). Credit is optional; we credit Kenney (www.kenney.nl) and Quaternius (quaternius.com) gladly. Each pack's own licence text is kept next to its files.
+All models here come from official Kenney, Quaternius and KayKit packs, released under **Creative Commons CC0 1.0** (public domain, https://creativecommons.org/publicdomain/zero/1.0/). Credit is optional; we credit Kenney (www.kenney.nl) Quaternius (quaternius.com) and Kay Lousberg (KayKit, kaylousberg.com) gladly. Each pack's own licence text is kept next to its files.
 
 | Pack | Version | Official page | Downloaded | Licence text |
 |---|---|---|---|---|
 | Kenney Food Kit | 2.0 (26 June 2024) | https://kenney.nl/assets/food-kit | 4 December 2026, from Kenney's OpenGameArt upload (kenney_food-kit.zip) | products/Food-Kit-License.txt |
 | Kenney Mini Market | 1.0 | https://kenney.nl/assets/mini-market | 5 December 2026, from Kenney's OpenGameArt upload (kenney_mini-market.zip) | fixtures/License.txt |
 | Quaternius Ultimate Animated Character Pack | Nov 2019 | https://quaternius.com/packs/ultimatedanimatedcharacter.html | 5 December 2026, from Quaternius's OpenGameArt upload (ultimate_animated_character_pack_by_quaternius.zip, https://opengameart.org/content/animated-characters-pack) | characters/License.txt |
+| KayKit Restaurant Bits | 1.0 | https://kaylousberg.itch.io/restaurant-bits | 6 December 2026, from KayKit's official GitHub (KayKit-Game-Assets/KayKit-Restaurant-Bits-1.0) | decor/KayKit-Restaurant-License.txt |
+| KayKit Furniture Bits | 1.0 | https://kaylousberg.itch.io/furniture-bits | 6 December 2026, from KayKit's official GitHub (KayKit-Game-Assets/KayKit-Furniture-Bits-1.0) | decor/KayKit-Furniture-License.txt |
 
 kenney.nl itself was not reachable from the build machine, so the same zips were taken from Kenney's own OpenGameArt account (uploader: Kenney), which lists them as CC0.
 
@@ -15,6 +17,8 @@ kenney.nl itself was not reachable from the build machine, so the same zips were
 - Products, the shopping basket and the fruit display are copied unchanged. Each pack keeps its own `Textures/colormap.png`.
 - The shelf and seashell display omit the source props. The shelf has a third deck at the existing slot height. Shelf, register, freezer and display geometry are fitted to the shop dimensions.
 - In the game, the glTF material is copied to a simple lit material (same texture) so it matches the shop's lighting. Size and turn are set in `manifest.json`, not in the files.
+
+- Decor (KayKit): crates, jars, a cactus, picture frames, a wall shelf and books were converted from glTF to GLB with glTF-Transform (textures resized to 256 px, deduplicated, quantized). The game paints its own beach pictures into the frames.
 
 ## Inventory (from `npm run assets:inventory`)
 | Game asset | File | Source file (pack) | Bytes | Triangles | Size in game (m) |
@@ -43,3 +47,17 @@ kenney.nl itself was not reachable from the build machine, so the same zips were
 | character.worker-male | characters/worker-male.glb | FBX/Worker_Male.fbx (Quaternius Ultimate Animated Character Pack Nov 2019) | 258940 | 2524 | about 0.75 × 1.85 × 0.65 (posed) |
 
 Products drawn by the game itself because no approved pack has them: **T-shirt** and **Sunscreen** (see `fallbacks` in `manifest.json`).
+| decor.crate-tomatoes | decor/crate-tomatoes.glb | Assets/gltf/crate_tomatoes.gltf (KayKit Restaurant Bits 1.0) | 88348 | 2072 | 0.54 × 0.25 × 0.54 |
+| decor.crate-carrots | decor/crate-carrots.glb | Assets/gltf/crate_carrots.gltf (KayKit Restaurant Bits 1.0) | 75932 | 1752 | 0.54 × 0.26 × 0.54 |
+| decor.crate-onions | decor/crate-onions.glb | Assets/gltf/crate_onions.gltf (KayKit Restaurant Bits 1.0) | 74128 | 1652 | 0.54 × 0.25 × 0.54 |
+| decor.crate-potatoes | decor/crate-potatoes.glb | Assets/gltf/crate_potatoes.gltf (KayKit Restaurant Bits 1.0) | 53624 | 1068 | 0.54 × 0.26 × 0.54 |
+| decor.crate-lettuce | decor/crate-lettuce.glb | Assets/gltf/crate_lettuce.gltf (KayKit Restaurant Bits 1.0) | 80340 | 1980 | 0.54 × 0.27 × 0.54 |
+| decor.crate | decor/crate.glb | Assets/gltf/crate.gltf (KayKit Restaurant Bits 1.0) | 38392 | 132 | 0.54 × 0.22 × 0.54 |
+| decor.jar-a-medium | decor/jar-a-medium.glb | Assets/gltf/jar_A_medium.gltf (KayKit Restaurant Bits 1.0) | 37468 | 188 | 0.15 × 0.2 × 0.15 |
+| decor.jar-b-small | decor/jar-b-small.glb | Assets/gltf/jar_B_small.gltf (KayKit Restaurant Bits 1.0) | 37348 | 192 | 0.17 × 0.17 × 0.17 |
+| decor.cactus-small-a | decor/cactus-small-a.glb | Assets/gltf/cactus_small_A.gltf (KayKit Furniture Bits 1.0) | 29016 | 252 | 0.25 × 0.28 × 0.25 |
+| decor.pictureframe-large-a | decor/pictureframe-large-a.glb | Assets/gltf/pictureframe_large_A.gltf (KayKit Furniture Bits 1.0) | 24708 | 60 | 0.81 × 0.96 × 0.16 |
+| decor.pictureframe-medium | decor/pictureframe-medium.glb | Assets/gltf/pictureframe_medium.gltf (KayKit Furniture Bits 1.0) | 24688 | 60 | 0.56 × 0.72 × 0.16 |
+| decor.pictureframe-small-a | decor/pictureframe-small-a.glb | Assets/gltf/pictureframe_small_A.gltf (KayKit Furniture Bits 1.0) | 24696 | 60 | 0.4 × 0.48 × 0.16 |
+| decor.shelf-a-small | decor/shelf-a-small.glb | Assets/gltf/shelf_A_small.gltf (KayKit Furniture Bits 1.0) | 29332 | 212 | 0.9 × 0.36 × 0.45 |
+| decor.book-set | decor/book-set.glb | Assets/gltf/book_set.gltf (KayKit Furniture Bits 1.0) | 30280 | 196 | 0.31 × 0.2 × 0.15 |

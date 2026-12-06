@@ -1,4 +1,4 @@
-import { objectiveText, checkoutsOf, laneSpots, laneCashier, staffLimit, MAX_EXTRA_CHECKOUTS, QUESTIONS, REQUIRED_QUESTIONS, STRENGTHS, PAY, answerOf, nextPayday, WALK_SPEED, snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
+import { objectiveText, checkoutsOf, laneSpots, laneCashier, staffLimit, MAX_EXTRA_CHECKOUTS, QUESTIONS, REQUIRED_QUESTIONS, STRENGTHS, PAY, answerOf, nextPayday, WALK_SPEED, snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,DECOR,decorShown,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
 import { setupSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
 import { setupLook } from './render/look.js';
@@ -14,7 +14,7 @@ let engine;
 try { engine = new B.Engine(canvas, true, { preserveDrawingBuffer:false, stencil:true, adaptToDeviceRatio:false }); }
 catch (e) { fail('This browser could not start 3D graphics. Try a newer browser or another device.'); return; }
 const scene = new B.Scene(engine);
-scene.clearColor = new B.Color4(.69,.86,.87,1);
+scene.clearColor = new B.Color4(.73,.87,.89,1);
 scene.ambientColor = new C(.55,.58,.60);
 // The drawn look (issue #53) must be set up before any material is made (see render/look.js).
 const drawnLook=setupLook(B,scene,()=>[cam,mgr]);
@@ -24,9 +24,10 @@ scene.activeCamera=cam;
 // Layer 0x10000000 is only seen from inside the shop (the ceiling, lights and mobile hide in manager view).
 const WALK_ONLY=0x10000000;cam.layerMask=0x1FFFFFFF;
 const sky = new B.HemisphericLight('soft skylight',new V(0,1,0),scene);
-sky.intensity=.86; sky.groundColor=new C(.54,.62,.64);
+// Warm light (art pass): a peachy sun, and light bouncing up warm off the sandy floor.
+sky.intensity=.84; sky.diffuse=new C(1,.98,.94); sky.groundColor=new C(.66,.60,.52);
 const sun = new B.DirectionalLight('warm morning',new V(-.65,-1,.45),scene);
-sun.intensity=.46; sun.diffuse=new C(1,.94,.80);
+sun.intensity=.52; sun.diffuse=new C(1,.90,.74);
 // Gentle filmic grading: brighter whites, richer colors and a soft vignette.
 const ip=scene.imageProcessingConfiguration;
 ip.toneMappingEnabled=true;ip.toneMappingType=B.ImageProcessingConfiguration.TONEMAPPING_ACES;
@@ -103,17 +104,68 @@ function sign(n,label,sub,x,y,z,w,h,rotation=0,theme='#216361',parent=null){
 }
 // Coastal market interior: a tiled floor, wainscoting, warm wood and a high, light ceiling.
 const drawTiles=(ctx,W,H)=>{
-  ctx.fillStyle='#e7d9bd';ctx.fillRect(0,0,W,H);
-  for(let i=0;i<4;i++)for(let j=0;j<4;j++){ctx.fillStyle=(i+j)%2===0?'#f6ebd4':'#e8deca';ctx.fillRect(i*128+2,j*128+2,124,124);}
+  // New rooms: the same warm tiles with a little colour variation in each (art pass).
+  const r=(seed=>()=>{seed=(seed*48271)%2147483647;return (seed-1)/2147483646;})(7);
+  ctx.fillStyle='#d9c9a8';ctx.fillRect(0,0,W,H);
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++){const t=(r()-.5)*10,b=(i+j)%2===0?[246,235,212]:[232,220,196];ctx.fillStyle=`rgb(${b[0]+t},${b[1]+t*.9},${b[2]+t*.7})`;ctx.fillRect(i*128+3,j*128+3,122,122);
+    const g=ctx.createLinearGradient(i*128,j*128,(i+1)*128,(j+1)*128);g.addColorStop(0,'rgba(255,255,255,.18)');g.addColorStop(.5,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fillRect(i*128+3,j*128+3,122,122);}
+  ctx.strokeStyle='rgba(120,95,70,.10)';ctx.lineCap='round';for(let k=0;k<14;k++){const x=r()*W,y=r()*H,l=8+r()*24,a=r()*Math.PI;ctx.lineWidth=2+r()*2;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);ctx.stroke();}
 };
-const floorTex=texMaterial('floor tiles',512,512,drawTiles);
-floorTex.texture.uScale=4;floorTex.texture.vScale=3.75;floorTex.texture.vOffset=.125;floorTex.texture.wrapU=B.Texture.WRAP_ADDRESSMODE;floorTex.texture.wrapV=B.Texture.WRAP_ADDRESSMODE;
+// The main floor is painted once for the whole shop (64 px a metre), so no two tiles match: each tile
+// gets its own warm tint, grout lines and the odd scuff; sunlight from the windows and a soft shade
+// along the walls are painted in (art pass: the floor was one flat repeating checkerboard).
+const rnd=(seed=>()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;})(20261206);
+const drawShopFloor=(ctx,W,H)=>{
+  const px=W/16; // metres to pixels; the canvas top is the front of the shop (z=-7.5)
+  const X=x=>(x+8)*px,Z=z=>(z+7.5)*px;
+  ctx.fillStyle='#d9c9a8';ctx.fillRect(0,0,W,H);
+  for(let i=0;i<16;i++)for(let j=0;j<15;j++){
+    const light=(i+j)%2===0,t=(rnd()-.5)*10;
+    const base=light?[246,235,212]:[232,220,196];
+    ctx.fillStyle=`rgb(${base[0]+t},${base[1]+t*.9},${base[2]+t*.7})`;ctx.fillRect(i*px+1.5,j*px+1.5,px-3,px-3);
+    // a soft highlight on each tile's top-left, like a glazed tile
+    const g=ctx.createLinearGradient(i*px,j*px,(i+1)*px,(j+1)*px);g.addColorStop(0,'rgba(255,255,255,.18)');g.addColorStop(.5,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fillRect(i*px+1.5,j*px+1.5,px-3,px-3);
+  }
+  // A few small accent tiles (sea-glass blue) scattered like a pattern a real shop might have.
+  for(let k=0;k<14;k++){const i=Math.floor(rnd()*16),j=Math.floor(rnd()*15);ctx.fillStyle='rgba(120,190,190,.22)';ctx.fillRect(i*px+1.5,j*px+1.5,px-3,px-3);}
+  // Scuffs where feet go.
+  ctx.strokeStyle='rgba(120,95,70,.10)';ctx.lineCap='round';
+  for(let k=0;k<90;k++){const x=rnd()*W,y=rnd()*H,l=4+rnd()*14,a=rnd()*Math.PI;ctx.lineWidth=1+rnd()*2;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);ctx.stroke();}
+  // Sunlight through the back windows and the right-hand windows.
+  const sunPatch=(x,z,w,d,rot=0)=>{ctx.save();ctx.translate(X(x),Z(z));ctx.rotate(rot);const g=ctx.createRadialGradient(0,0,0,0,0,Math.max(w,d)*px*.6);g.addColorStop(0,'rgba(255,236,180,.42)');g.addColorStop(1,'rgba(255,236,180,0)');ctx.fillStyle=g;ctx.scale(w/Math.max(w,d),d/Math.max(w,d));ctx.beginPath();ctx.arc(0,0,Math.max(w,d)*px*.6,0,Math.PI*2);ctx.fill();ctx.restore();};
+  for(const x of [-5.7,5.7])sunPatch(x-.6,5.8,3.4,2.6,-.25);
+  for(const z of [-3.8,1.1,5.9])sunPatch(6.4,z+.5,2.6,2.6,.3);
+  // Soft shade along the walls and in the corners.
+  const edge=(x0,y0,x1,y1,len)=>{const g=ctx.createLinearGradient(x0,y0,x1,y1);g.addColorStop(0,'rgba(70,60,45,.22)');g.addColorStop(1,'rgba(70,60,45,0)');ctx.fillStyle=g;return g;};
+  edge(0,0,0,.9*px);ctx.fillRect(0,0,W,.9*px);
+  edge(0,H,0,H-.9*px);ctx.fillRect(0,H-.9*px,W,.9*px);
+  edge(0,0,.9*px,0);ctx.fillRect(0,0,.9*px,H);
+  edge(W,0,W-.9*px,0);ctx.fillRect(W-.9*px,0,.9*px,H);
+};
+const floorTex=texMaterial('floor tiles',1024,960,drawShopFloor);
 const floor=mesh('tiled floor','CreateGround',{width:16,height:15,subdivisions:1},0,0,0,floorTex.material);
 box('ceiling',0,3.71,0,16,.16,15,material('ceiling','#FFFDF6',{emissive:'#9DB2AE'}));
-box('back wall',0,1.82,7.5,16,3.65,.18,M.wall);
-box('front wall',0,1.82,-7.5,16,3.65,.18,M.wall);
-box('left wall',-8,1.82,0,.18,3.65,15,M.white);
-box('right wall',8,1.82,0,.18,3.65,15,M.white);
+// Walls: painted planks below the wooden rail, wallpaper above (art pass: the walls were one flat colour).
+// The back and front walls have sea-green wallpaper with white stripes and little shells; the side walls
+// a warm cream with soft sage stripes. Each texture is 2 m wide and repeats along the wall.
+function wallpaper(name,{plank,plankLine,paper,stripe,motif}){
+  const t=texMaterial(name,512,512,(ctx,W,H)=>{
+    const dado=H*(1-.95/3.65); // the rail is 0.95 m up a 3.65 m wall
+    ctx.fillStyle=paper;ctx.fillRect(0,0,W,dado);
+    ctx.fillStyle=stripe;for(let x=0;x<W;x+=64)ctx.fillRect(x+22,0,20,dado);
+    if(motif){ctx.fillStyle=motif;ctx.font='22px serif';ctx.textAlign='center';for(let r=0;r<6;r++)for(let c=0;c<4;c++)if((r+c)%2===0)ctx.fillText(r%4===0?'✦':'🐚',c*128+(r%2?96:32),40+r*62);}
+    ctx.fillStyle=plank;ctx.fillRect(0,dado,W,H-dado);
+    ctx.fillStyle=plankLine;for(let x=0;x<W;x+=42)ctx.fillRect(x,dado,3,H-dado);
+    const g=ctx.createLinearGradient(0,dado,0,H);g.addColorStop(0,'rgba(255,255,255,.12)');g.addColorStop(1,'rgba(0,0,0,.10)');ctx.fillStyle=g;ctx.fillRect(0,dado,W,H-dado);
+  });
+  t.texture.wrapU=B.Texture.WRAP_ADDRESSMODE;return t;
+}
+const seaPaper=wallpaper('sea wallpaper',{plank:'#7fb8b0',plankLine:'#679f98',paper:'#bfe0d6',stripe:'#d3ebe3',motif:'rgba(255,255,255,.55)'});seaPaper.texture.uScale=8;
+const creamPaper=wallpaper('cream wallpaper',{plank:'#9cc7bf',plankLine:'#84b1a9',paper:'#f6ecd8',stripe:'#e7ead3',motif:null});creamPaper.texture.uScale=7.5;
+box('back wall',0,1.82,7.5,16,3.65,.18,seaPaper.material);
+box('front wall',0,1.82,-7.5,16,3.65,.18,seaPaper.material);
+box('left wall',-8,1.82,0,.18,3.65,15,creamPaper.material);
+box('right wall',8,1.82,0,.18,3.65,15,creamPaper.material);
 for(const z of [-7.37,7.37]){box('wall skirting',0,.12,z,16,.24,.12,M.deep);box('wood dado',0,.93,z,16,.12,.1,M.wood);}
 for(const x of [-7.87,7.87]){box('wall skirting',x,.12,0,.12,.24,15,M.deep);box('wood dado',x,.93,0,.1,.12,15,M.wood);}
 for(const x of [-5.2,0,5.2])for(const z of [-4.4,.0,4.4]){
@@ -174,6 +226,8 @@ let stockDirty=false;
 function addSlotModel(slot){
   const p=products[slot.product],root=node(p.name,slot.x,slot.y,slot.z);
   root.rotation.y=slot.axis==='x'?(slot.side===1?-Math.PI/2:Math.PI/2):(slot.side===1?Math.PI:0);
+  // Hand-stocked look: each slot gets its own small turn and nudge (the same every visit).
+  {let h=2166136261;for(const ch of String(slot.id))h=Math.imul(h^ch.charCodeAt(0),16777619);const a=((h>>>0)%1000)/1000,b=((h>>>10)%1000)/1000;root.rotation.y+=(a-.5)*.42;root.position.x+=(b-.5)*.05;root.position.z+=(a-b)*.04;}
   if(!batchStock)productModel(p,root);
   items.push({mesh:root,p,slot});stockDirty=true;
 }
@@ -219,6 +273,55 @@ const outside=texMaterial('boardwalk',512,512,(ctx,W,H)=>{
   ctx.fillStyle='#e96b5d';ctx.fillRect(40,170,10,116);ctx.fillStyle='#f9df94';ctx.beginPath();ctx.moveTo(45,140);ctx.lineTo(120,185);ctx.lineTo(-30,185);ctx.fill();
 },true);
 panel('door opening',0,1.1,-7.39,2.2,2.2,outside.material,Math.PI);
+// Outside (art pass: the shop floated in an empty teal void). Sand all round, the sea to the south and
+// west with foam where the waves land, a boardwalk from the front door, dune grass and a few palms.
+// One 120 m ground plane, painted at about 9 px a metre; it sits just under the floors and plots.
+{
+  const before=new Set(scene.meshes);
+  const SIZE=120,CX=3,CZ=3;
+  const ground=texMaterial('beach',1024,1024,(ctx,W,H)=>{
+    const px=W/SIZE,X=x=>(x-CX+SIZE/2)*px,Z=z=>(z-CZ+SIZE/2)*px; // canvas top = south
+    ctx.fillStyle='#ecd9ae';ctx.fillRect(0,0,W,H);
+    for(let k=0;k<2600;k++){const v=rnd();ctx.fillStyle=v<.5?'rgba(200,170,120,.18)':'rgba(255,248,225,.25)';ctx.fillRect(rnd()*W,rnd()*H,2,2);}
+    // The sea: everything south of the beach (the top of this canvas) and west of the dunes, with a wavy shoreline.
+    const shore=x=>-15-Math.sin(x*.35)*.9;
+    ctx.save();ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(W,0);
+    for(let x=63;x>=-57;x-=3)ctx.lineTo(X(x),Z(shore(x)));ctx.closePath();
+    const sea=ctx.createLinearGradient(0,Z(-15),0,0);sea.addColorStop(0,'#6fc6c4');sea.addColorStop(.25,'#3f9fae');sea.addColorStop(1,'#2a7c92');ctx.fillStyle=sea;ctx.fill();ctx.restore();
+    // The west shore.
+    ctx.fillStyle='#3f9fae';ctx.fillRect(0,0,X(-17),H);
+    const wet=ctx.createLinearGradient(X(-17),0,X(-13),0);wet.addColorStop(0,'#3f9fae');wet.addColorStop(.4,'#8fd0c8');wet.addColorStop(1,'rgba(236,217,174,0)');ctx.fillStyle=wet;ctx.fillRect(X(-17),0,X(-13)-X(-17),H);
+    // Foam lines on the waves.
+    ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=3;
+    for(const [off,a] of [[0,.85],[2.4,.5],[5.5,.3]]){ctx.globalAlpha=a;ctx.beginPath();for(let x=-57;x<=63;x+=3){const y=Z(shore(x)-off-Math.sin(x*.3+off)*.4);x===-57?ctx.moveTo(X(x),y):ctx.lineTo(X(x),y);}ctx.stroke();}
+    ctx.globalAlpha=1;
+    // Wet sand along the waterline.
+    ctx.strokeStyle='rgba(180,160,120,.35)';ctx.lineWidth=10;ctx.beginPath();for(let x=-57;x<=63;x+=3){const y=Z(shore(x)+.6);x===-57?ctx.moveTo(X(x),y):ctx.lineTo(X(x),y);}ctx.stroke();
+    // Soft shade where the shop sits, so it looks set into the sand.
+    const g=ctx.createRadialGradient(X(3),Z(3),0,X(3),Z(3),18*px);g.addColorStop(.5,'rgba(120,100,70,.12)');g.addColorStop(1,'rgba(120,100,70,0)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  });
+  const beach=mesh('beach','CreateGround',{width:SIZE,height:SIZE},CX,-.03,CZ,ground.material);beach.isPickable=false;beach.receiveShadows=false;
+  // The boardwalk from the front door down to the beach.
+  const planks=texMaterial('boardwalk planks',128,512,(ctx,W,H)=>{ctx.fillStyle='#b98b5a';ctx.fillRect(0,0,W,H);for(let y=0;y<H;y+=32){ctx.fillStyle=`rgb(${190+rnd()*20},${142+rnd()*16},${92+rnd()*12})`;ctx.fillRect(0,y+2,W,28);ctx.fillStyle='#8c6440';ctx.fillRect(10,y+14,3,3);ctx.fillRect(W-13,y+14,3,3);}});
+  planks.texture.vScale=2.5;planks.texture.wrapV=B.Texture.WRAP_ADDRESSMODE;
+  const walk=mesh('boardwalk','CreateGround',{width:3.2,height:8},0,.02,-11.6,planks.material);walk.isPickable=false;
+  for(const sx of [-1.7,1.7])for(let z=-8;z>=-15;z-=1.75){cylinder('boardwalk post',sx,.35,z,.16,.18,.7,M.edge);}
+  for(const sx of [-1.7,1.7])box('boardwalk rail',sx,.66,-11.5,.08,.08,7,M.wood);
+  // Palms and dune grass outside the plots for sale.
+  const trunk=material('palm trunk','#a77b52'),frond=material('palm frond','#4f9a5a'),frond2=material('palm frond light','#6db46a'),grass=material('dune grass','#8fae5e');
+  const palm=(x,z,h,lean)=>{const r=node('palm',x,0,z);r.rotation.y=rnd()*Math.PI*2;let y=0,dx=0;
+    for(let i=0;i<6;i++){const seg=cylinder('palm trunk',dx,y+h/12,0,.26-i*.02,.3-i*.02,h/6+.04,trunk,r,10);seg.rotation.z=-lean*.5;dx+=lean*h/12;y+=h/6;}
+    for(let i=0;i<7;i++){const piv=node('frond pivot',dx,y,0,r);piv.rotation.y=i/7*Math.PI*2;piv.rotation.z=-.38-rnd()*.15;sphere('palm frond',.95,0,0,1.9,.07,.45,i%2?frond:frond2,piv);}
+    sphere('coconuts',dx,y-.12,0,.32,.22,.32,material('coconut','#6b4b2e'),r);return r;};
+  palm(-11,-9.5,4.6,.18);palm(-12.5,-3,5.2,-.12);palm(-11.5,6,4.4,.15);palm(17.5,-9,4.8,-.16);palm(18.5,4,5,.1);palm(5.5,-11.5,4.2,.2);palm(-5.5,-12,4.6,-.18);
+  // Dune grass: little tufts of thin blades.
+  for(let k=0;k<34;k++){const a=rnd()*Math.PI*2,rr=12+rnd()*7,x=3+Math.cos(a)*rr*1.1,z=3+Math.sin(a)*rr;if(z<-12.5||x<-12)continue;const t=node('dune grass',x,0,z);for(let b=0;b<5;b++){const c=cylinder('grass blade',0,.22,0,0,.07,.45+rnd()*.25,grass,t,4);c.rotation.z=(rnd()-.5)*.7;c.rotation.x=(rnd()-.5)*.7;c.position.x=(rnd()-.5)*.25;c.position.z=(rnd()-.5)*.25;}}
+  // Merge the outdoor pieces by material (palms and grass are many small parts) so phones draw them in a few calls.
+  const byMat=new Map();for(const m of scene.meshes)if(!before.has(m)&&m.material&&m.getTotalVertices()>0&&m.name!=='beach'){if(!byMat.has(m.material))byMat.set(m.material,[]);byMat.get(m.material).push(m);}
+  for(const list of byMat.values())if(list.length>1){for(const m of list)m.computeWorldMatrix(true);const merged=B.Mesh.MergeMeshes(list,true,true);if(merged){merged.isPickable=false;merged.freezeWorldMatrix();merged.name='outside '+merged.material.name;}}
+}
+// A light sea haze in the distance, the colour of the sky.
+scene.fogMode=B.Scene.FOGMODE_LINEAR;scene.fogStart=38;scene.fogEnd=85;scene.fogColor=new C(.73,.87,.89);
 box('door frame top',0,2.26,-7.36,2.5,.14,.16,M.wood);
 for(const s of [-1,1])box('door frame side',s*1.18,1.1,-7.36,.14,2.2,.16,M.wood);
 const doors=[-1,1].map(s=>{const d=box('sliding door',s*.55,1.1,-7.3,1.08,2.16,.04,M.glass);d.material=material('door glass','#CBEFF0',{alpha:.32});box('door handle',-s*.42,0,-.03,.04,.5,.04,M.metal,d);return {mesh:d,side:s,open:0};});
@@ -410,10 +513,125 @@ function disposeFixture(id){
   const t=stockTags.get(id);if(t){t.plane.dispose();t.mat.dispose();t.tex.dispose();stockTags.delete(id);}
   built.delete(id);
 }
+// ---- Shop dressing (art pass): KayKit props, painted pictures, a clock and a surfboard ----
+// Loaded after the shop opens, so it never delays play. Floor pieces follow DECOR in
+// sim/layout.js (they block walking and pack away when a fixture is built on them);
+// wall pieces join their wall's group, so the cutaway hides them with the wall.
+const decorFloor=new Map();let decorRug=null;
+const WALL_IN={back:{x:0,z:7.41,nx:0,nz:-1,model:Math.PI,face:0},front:{x:0,z:-7.41,nx:0,nz:1,model:0,face:Math.PI},left:{x:-7.91,z:0,nx:1,nz:0,model:Math.PI/2,face:-Math.PI/2},right:{x:7.91,z:0,nx:-1,nz:0,model:-Math.PI/2,face:Math.PI/2}};
+function painting(name,draw){return texMaterial(name,256,320,(ctx,W,H)=>{draw(ctx,W,H);ctx.strokeStyle='rgba(60,40,20,.25)';ctx.lineWidth=6;ctx.strokeRect(3,3,W-6,H-6);}).material;}
+const PAINTINGS={
+  sailboat:(ctx,W,H)=>{const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#ffd9a8');g.addColorStop(.55,'#f6a98a');g.addColorStop(.56,'#3f8fa6');g.addColorStop(1,'#245f78');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#fff1c9';ctx.beginPath();ctx.arc(170,150,34,0,Math.PI*2);ctx.fill();ctx.fillStyle='#7a4a2e';ctx.fillRect(70,214,110,16);ctx.fillStyle='#fffaf0';ctx.beginPath();ctx.moveTo(122,90);ctx.lineTo(122,208);ctx.lineTo(70,208);ctx.fill();ctx.fillStyle='#e9776a';ctx.beginPath();ctx.moveTo(130,110);ctx.lineTo(130,208);ctx.lineTo(176,208);ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=4;for(let y=250;y<H;y+=24){ctx.beginPath();ctx.moveTo(20+(y%40),y);ctx.lineTo(120+(y%40),y);ctx.stroke();}},
+  lighthouse:(ctx,W,H)=>{ctx.fillStyle='#a9dcea';ctx.fillRect(0,0,W,H);ctx.fillStyle='#e9d3a4';ctx.beginPath();ctx.moveTo(0,250);ctx.quadraticCurveTo(140,220,W,236);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();ctx.fillStyle='#4b9bb0';ctx.fillRect(0,270,W,H);
+    ctx.fillStyle='#ffffff';ctx.beginPath();ctx.moveTo(108,90);ctx.lineTo(148,90);ctx.lineTo(160,240);ctx.lineTo(96,240);ctx.fill();ctx.fillStyle='#d9534f';for(const y of [120,170,215]){ctx.fillRect(100+(y-90)*.06,y,56+(y-90)*.12-6,18);}
+    ctx.fillStyle='#2f4b5a';ctx.fillRect(100,66,56,26);ctx.fillStyle='#ffe58a';ctx.fillRect(110,70,36,18);ctx.fillStyle='#2f4b5a';ctx.beginPath();ctx.moveTo(96,66);ctx.lineTo(128,40);ctx.lineTo(160,66);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.85)';for(const [x,y] of [[40,60],[200,40],[210,120]]){ctx.beginPath();ctx.ellipse(x,y,26,10,0,0,Math.PI*2);ctx.fill();}},
+  whale:(ctx,W,H)=>{const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#5fb3c8');g.addColorStop(1,'#1d4f6b');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#24405a';ctx.beginPath();ctx.ellipse(128,180,92,40,-.15,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(40,190);ctx.lineTo(8,150);ctx.lineTo(20,200);ctx.lineTo(8,240);ctx.fill();
+    ctx.fillStyle='#d9e8ee';ctx.beginPath();ctx.ellipse(150,200,58,16,-.15,0,Math.PI);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(190,168,5,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.5)';for(const [x,y,r] of [[200,110,8],[214,84,6],[204,60,4]]){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}},
+  shells:(ctx,W,H)=>{ctx.fillStyle='#f3e3c3';ctx.fillRect(0,0,W,H);
+    const shell=(x,y,s,c)=>{ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(x,y+s*.9);for(let i=0;i<=8;i++){const a=Math.PI*(1.05+i*.1125);ctx.lineTo(x+Math.cos(a)*s,y+Math.sin(a)*s);}ctx.fill();ctx.strokeStyle='rgba(0,0,0,.18)';ctx.lineWidth=3;for(let i=1;i<8;i++){const a=Math.PI*(1.05+i*.1125);ctx.beginPath();ctx.moveTo(x,y+s*.9);ctx.lineTo(x+Math.cos(a)*s,y+Math.sin(a)*s);ctx.stroke();}};
+    shell(80,110,50,'#f2a48f');shell(180,170,44,'#f7d27a');shell(96,250,40,'#9fd3c7');ctx.fillStyle='#e48a6e';for(let i=0;i<5;i++){const a=i*Math.PI*2/5-Math.PI/2;ctx.beginPath();ctx.ellipse(186+Math.cos(a)*18,262+Math.sin(a)*18,18,7,a,0,Math.PI*2);ctx.fill();}},
+};
+function chalkboard(){return texMaterial('fresh today board',512,300,(ctx,W,H)=>{
+  ctx.fillStyle='#8a5a34';ctx.fillRect(0,0,W,H);ctx.fillStyle='#2f3b36';ctx.fillRect(16,16,W-32,H-32);
+  ctx.textAlign='center';ctx.fillStyle='#fffbe8';ctx.font='bold 64px "Comic Sans MS", "Chalkboard SE", cursive';ctx.fillText('Fresh today!',W/2,96);
+  ctx.font='36px "Comic Sans MS", "Chalkboard SE", cursive';ctx.fillStyle='#ffd27a';ctx.fillText('tomatoes · carrots',W/2,168);ctx.fillStyle='#a8e2c4';ctx.fillText('lettuce · onions',W/2,218);
+  ctx.strokeStyle='#f39a86';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(140,248);ctx.quadraticCurveTo(256,272,372,248);ctx.stroke();}).material;}
+function clockFace(){return texMaterial('wall clock face',256,256,(ctx,W,H)=>{
+  ctx.fillStyle='#fffaf0';ctx.fillRect(0,0,W,H);ctx.fillStyle='#1f5f6b';ctx.translate(W/2,H/2);
+  for(let i=0;i<12;i++){const a=i*Math.PI/6;ctx.save();ctx.rotate(a);ctx.fillRect(-4,-112,8,i%3?14:26);ctx.restore();}
+  ctx.strokeStyle='#23313a';ctx.lineCap='round';ctx.lineWidth=12;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.sin(-1.05)*60,-Math.cos(-1.05)*60);ctx.stroke();
+  ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.sin(1.05)*92,-Math.cos(1.05)*92);ctx.stroke();ctx.fillStyle='#e9776a';ctx.beginPath();ctx.arc(0,0,10,0,Math.PI*2);ctx.fill();}).material;}
+// One piece on a wall: `along` runs along the wall (x on back/front, z on left/right), out is the gap from it.
+function wallSpot(side,along,y,out=0){const w=WALL_IN[side];return side==='back'||side==='front'?{x:along,y,z:w.z+w.nz*out}:{x:w.x+w.nx*out,y,z:along};}
+function decorModel(id,parent,x,y,z,rot=0,scale=1){
+  const o=node('decor '+id,x,y,z,parent);o.rotation.y=rot;o.scaling.setAll(scale);
+  if(!assets.instantiate('decor.'+id,o,id)){o.dispose();return null;}return o;
+}
+// Bakes a group of props into one mesh per material, keeping draw calls low on phones.
+function bakeDecor(root,g){
+  const byMat=new Map();
+  for(const m of root.getChildMeshes()){if(!m.material||!m.getTotalVertices())continue;m.computeWorldMatrix(true);const k=m.material.uniqueId;if(!byMat.has(k))byMat.set(k,[]);byMat.get(k).push(m);}
+  const out=[];
+  for(const list of byMat.values()){const one=list.length>1?B.Mesh.MergeMeshes(list,true,true,undefined,false,false):list[0];if(!one)continue;if(one.parent)one.setParent(null);one.name=root.name+' baked';one.isPickable=false;one.freezeWorldMatrix();out.push(one);}
+  root.dispose();
+  for(const m of out){if(g){m.metadata={...(m.metadata||{}),group:'wall-'+g};wallGroups[g].push(m);baseWalls[g].push(m);}}
+  return out;
+}
+function dressWall(side,build){
+  if(!baseWalls[side]?.length)return; // that wall was opened up for a bought plot
+  const root=node('decor '+side+' wall');build(root);bakeDecor(root,side);
+}
+function framed(root,side,size,along,y,art){
+  const w=WALL_IN[side],p=wallSpot(side,along,y);
+  const f=decorModel('pictureframe-'+size,root,p.x,p.y,p.z,w.model,.8);if(!f)return;
+  // The painting fills the inside of the frame, just in front of its blank canvas.
+  const {min,max}=f.getHierarchyBoundingVectors(true),wide=side==='back'||side==='front'?max.x-min.x:max.z-min.z,tall=max.y-min.y;
+  const deep=side==='back'||side==='front'?max.z-min.z:max.x-min.x,q=wallSpot(side,along,(min.y+max.y)/2,deep*.9);
+  panel('painting',q.x,q.y,q.z,wide*.78,tall*.8,painting(art,PAINTINGS[art]),w.face,root);
+}
+function placeDecor(){
+  // Produce stand: a low bench of fresh crates under a chalkboard by the front windows.
+  {const d=DECOR.find(x=>x.id==='produce stand'),r=node('decor produce stand',d.x,0,d.z);
+   box('produce bench',0,.16,0,d.w,.32,d.d-.06,M.wood,r);
+   ['tomatoes','carrots','lettuce','onions'].forEach((k,i)=>{const c=decorModel('crate-'+k,r,(i-1.5)*.63,.32,.02,(i%2?.06:-.05),1);if(c)c.rotation.x=-.12;});
+   const baked=bakeDecor(r);const g=node('decor produce stand',0,0,0);for(const m of baked)m.parent=g;decorFloor.set(d.id,g);}
+  {const d=DECOR.find(x=>x.id==='crates'),r=node('decor crates',d.x,0,d.z);
+   decorModel('crate-potatoes',r,0,0,-.28,.12);decorModel('crate',r,.02,0,.32,-.08);decorModel('crate',r,0,.22,.3,.2);
+   const baked=bakeDecor(r);const g=node('decor crates',0,0,0);for(const m of baked)m.parent=g;decorFloor.set(d.id,g);}
+  // A striped rug down the left aisle.
+  {const rug=texMaterial('aisle rug',256,384,(ctx,W,H)=>{
+     ctx.fillStyle='#f4ead2';ctx.fillRect(0,0,W,H);const bands=['#2e6f7a','#f4ead2','#e9776a','#f4ead2','#f2c56b','#f4ead2','#2e6f7a'];
+     bands.forEach((c,i)=>{ctx.fillStyle=c;ctx.fillRect(18,30+i*46,W-36,i%2?14:30);});
+     ctx.strokeStyle='#2e6f7a';ctx.lineWidth=6;ctx.strokeRect(14,14,W-28,H-28);ctx.fillStyle='#d9c9a6';for(let x=20;x<W-14;x+=12){ctx.fillRect(x,0,4,12);ctx.fillRect(x,H-12,4,12);}});
+   decorRug=mesh('decor rug','CreateGround',{width:1.5,height:2.3},-3,.014,1.8,rug.material);decorRug.isPickable=false;decorRug.freezeWorldMatrix();}
+  // Back wall: floating shelves with jars and books, a painting above each.
+  dressWall('back',root=>{
+    for(const [x,art] of [[-2.2,'sailboat'],[2.2,'lighthouse']]){
+      const w=WALL_IN.back;
+      decorModel('shelf-a-small',root,x,1.55,w.z,w.model,.9);
+      decorModel('jar-a-medium',root,x-.3,1.64,w.z-.22,0);decorModel('jar-b-small',root,x-.08,1.64,w.z-.22,.4);decorModel('book-set',root,x+.26,1.64,w.z-.24,Math.PI+.1);
+      framed(root,'back','large-a',Math.sign(x)*3.62,2.08,art);
+    }
+    decorModel('cactus-small-a',root,4.55,1.315,7.2,.3);decorModel('cactus-small-a',root,-6.95,1.315,7.2,-.5);
+  });
+  // Front wall: the chalkboard over the produce stand.
+  dressWall('front',root=>{const q=wallSpot('front',-4.3,1.55,.03);panel('fresh today board',q.x,q.y,q.z,1.3,.76,chalkboard(),WALL_IN.front.face,root);});
+  // Left wall: a surfboard over the fish tank and a little whale painting by the plant.
+  dressWall('left',root=>{
+    const s=sphere('surfboard',-7.86,2.5,-4.3,.07,.5,2.1,M.coral,root);s.rotation.x=.04;
+    box('surfboard stripe',-7.83,2.5,-4.3,.02,.08,1.55,M.white,root);
+    framed(root,'left','medium',5.0,2.0,'whale');
+  });
+  // Right wall: a clock between the windows and a small shell painting.
+  dressWall('right',root=>{
+    const q=wallSpot('right',3.5,2.45,.04);
+    const rim=cylinder('clock rim',q.x,q.y,q.z,.56,.56,.07,M.navy,root,32);rim.rotation.z=Math.PI/2;
+    const f=mesh('clock face','CreateDisc',{radius:.24,tessellation:32},q.x-.04,q.y,q.z,clockFace(),root);f.rotation.y=WALL_IN.right.face;
+    framed(root,'right','small-a',-1.35,2.05,'shells');
+    decorModel('cactus-small-a',root,7.68,1.305,2.05,.8);
+  });
+  syncDecor();updateCutaway();
+}
+// Floor decor that a built fixture covers is packed away (the sim stops treating it as a wall too).
+function syncDecor(){
+  if(!S)return;const shown=new Set(decorShown(S.layout).map(d=>d.id));
+  for(const [id,g] of decorFloor)g.setEnabled(shown.has(id));
+  if(decorRug){const r={minX:-3.75,maxX:-2.25,minZ:.68,maxZ:2.92};decorRug.setEnabled(!S.layout.fixtures.some(f=>{const o=fixtureRect(f);return o.minX<r.maxX&&o.maxX>r.minX&&o.minZ<r.maxZ&&o.maxZ>r.minZ;}));}
+}
+function loadDecor(){
+  const ids=Object.values(assets.manifest.decor||{});if(!ids.length)return;
+  assets.preload(ids,20000).then(()=>{try{placeDecor();}catch(e){console.warn('Shop decor skipped: '+(e?.message||e));}});
+}
 function syncFixtures(){
   const want=new Map(S.layout.fixtures.filter(f=>!FIXTURE_KINDS[f.kind].fixed).map(f=>[f.id,f]));
   for(const id of [...built.keys()])if(!want.has(id)||built.get(id).sig!==sigOf(want.get(id)))disposeFixture(id);
   for(const f of want.values())if(!built.has(f.id))buildFixture(f);
+  syncDecor();
 }
 // Customers walk in from the boardwalk, wait at the register, then wave goodbye.
 const SKINS=[M.skin,M.skin2,material('skin deep','#8D5A3B'),material('skin warm','#B5774F')];
@@ -1961,7 +2179,7 @@ if(params.get('assets')!=='off'){try{
 buildRegister();
 const cornerDisplay=node('corner display',-7,0,6.5);
 if(fixtureModel('fruit-display',cornerDisplay))backCornerPlant.setEnabled(false);else cornerDisplay.dispose();
-syncPlots();syncFixtures();applyUpgrades();centerCamera();useCamera(mgr);document.body.dataset.mode='manager';arms.setEnabled(false);avatarShoes.setEnabled(false);updateCutaway();refresh();
+syncPlots();syncFixtures();applyUpgrades();loadDecor();centerCamera();useCamera(mgr);document.body.dataset.mode='manager';arms.setEnabled(false);avatarShoes.setEnabled(false);updateCutaway();refresh();
 if(S.day>1)toast('Welcome back! Day '+S.day+': serve '+dayGoal(S)+' customers.',2600);
 else toast('Welcome, manager! Your first shoppers will ask for help. Tap Walk in any time to step inside.',3200);
 
