@@ -3,7 +3,7 @@
 // and leaves the state exactly as it was.
 import { PRODUCTS, UPGRADES, NAMES, TUTORIAL_ORDERS, BASKET_LIMIT, money } from './catalog.js';
 import { nextRandom, pickRandom } from './rng.js';
-import { laneSpots, checkoutsOf, MAX_EXTRA_CHECKOUTS, DOOR, HELP_SPOT, QUEUE_SPOTS, COUNTER_SPOT, REGISTER_SPOT, PLANTS, PLOTS, onFloor, RESERVED, FIXTURE_KINDS, shelfPorts, fixtureRect, cellRect, fixedFixtures, slotsOfFixture } from './layout.js';
+import { laneSpots, checkoutsOf, MAX_EXTRA_CHECKOUTS, baseShelvesLeft, DOOR, HELP_SPOT, QUEUE_SPOTS, COUNTER_SPOT, REGISTER_SPOT, PLANTS, PLOTS, onFloor, RESERVED, FIXTURE_KINDS, shelfPorts, fixtureRect, cellRect, fixedFixtures, slotsOfFixture } from './layout.js';
 import { gridFor, routeTo, stepWalker, toCell, cellCenter, walkable, reachableFrom, reaches, COLS, ROWS } from './nav.js';
 import {
   laneCashier, staffLimit, ROLES, TRAITS, STAFF_LIMIT, CASHIER_SPOT, IDLE_SPOTS, CHEER_TIME, CHEER_COOLDOWN, walkSpeedOf, serveSpeedOf, workerById,
@@ -957,8 +957,9 @@ export function checkPlacement(s, cand, ignoreId = null) {
   if (cand.rot !== 0 && cand.rot !== 90) return { ok: false, reason: 'Turn it a quarter at a time.' };
   if (!Number.isFinite(cand.x) || !Number.isFinite(cand.z)) return { ok: false, reason: 'Choose a spot on the floor.' };
   if (kind.needsProduct && !(Number.isInteger(cand.product) && PRODUCTS[cand.product])) return { ok: false, reason: 'Choose what the shelf will sell.' };
-  // New shelves need room to grow: buy a new room first (moving the shelves you have is fine).
-  if (cand.kind === 'shelf' && ignoreId == null && (s.layout.plots ?? ['base']).length < 2) return { ok: false, reason: 'Grow your shop first! Buy a new room, then you can add more shelves.', needsRoom: true };
+  // The first room holds BASE_SHELVES shelves (three more than a new shop opens with); after that,
+  // new shelves need a new room (moving the shelves you have is always fine).
+  if (cand.kind === 'shelf' && ignoreId == null && baseShelvesLeft(s.layout) === 0) return { ok: false, reason: 'Your shop is full! Buy a new room, then you can add more shelves.', needsRoom: true };
   // Extra checkouts also need a bigger shop, and there can be a few of them at most.
   if (cand.kind === 'checkout' && ignoreId == null) {
     if ((s.layout.plots ?? ['base']).length < 2) return { ok: false, reason: 'Grow your shop first! Buy a new room, then you can add another checkout.', needsRoom: true };

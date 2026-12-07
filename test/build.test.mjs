@@ -240,12 +240,32 @@ test('a brand new shop opens with three shelves (apples, bread, milk) and stock 
   assert.equal(old.layout.fixtures.filter(f => f.kind === 'shelf').length, 6);
 });
 
+test('a new shop can add three more shelves to its first room, then needs a new room for more', () => {
+  const s = createState({ seed: 'three-more', starter: [3, 10, 15] });
+  s.cash = 50000;
+  C.beginBuild(s);
+  const spots = [{ x: -1, z: 3.6 }, { x: 3, z: 0 }, { x: 3, z: 3.6 }];
+  for (const [i, p] of spots.entries()) {
+    const r = C.placeFixture(s, 'shelf', { ...p, rot: 0, product: [16, 20, 22][i] });
+    assert.ok(r.ok, `shelf ${i + 4}: ${r.reason}`);
+  }
+  assert.equal(s.layout.fixtures.filter(f => f.kind === 'shelf').length, 6);
+  const seventh = C.placeFixture(s, 'shelf', { x: 5.5, z: 4, rot: 90, product: 11 });
+  assert.equal(seventh.ok, false);
+  assert.match(seventh.reason, /Your shop is full/);
+  // Selling one makes room again.
+  const gone = s.layout.fixtures.find(f => f.kind === 'shelf' && f.product === 22);
+  assert.ok(C.sellFixture(s, gone.id).ok);
+  assert.ok(C.placeFixture(s, 'shelf', { x: 3, z: 3.6, rot: 0, product: 22 }).ok, 'room again after selling one');
+  C.endBuild(s);
+});
+
 test('no new shelves until the shop grows into a new room; decorations and moves are fine', () => {
   const s = createState({ seed: 'grow', progress: { day: 3, cash: 50000, owned: [] } });
   C.beginBuild(s);
   const shelf = C.placeFixture(s, 'shelf', { x: 3, z: 1.5, rot: 0, product: 3 });
   assert.equal(shelf.ok, false);
-  assert.match(shelf.reason, /Grow your shop first/);
+  assert.match(shelf.reason, /Your shop is full/);
   assert.ok(C.placeFixture(s, 'plant', { x: 5.5, z: 5.5, rot: 0 }).ok, 'plants are fine');
   C.endBuild(s);
   // Bananas can't be ordered without a shelf for them.

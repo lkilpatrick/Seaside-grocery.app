@@ -1446,17 +1446,20 @@ test('build mode: the chosen spot stays put, footprints sit on the grid, Enter p
   await page.getByRole('button',{name:'✓ Done'}).click();
 });
 
-test('a new shop opens with three shelves, and the Shelf card stays locked until a new room is bought', async ({page}) => {
+test('a new shop opens with three shelves, can add three more, then the Shelf card locks until a new room is bought', async ({page}) => {
   await ready(page, 'manager');
   const shelves = await page.evaluate(() => (window as any).seaside.state().layout.fixtures.filter((f: any) => f.kind === 'shelf').map((f: any) => f.product));
   expect(shelves).toEqual([0, 1, 2]);
-  await page.evaluate(() => (window as any).seaside.state().guide.skipped = true);
   await page.evaluate(() => { for (const id of ['build-btn']) document.getElementById(id)!.hidden = false; });
   await page.getByRole('button',{name:/Build$/}).click();
+  await expect(page.getByRole('button',{name:/^Build a shelf/})).toContainText('3 left');
+  // Fill the first room (placing by tapping is covered by the build test above).
+  const placed = await page.evaluate(() => { const sea = (window as any).seaside; return [[-1, 3.6], [3, 0], [3, 3.6]].map(([x, z]) => sea.build('shelf', { x, z, rot: 0, product: 3 })); });
+  expect(placed.map((r: any) => r.reason || 'ok')).toEqual(['ok', 'ok', 'ok']);
   const card = page.getByRole('button',{name:'Shelf, locked: buy a new room first'});
   await expect(card).toContainText('Buy a room first');
   await card.click();
-  await expect(page.locator('#build-status')).toHaveText('✕ Grow your shop first! Buy a new room, then you can add more shelves.');
+  await expect(page.locator('#build-status')).toHaveText('✕ Your shop is full! Buy a new room, then you can add more shelves.');
   // Decorations are fine.
   await page.getByRole('button',{name:/Build a potted plant/}).click();
   await expect(page.locator('#build-status')).toContainText('Tap the floor');

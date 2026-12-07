@@ -111,6 +111,14 @@ export const RESERVED = [
 // pickStarter; true means the classic apples, bread and milk). More shelves can be built once the
 // shop grows into a new room. Shops saved before this keep their original six.
 export const STARTER_PRODUCTS = [0, 1, 2];
+// Before the shop grows into a new room it can hold this many shelves: the three it opens with
+// and up to three more.
+export const BASE_SHELVES = 6;
+// How many more shelves fit before the shop needs a new room (Infinity once it has one).
+export function baseShelvesLeft(layout) {
+  if ((layout.plots ?? ['base']).length >= 2) return Infinity;
+  return Math.max(0, BASE_SHELVES - layout.fixtures.filter(f => f.kind === 'shelf').length);
+}
 // The original shop, plus the fixed fixtures that come with upgrades.
 export function defaultLayout(owned = [], { starter = false } = {}) {
   const pick = starter === true ? STARTER_PRODUCTS : starter;
