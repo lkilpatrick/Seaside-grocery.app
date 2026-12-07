@@ -38,7 +38,8 @@ export function incomingUnits(s, p) {
 export function suggestions(s) {
   const out = {};
   PRODUCTS.forEach((prod, p) => {
-    if (!unlocked(s, p)) return;
+    // Only things the shop has a shelf for (the order panel lists only those).
+    if (!unlocked(s, p) || !s.layout.fixtures.some(f => f.product === p)) return;
     const have = (s.stock.storeroom[prod.id] ?? 0) + incomingUnits(s, p);
     const target = 4 * prod.caseSize + Math.floor((s.today.units?.[prod.id] ?? 0) / 2);
     if (have <= 2 * prod.caseSize) out[p] = Math.min(MAX_CASES_PER_LINE, Math.ceil((target - have) / prod.caseSize));

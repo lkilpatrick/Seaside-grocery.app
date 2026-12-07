@@ -925,6 +925,294 @@
         0.15
       ],
       "tris": 196
+    },
+    "product.carrot": {
+      "url": "products/carrot.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/carrot.glb",
+      "scale": 0.53,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.18,
+        0.38,
+        0.18
+      ],
+      "tris": 148
+    },
+    "product.tomato": {
+      "url": "products/tomato.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/tomato.glb",
+      "scale": 1.75,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.3,
+        0.25,
+        0.3
+      ],
+      "tris": 132
+    },
+    "product.strawberry": {
+      "url": "products/strawberry.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/strawberry.glb",
+      "scale": 1.45,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.17,
+        0.26,
+        0.17
+      ],
+      "tris": 156
+    },
+    "product.lemon": {
+      "url": "products/lemon.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/lemon.glb",
+      "scale": 1.3,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.22,
+        0.29,
+        0.26
+      ],
+      "tris": 104
+    },
+    "product.pineapple": {
+      "url": "products/pineapple.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/pineapple.glb",
+      "scale": 0.95,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.23,
+        0.45,
+        0.23
+      ],
+      "tris": 196
+    },
+    "product.watermelon": {
+      "url": "products/watermelon.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/watermelon.glb",
+      "scale": 0.88,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.25,
+        0.42,
+        0.25
+      ],
+      "tris": 1376
+    },
+    "product.croissant": {
+      "url": "products/croissant.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/croissant.glb",
+      "scale": 0.8,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.28,
+        0.15,
+        0.38
+      ],
+      "tris": 162
+    },
+    "product.donut": {
+      "url": "products/donut-sprinkles.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/donut-sprinkles.glb",
+      "scale": 1.1,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.26,
+        0.11,
+        0.31
+      ],
+      "tris": 180
+    },
+    "product.cupcake": {
+      "url": "products/cupcake.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/cupcake.glb",
+      "scale": 0.9,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.32,
+        0.16,
+        0.28
+      ],
+      "tris": 204
+    },
+    "product.cookie": {
+      "url": "products/cookie-chocolate.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/cookie-chocolate.glb",
+      "scale": 1.6,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.19,
+        0.11,
+        0.22
+      ],
+      "tris": 136
+    },
+    "product.cheese": {
+      "url": "products/cheese.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/cheese.glb",
+      "scale": 0.56,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.38,
+        0.12,
+        0.38
+      ],
+      "tris": 576
+    },
+    "product.egg": {
+      "url": "products/egg.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/egg.glb",
+      "scale": 1.2,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.14,
+        0.2,
+        0.16
+      ],
+      "tris": 44
+    },
+    "product.soda": {
+      "url": "products/soda-can.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/soda-can.glb",
+      "scale": 1.0,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.23,
+        0.35,
+        0.23
+      ],
+      "tris": 164
+    },
+    "product.honey": {
+      "url": "products/honey.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/honey.glb",
+      "scale": 1.0,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.33,
+        0.32,
+        0.33
+      ],
+      "tris": 140
+    },
+    "product.coconut": {
+      "url": "products/coconut-half.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/coconut-half.glb",
+      "scale": 1.3,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.33,
+        0.16,
+        0.33
+      ],
+      "tris": 92
+    },
+    "product.mussel": {
+      "url": "products/mussel-open.glb",
+      "pack": "food-kit",
+      "file": "Models/GLB format/mussel-open.glb",
+      "scale": 1.7,
+      "rotationY": 0,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        0.17,
+        0.19,
+        0.26
+      ],
+      "tris": 90
     }
   },
   "products": {
@@ -934,7 +1222,23 @@
     "milk": "product.milk",
     "peas": "product.peas",
     "icecream": "product.icecream",
-    "fish": "product.fish"
+    "fish": "product.fish",
+    "carrot": "product.carrot",
+    "tomato": "product.tomato",
+    "strawberry": "product.strawberry",
+    "lemon": "product.lemon",
+    "pineapple": "product.pineapple",
+    "watermelon": "product.watermelon",
+    "croissant": "product.croissant",
+    "donut": "product.donut",
+    "cupcake": "product.cupcake",
+    "cookie": "product.cookie",
+    "cheese": "product.cheese",
+    "egg": "product.egg",
+    "soda": "product.soda",
+    "honey": "product.honey",
+    "coconut": "product.coconut",
+    "mussel": "product.mussel"
   },
   "fixtures": {
     "shelf": "fixture.shelf",

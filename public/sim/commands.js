@@ -35,9 +35,18 @@ export const TUTORIAL_HELP_WAIT = 90;
 export const AUTO_SERVE_TIME = 6;
 export const HELPER_NAME = 'Pip';
 
+// The products on the shop's first three shelves (a new shop's random start), for the tutorial shoppers.
+export function starterOf(s) {
+  const byId = id => s.layout.fixtures.find(f => f.id === id)?.product;
+  const start = ['shelf0', 'shelf1', 'shelf2'].map(byId);
+  return start.every(p => Number.isInteger(p)) && new Set(start).size === 3 ? start : [0, 1, 2];
+}
 function makeOrder(s) {
   const index = s.orderCount;
-  if (s.day === 1 && index < TUTORIAL_ORDERS.length) return { ...TUTORIAL_ORDERS[index], items: [...TUTORIAL_ORDERS[index].items], tutorial: true };
+  if (s.day === 1 && index < TUTORIAL_ORDERS.length) {
+    const start = starterOf(s);
+    return { ...TUTORIAL_ORDERS[index], items: TUTORIAL_ORDERS[index].items.map(i => start[i]).sort((a, b) => a - b), tutorial: true };
+  }
   // Shoppers only ask for things the shop has a shelf for (since Build mode, a product may have none).
   const shelved = new Set(shelfPorts(s.layout).map(p => p.product));
   const pool = unlockedProducts(s).filter(p => shelved.has(p));

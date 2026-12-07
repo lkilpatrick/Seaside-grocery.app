@@ -334,3 +334,33 @@ test('tutorial shoppers never tire, and nobody in line tires while the player do
   C.closeCheckout(t); run(t, 2, 1);
   assert.ok(b.patience < before, 'and tires again once the math screen is closed');
 });
+
+test('a new shop opens with three random products, and its first shoppers want them', async () => {
+  const { pickStarter, STARTER_POOL, PRODUCTS, createState, commands: Cmd } = await import('../public/sim/index.js');
+  assert.ok(PRODUCTS.length >= 20, 'at least double the original ten products');
+  const seen = new Set();
+  for (let seed = 1; seed < 400; seed++) {
+    const pick = pickStarter(seed * 104729);
+    assert.equal(new Set(pick).size, 3);
+    for (const p of pick) { assert.ok(STARTER_POOL.includes(p)); assert.ok(!PRODUCTS[p].unlockedBy); seen.add(p); }
+  }
+  assert.equal(seen.size, STARTER_POOL.length, 'every starter product can come up');
+  const start = pickStarter(42);
+  const s = createState({ seed: 42, starter: start });
+  assert.deepEqual(s.layout.fixtures.filter(f => f.kind === 'shelf').map(f => f.product), start);
+  for (const p of start) assert.ok(s.stock.storeroom[PRODUCTS[p].id] > 0, 'a starter storeroom for each starting product');
+  // The tutorial shoppers, then everyone else on day 1, ask only for what is on those shelves.
+  const asked = [];
+  for (let i = 0; i < 12; i++) {
+    s.dayDone = false; s.closed = false; s.shoppers = []; s.walkers = s.walkers.filter(w => w.role !== 'customer');
+    const r = Cmd.newCustomer(s);
+    assert.ok(r.ok, r.reason);
+    const sh = s.shoppers.at(-1);asked.push({ name: sh.name, items: sh.items });
+  }
+  assert.deepEqual(asked[0], { name: 'Alex', items: [start[2]] });
+  assert.deepEqual(asked[1], { name: 'Sam', items: [start[0], start[1]].sort((a, b) => a - b) });
+  for (const a of asked) for (const p of a.items) assert.ok(start.includes(p), `${a.name} asked only for starting products`);
+  // A bad list falls back to the classic apples, bread and milk; a saved shop keeps its own shelves.
+  assert.deepEqual(createState({ seed: 1, starter: [0, 0, 1] }).layout.fixtures.filter(f => f.kind === 'shelf').map(f => f.product), [0, 1, 2]);
+  assert.deepEqual(createState({ seed: 1, starter: [0, 1, 6] }).layout.fixtures.filter(f => f.kind === 'shelf').map(f => f.product), [0, 1, 2]);
+});
