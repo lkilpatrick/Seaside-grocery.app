@@ -11,7 +11,10 @@ export default defineConfig({
   testDir: './tests', timeout: 90000, expect: { timeout: 10000 }, fullyParallel: true,
   retries: process.env.CI ? 1 : 0, workers: process.env.CI ? 3 : undefined,
   reporter: process.env.CI ? [['list'], ['blob']] : [['list'], ['html', { open: 'never' }]],
-  use: { baseURL: live || 'http://127.0.0.1:8000', storageState: live ? undefined : 'tests/classic-look.json',
+  // The live check keeps the site's default look but, like every test, starts a new shop with
+  // apples, bread and milk (new shops otherwise get three random products).
+  use: { baseURL: live || 'http://127.0.0.1:8000',
+    storageState: live ? { cookies: [], origins: [{ origin: new URL(live).origin, localStorage: [{ name: 'seaside-groceries-starter', value: 'apples,bread,milk' }] }] } : 'tests/classic-look.json',
     screenshot: 'only-on-failure', trace: 'on-first-retry', video: 'off',
     launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } },
   projects: [{ name: 'desktop', use: { ...devices['Desktop Chrome'] } },
