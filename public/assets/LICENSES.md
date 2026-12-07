@@ -61,3 +61,19 @@ Products drawn by the game itself because no approved pack has them: **T-shirt**
 | decor.pictureframe-small-a | decor/pictureframe-small-a.glb | Assets/gltf/pictureframe_small_A.gltf (KayKit Furniture Bits 1.0) | 24696 | 60 | 0.4 × 0.48 × 0.16 |
 | decor.shelf-a-small | decor/shelf-a-small.glb | Assets/gltf/shelf_A_small.gltf (KayKit Furniture Bits 1.0) | 29332 | 212 | 0.9 × 0.36 × 0.45 |
 | decor.book-set | decor/book-set.glb | Assets/gltf/book_set.gltf (KayKit Furniture Bits 1.0) | 30280 | 196 | 0.31 × 0.2 × 0.15 |
+| product.carrot | products/carrot.glb | Models/GLB format/carrot.glb (Kenney Food Kit 2.0) | 16364 | 148 | 0.18 × 0.38 × 0.18 |
+| product.tomato | products/tomato.glb | Models/GLB format/tomato.glb (Kenney Food Kit 2.0) | 14084 | 132 | 0.3 × 0.25 × 0.3 |
+| product.strawberry | products/strawberry.glb | Models/GLB format/strawberry.glb (Kenney Food Kit 2.0) | 16620 | 156 | 0.17 × 0.26 × 0.17 |
+| product.lemon | products/lemon.glb | Models/GLB format/lemon.glb (Kenney Food Kit 2.0) | 11924 | 104 | 0.22 × 0.29 × 0.26 |
+| product.pineapple | products/pineapple.glb | Models/GLB format/pineapple.glb (Kenney Food Kit 2.0) | 20248 | 196 | 0.23 × 0.45 × 0.23 |
+| product.watermelon | products/watermelon.glb | Models/GLB format/watermelon.glb (Kenney Food Kit 2.0) | 93884 | 1376 | 0.25 × 0.42 × 0.25 |
+| product.croissant | products/croissant.glb | Models/GLB format/croissant.glb (Kenney Food Kit 2.0) | 14352 | 162 | 0.28 × 0.15 × 0.38 |
+| product.donut | products/donut-sprinkles.glb | Models/GLB format/donut-sprinkles.glb (Kenney Food Kit 2.0) | 20008 | 180 | 0.26 × 0.11 × 0.31 |
+| product.cupcake | products/cupcake.glb | Models/GLB format/cupcake.glb (Kenney Food Kit 2.0) | 22724 | 204 | 0.32 × 0.16 × 0.28 |
+| product.cookie | products/cookie-chocolate.glb | Models/GLB format/cookie-chocolate.glb (Kenney Food Kit 2.0) | 12344 | 136 | 0.19 × 0.11 × 0.22 |
+| product.cheese | products/cheese.glb | Models/GLB format/cheese.glb (Kenney Food Kit 2.0) | 60976 | 576 | 0.38 × 0.12 × 0.38 |
+| product.egg | products/egg.glb | Models/GLB format/egg.glb (Kenney Food Kit 2.0) | 6044 | 44 | 0.14 × 0.2 × 0.16 |
+| product.soda | products/soda-can.glb | Models/GLB format/soda-can.glb (Kenney Food Kit 2.0) | 16384 | 164 | 0.23 × 0.35 × 0.23 |
+| product.honey | products/honey.glb | Models/GLB format/honey.glb (Kenney Food Kit 2.0) | 14888 | 140 | 0.33 × 0.32 × 0.33 |
+| product.coconut | products/coconut-half.glb | Models/GLB format/coconut-half.glb (Kenney Food Kit 2.0) | 8308 | 92 | 0.33 × 0.16 × 0.33 |
+| product.mussel | products/mussel-open.glb | Models/GLB format/mussel-open.glb (Kenney Food Kit 2.0) | 10216 | 90 | 0.17 × 0.19 × 0.26 |

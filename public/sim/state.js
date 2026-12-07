@@ -12,7 +12,7 @@ import { loadGuide, guideForSave } from './guide.js';
 
 export const STATE_VERSION = 2;
 
-export function createState({ seed = Date.now(), progress = null } = {}) {
+export function createState({ seed = Date.now(), progress = null, starter = null } = {}) {
   // The shop's own seed is saved (issue #30), so today's job seekers are the same people after a reload.
   const rngSeed = Number.isInteger(progress?.shopSeed) && progress.shopSeed > 0 ? progress.shopSeed : seedFrom(seed);
   const s = {
@@ -25,7 +25,7 @@ export function createState({ seed = Date.now(), progress = null } = {}) {
     cash: progress?.cash ?? START_CASH,
     owned: [...(progress?.owned ?? [])],
     // The shop layout (issue #12): saved shelves and decorations, plus the fixed fixtures of owned upgrades.
-    layout: loadLayout(progress),
+    layout: loadLayout(progress, starter),
     building: null,
     served: progress?.served ?? 0,
     best: progress?.best ?? 0,
@@ -110,12 +110,12 @@ function loadStock(saved, layout) {
 }
 // The saved layout holds only what the player built or moved; fixed fixtures come from owned upgrades.
 // A layout that doesn't fit (overlaps, outside the floor, unknown kinds) falls back to the original shop.
-export function loadLayout(progress) {
+export function loadLayout(progress, starter = null) {
   const owned = progress?.owned ?? [], saved = progress?.layout;
   // Bought plots (v0.11): only known ones, each needing its prerequisites.
   const plots = ['base'];
   for (const id of Object.keys(PLOTS)) if (id !== 'base' && (progress?.plots ?? []).includes(id) && PLOTS[id].needs.every(n => (progress?.plots ?? []).includes(n))) plots.push(id);
-  if (!saved || !Array.isArray(saved.fixtures)) return { ...defaultLayout(owned, { starter: !progress }), plots };
+  if (!saved || !Array.isArray(saved.fixtures)) return { ...defaultLayout(owned, { starter: progress ? false : validStarter(starter) ?? true }), plots };
   const movable = saved.fixtures.filter(f => FIXTURE_KINDS[f.kind] && !FIXTURE_KINDS[f.kind].fixed).map(f => ({ ...f }));
   const layout = { rev: 0, nextId: saved.nextId ?? 0, plots, fixtures: [...movable, ...fixedFixtures(owned)] };
   layout.nextId = Math.max(layout.nextId, ...movable.map(f => (+String(f.id).replace(/\D/g, '') || 0) + 1), 6);
@@ -125,6 +125,11 @@ export function loadLayout(progress) {
   const ids = new Set(layout.fixtures.map(f => f.id));
   if (ids.size !== layout.fixtures.length || !rects.every(inside) || rects.some((a, i) => rects.some((b, j) => j > i && overlap(a, b)))) return { ...defaultLayout(owned), plots };
   return layout;
+}
+// Three different products that need no upgrade, or null.
+function validStarter(list) {
+  if (!Array.isArray(list) || list.length !== 3 || new Set(list).size !== 3) return null;
+  return list.every(i => Number.isInteger(i) && PRODUCTS[i] && !PRODUCTS[i].unlockedBy) ? [...list] : null;
 }
 // The part of the layout that is saved.
 export const layoutForSave = layout => ({ nextId: layout.nextId, fixtures: layout.fixtures.filter(f => !f.fixed).map(({ id, kind, x, z, rot, product, day }) => ({ id, kind, x, z, rot, ...(product != null ? { product } : {}), day })) });

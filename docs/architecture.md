@@ -299,6 +299,21 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
   - Leaving moves `owed` into `wagesDue`, which is saved and paid at that closing. A short payday pays what it can and the rest waits in `wagesDue`, as in #14.
 - The view: the Staff room's interview card (`renderInterview` in `game.js`) and the agreement line on each team member.
 
+## Pick your shop (v0.34.0)
+
+- **Scene modules** (`public/render/`): `game.js` keeps the game loop, input, panels and the glue. The scene lives in modules that each take a context object and return what the rest needs:
+  - `kit.js` `createKit(B, scene)`: materials (`M`), `box`/`sphere`/`cylinder`/`node`/`panel`, `texMaterial`, `fitText`, `sign`, `plant`.
+  - `shell.js` `buildShell(ctx)`: floor, walls, wallpaper, windows, main sign. Returns `rnd` (the art-pass random sequence, shared with the outside so it looks the same as before), `view`, `wallpaper`, `PAPERS`.
+  - `outside.js` `buildOutside(ctx)`: beach, sea, boardwalk, palms, grass, fog.
+  - `decor.js` `createDecor(ctx)`: shop and room decor, the wall clock. Reads `ctx.S`, `ctx.assets` and `ctx.plotParts` through getters, because those arrive or change later.
+  - `people.js` `createPeople(ctx)`: palettes, `makeCustomer`, accessories, kids, speech bubbles, `lookFor`.
+  - `sky.js` `createSky(...)` and the pure `lightAt(hour)`.
+- **Starting products:** `pickStarter(seed)` (catalog.js) draws three different products from `STARTER_POOL` (anything without `unlockedBy`). `createState({ starter })` passes them to `loadLayout`, which puts them on the first three shelf spots of a brand-new shop (a saved shop keeps its own). Without a valid list it falls back to apples, bread and milk, so the unit tests keep their classic start. `TUTORIAL_ORDERS` items are now positions in that trio (`starterOf(s)` maps them). The game passes `pickStarter(seed)`. `?starter=a,b,c` or the `seaside-groceries-starter` local-storage key overrides it; the browser tests' storage state sets apples, bread and milk.
+- **Room for shelves:** `BASE_SHELVES` (6) and `baseShelvesLeft(layout)` in layout.js: before any new room, `checkPlacement` allows new shelves up to six in all (Infinity left once a room is bought). Extra checkouts still need a new room. Test hook: `seaside.build(kind, spot)`.
+- **Products are stored by index** in saves, so new ones are only ever appended. New types without a drawn shape get a coloured box until their model loads.
+- **Daylight:** `lightAt(hour)` blends four keyframes (9, 12.5, 15, 17): sun direction, colour and strength, sky light, clear colour (also the fog), window tint and a warm colour grade (Babylon colour curves). `createSky().update(decorKit.clockShown)` runs each frame and skips work when the hour hasn't moved. Test hook: `seaside.daylight(hour?)` (with an hour, it shows that hour).
+- **People:** a look number's bits pick skin, hair, shirt, shorts, hat, sunglasses, height and cap colour (see `lookFor`). Hats and glasses are built on the person's root and moved to the Head bone each frame (`followHead`), because the rig's bone space is mirrored and parenting to the bone misplaced them. Models with their own hat (the classy gent) keep it. About a quarter of shoppers bring a kid: a 0.6-scale model, never in the simulation, that follows the grown-up's recent footsteps (`updateKid`), so they go round shelves the same way. The grown-up walks a little further out of the door before both go.
+
 ## Dressed-up rooms (v0.33.0)
 
 - **Room decor:** `dressRooms(segs)` runs at the end of `syncPlots` once the decor models are ready (`decorReady`; `placeDecor` calls `syncPlots` again). Wall pieces (`roomWall`) are built only where that room still has the wall segment. They are baked per material, tagged with the wall's `at` for the cutaway and kept in `plotParts`, so a resync rebuilds them. Floor corners (`roomFloor`) join `decorFloor`. Their footprints are `DECOR` entries with a `plot`, which `decorShown` includes only when that plot is bought.

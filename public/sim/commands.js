@@ -3,7 +3,7 @@
 // and leaves the state exactly as it was.
 import { PRODUCTS, UPGRADES, NAMES, TUTORIAL_ORDERS, BASKET_LIMIT, money } from './catalog.js';
 import { nextRandom, pickRandom } from './rng.js';
-import { laneSpots, checkoutsOf, MAX_EXTRA_CHECKOUTS, DOOR, HELP_SPOT, QUEUE_SPOTS, COUNTER_SPOT, REGISTER_SPOT, PLANTS, PLOTS, onFloor, RESERVED, FIXTURE_KINDS, shelfPorts, fixtureRect, cellRect, fixedFixtures, slotsOfFixture } from './layout.js';
+import { laneSpots, checkoutsOf, MAX_EXTRA_CHECKOUTS, baseShelvesLeft, DOOR, HELP_SPOT, QUEUE_SPOTS, COUNTER_SPOT, REGISTER_SPOT, PLANTS, PLOTS, onFloor, RESERVED, FIXTURE_KINDS, shelfPorts, fixtureRect, cellRect, fixedFixtures, slotsOfFixture } from './layout.js';
 import { gridFor, routeTo, stepWalker, toCell, cellCenter, walkable, reachableFrom, reaches, COLS, ROWS } from './nav.js';
 import {
   laneCashier, staffLimit, ROLES, TRAITS, STAFF_LIMIT, CASHIER_SPOT, IDLE_SPOTS, CHEER_TIME, CHEER_COOLDOWN, walkSpeedOf, serveSpeedOf, workerById,
@@ -35,9 +35,18 @@ export const TUTORIAL_HELP_WAIT = 90;
 export const AUTO_SERVE_TIME = 6;
 export const HELPER_NAME = 'Pip';
 
+// The products on the shop's first three shelves (a new shop's random start), for the tutorial shoppers.
+export function starterOf(s) {
+  const byId = id => s.layout.fixtures.find(f => f.id === id)?.product;
+  const start = ['shelf0', 'shelf1', 'shelf2'].map(byId);
+  return start.every(p => Number.isInteger(p)) && new Set(start).size === 3 ? start : [0, 1, 2];
+}
 function makeOrder(s) {
   const index = s.orderCount;
-  if (s.day === 1 && index < TUTORIAL_ORDERS.length) return { ...TUTORIAL_ORDERS[index], items: [...TUTORIAL_ORDERS[index].items], tutorial: true };
+  if (s.day === 1 && index < TUTORIAL_ORDERS.length) {
+    const start = starterOf(s);
+    return { ...TUTORIAL_ORDERS[index], items: TUTORIAL_ORDERS[index].items.map(i => start[i]).sort((a, b) => a - b), tutorial: true };
+  }
   // Shoppers only ask for things the shop has a shelf for (since Build mode, a product may have none).
   const shelved = new Set(shelfPorts(s.layout).map(p => p.product));
   const pool = unlockedProducts(s).filter(p => shelved.has(p));
@@ -948,8 +957,9 @@ export function checkPlacement(s, cand, ignoreId = null) {
   if (cand.rot !== 0 && cand.rot !== 90) return { ok: false, reason: 'Turn it a quarter at a time.' };
   if (!Number.isFinite(cand.x) || !Number.isFinite(cand.z)) return { ok: false, reason: 'Choose a spot on the floor.' };
   if (kind.needsProduct && !(Number.isInteger(cand.product) && PRODUCTS[cand.product])) return { ok: false, reason: 'Choose what the shelf will sell.' };
-  // New shelves need room to grow: buy a new room first (moving the shelves you have is fine).
-  if (cand.kind === 'shelf' && ignoreId == null && (s.layout.plots ?? ['base']).length < 2) return { ok: false, reason: 'Grow your shop first! Buy a new room, then you can add more shelves.', needsRoom: true };
+  // The first room holds BASE_SHELVES shelves (three more than a new shop opens with); after that,
+  // new shelves need a new room (moving the shelves you have is always fine).
+  if (cand.kind === 'shelf' && ignoreId == null && baseShelvesLeft(s.layout) === 0) return { ok: false, reason: 'Your shop is full! Buy a new room, then you can add more shelves.', needsRoom: true };
   // Extra checkouts also need a bigger shop, and there can be a few of them at most.
   if (cand.kind === 'checkout' && ignoreId == null) {
     if ((s.layout.plots ?? ['base']).length < 2) return { ok: false, reason: 'Grow your shop first! Buy a new room, then you can add another checkout.', needsRoom: true };

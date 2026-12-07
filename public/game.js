@@ -1,7 +1,13 @@
-import { objectiveText, checkoutsOf, laneSpots, laneCashier, staffLimit, MAX_EXTRA_CHECKOUTS, QUESTIONS, REQUIRED_QUESTIONS, STRENGTHS, PAY, answerOf, nextPayday, WALK_SPEED, snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,DECOR,decorShown,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
+import { objectiveText, checkoutsOf, baseShelvesLeft, laneSpots, laneCashier, staffLimit, MAX_EXTRA_CHECKOUTS, QUESTIONS, REQUIRED_QUESTIONS, STRENGTHS, PAY, answerOf, nextPayday, WALK_SPEED, snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, pickStarter, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,DECOR,decorShown,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
 import { setupSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
 import { setupLook } from './render/look.js';
+import { createKit } from './render/kit.js';
+import { buildShell } from './render/shell.js';
+import { buildOutside } from './render/outside.js';
+import { createDecor } from './render/decor.js';
+import { createPeople } from './render/people.js';
+import { createSky } from './render/sky.js';
 import { shouldShow, showWhatsNew } from './whats-new.js';
 (async () => {
 'use strict';
@@ -23,6 +29,7 @@ cam.rotation.set(0,0,0); cam.minZ=.04; cam.maxZ=70; cam.fov=1.12; cam.inertia=0;
 scene.activeCamera=cam;
 // Layer 0x10000000 is only seen from inside the shop (the ceiling, lights and mobile hide in manager view).
 const WALK_ONLY=0x10000000;cam.layerMask=0x1FFFFFFF;
+const BUBBLE_LAYER=0x20000000;
 const sky = new B.HemisphericLight('soft skylight',new V(0,1,0),scene);
 // Warm light (art pass): a peachy sun, and light bouncing up warm off the sandy floor.
 sky.intensity=.84; sky.diffuse=new C(1,.98,.94); sky.groundColor=new C(.66,.60,.52);
@@ -33,165 +40,9 @@ const ip=scene.imageProcessingConfiguration;
 ip.toneMappingEnabled=true;ip.toneMappingType=B.ImageProcessingConfiguration.TONEMAPPING_ACES;
 ip.exposure=1.18;ip.contrast=1.12;ip.vignetteEnabled=true;ip.vignetteWeight=1.6;ip.vignetteColor=new B.Color4(.06,.18,.22,0);
 const EYE=1.62;
-const materials = {};
-function material(name,hex,opts={}) {
-  if(materials[name])return materials[name];
-  const m = new B.StandardMaterial(name,scene);
-  m.diffuseColor=C.FromHexString(hex);m.specularColor=new C(.08,.08,.08);
-  if(opts.emissive)m.emissiveColor=C.FromHexString(opts.emissive);
-  if(opts.alpha!==undefined)m.alpha=opts.alpha;
-  if(opts.unlit)m.disableLighting=true;
-  materials[name]=m;return m;
-}
-const M = {
-  cream:material('cream','#F5E9CF'),white:material('white','#FFF9EF'),wall:material('wall','#B9D9D0'),
-  teal:material('teal','#318C87'),deep:material('deep teal','#216361'),wood:material('birch','#D7AD78'),
-  edge:material('wood edge','#B98854'),dark:material('charcoal','#35464A'),metal:material('metal','#8DA9AB'),
-  red:material('apple red','#E96B5D'),green:material('leaf','#639C52'),yellow:material('banana','#F9D05D'),
-  bread:material('bread','#D88B47'),breadLight:material('bread crumb','#FFE0A1'),blue:material('milk blue','#70B8D8'),
-  gold:material('warm gold','#F6C968'),skin:material('skin','#C88D64'),skin2:material('skin light','#E8B88F'),
-  hair:material('hair','#604B3E'),pants:material('denim','#476878'),shoe:material('sneakers','#F3F4E9'),
-  coral:material('coral','#E88976'),plant:material('plant','#558F70'),lamp:material('lamp','#FFF5D7',{emissive:'#BBAF89'}),
-  pink:material('strawberry','#F4A6C0'),mint:material('mint','#A8E6CF'),navy:material('navy','#2E4A7A'),straw:material('straw hat','#E9C98B'),
-  glass:material('glass','#A7D5DA',{alpha:.23}),shadow:material('contact shadow','#485C55',{alpha:.14,unlit:true})
-};
-function mesh(name,shape,options,x,y,z,m,parent=null){
-  const o=B.MeshBuilder[shape](name,options,scene); if(parent)o.parent=parent;o.position.set(x,y,z);o.material=m;
-  o.isPickable=false;return o;
-}
-function box(n,x,y,z,w,h,d,m,p=null){return mesh(n,'CreateBox',{width:w,height:h,depth:d},x,y,z,m,p);}
-function sphere(n,x,y,z,sx,sy,sz,m,p=null){const o=mesh(n,'CreateSphere',{diameter:1,segments:10},x,y,z,m,p);o.scaling.set(sx,sy,sz);return o;}
-function cylinder(n,x,y,z,top,bottom,h,m,p=null,tess=14){return mesh(n,'CreateCylinder',{diameterTop:top,diameterBottom:bottom,height:h,tessellation:tess},x,y,z,m,p);}
-function node(n,x=0,y=0,z=0,parent=null){const o=new B.TransformNode(n,scene);if(parent)o.parent=parent;o.position.set(x,y,z);return o;}
-// Blocking footprints come from the shared layout (public/sim/layout.js), so the player,
-// the navigation grid and future build mode always agree. Scene code only draws.
-function obstacle(){}
-function shadow(x,z,w,d,y=.015){const o=cylinder('soft contact',x,y,z,1,1,.006,M.shadow,null,24);o.scaling.set(w,1,d);return o;}
-function texMaterial(name,w,h,draw,emissive=false){
-  const texture=new B.DynamicTexture(name,{width:w,height:h},scene,false);const ctx=texture.getContext();draw(ctx,w,h);texture.update();
-  const m=new B.StandardMaterial(name+' mat',scene);m.diffuseTexture=texture;m.specularColor=C.Black();
-  if(emissive){m.emissiveTexture=texture;m.emissiveColor=C.White();m.disableLighting=true;}
-  return {texture,material:m};
-}
-function artMaterial(name,url){const m=new B.StandardMaterial(name,scene);m.diffuseTexture=new B.Texture(url,scene,false,true);m.specularColor=new C(.05,.05,.05);m.emissiveColor=new C(.12,.12,.12);return m;}
-// Draw text that always fits its box (issue: speech bubble text ran past the edges).
-// Tries one line, shrinking the font down to `min`; then two lines; then cuts it short with "…".
-function fitText(ctx,text,cx,cy,maxW,maxH,max=58,min=26,{lines:maxLines=2,font='bold {px}px sans-serif'}={}){
-  const set=px=>{ctx.font=font.replace('{px}',px);};
-  const fits=(ls,px)=>{set(px);return ls.every(l=>ctx.measureText(l).width<=maxW)&&ls.length*px*1.12<=maxH;};
-  const draw=(ls,px)=>{set(px);const lh=px*1.08;ls.forEach((l,i)=>ctx.fillText(l,cx,cy+(i-(ls.length-1)/2)*lh));return {px,lines:ls,widths:ls.map(l=>ctx.measureText(l).width)};};
-  for(let px=max;px>=min;px-=2)if(fits([text],px))return draw([text],px);
-  const words=String(text).split(' ');
-  if(maxLines>1&&words.length>1){
-    // Split where the two lines come out most even.
-    let best=null;for(let i=1;i<words.length;i++){const ls=[words.slice(0,i).join(' '),words.slice(i).join(' ')];set(min);const w=Math.max(...ls.map(l=>ctx.measureText(l).width));if(!best||w<best.w)best={ls,w};}
-    for(let px=Math.min(max,Math.floor(maxH/2.3));px>=min;px-=2)if(fits(best.ls,px))return draw(best.ls,px);
-  }
-  set(min);let s=String(text);while(s.length>1&&ctx.measureText(s+'…').width>maxW)s=s.slice(0,-1);
-  return draw([s.trimEnd()+'…'],min);
-}
-function panel(n,x,y,z,w,h,m,rotation=0,parent=null){
-  const o=mesh(n,'CreatePlane',{width:w,height:h},x,y,z,m,parent);o.rotation.y=rotation;return o;
-}
-function sign(n,label,sub,x,y,z,w,h,rotation=0,theme='#216361',parent=null){
-  const tm=texMaterial(n,768,192,(ctx,W,H)=>{
-    ctx.fillStyle=theme;ctx.fillRect(0,0,W,H);ctx.strokeStyle='#f9df94';ctx.lineWidth=5;ctx.strokeRect(9,9,W-18,H-18);
-    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff9e9';
-    fitText(ctx,label,W/2,sub?76:96,W-60,sub?100:150,58,30);
-    if(sub){ctx.fillStyle='#f9df94';fitText(ctx,sub,W/2,136,W-60,40,30,20,{lines:1});}
-  },true);
-  return panel(n,x,y,z,w,h,tm.material,rotation,parent);
-}
-// Coastal market interior: a tiled floor, wainscoting, warm wood and a high, light ceiling.
-const drawTiles=(ctx,W,H)=>{
-  // New rooms: the same warm tiles with a little colour variation in each (art pass).
-  const r=(seed=>()=>{seed=(seed*48271)%2147483647;return (seed-1)/2147483646;})(7);
-  ctx.fillStyle='#d9c9a8';ctx.fillRect(0,0,W,H);
-  for(let i=0;i<4;i++)for(let j=0;j<4;j++){const t=(r()-.5)*10,b=(i+j)%2===0?[246,235,212]:[232,220,196];ctx.fillStyle=`rgb(${b[0]+t},${b[1]+t*.9},${b[2]+t*.7})`;ctx.fillRect(i*128+3,j*128+3,122,122);
-    const g=ctx.createLinearGradient(i*128,j*128,(i+1)*128,(j+1)*128);g.addColorStop(0,'rgba(255,255,255,.18)');g.addColorStop(.5,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fillRect(i*128+3,j*128+3,122,122);}
-  ctx.strokeStyle='rgba(120,95,70,.10)';ctx.lineCap='round';for(let k=0;k<14;k++){const x=r()*W,y=r()*H,l=8+r()*24,a=r()*Math.PI;ctx.lineWidth=2+r()*2;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);ctx.stroke();}
-};
-// The main floor is painted once for the whole shop (64 px a metre), so no two tiles match: each tile
-// gets its own warm tint, grout lines and the odd scuff; sunlight from the windows and a soft shade
-// along the walls are painted in (art pass: the floor was one flat repeating checkerboard).
-const rnd=(seed=>()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;})(20261206);
-const drawShopFloor=(ctx,W,H)=>{
-  const px=W/16; // metres to pixels; the canvas top is the front of the shop (z=-7.5)
-  const X=x=>(x+8)*px,Z=z=>(z+7.5)*px;
-  ctx.fillStyle='#d9c9a8';ctx.fillRect(0,0,W,H);
-  for(let i=0;i<16;i++)for(let j=0;j<15;j++){
-    const light=(i+j)%2===0,t=(rnd()-.5)*10;
-    const base=light?[246,235,212]:[232,220,196];
-    ctx.fillStyle=`rgb(${base[0]+t},${base[1]+t*.9},${base[2]+t*.7})`;ctx.fillRect(i*px+1.5,j*px+1.5,px-3,px-3);
-    // a soft highlight on each tile's top-left, like a glazed tile
-    const g=ctx.createLinearGradient(i*px,j*px,(i+1)*px,(j+1)*px);g.addColorStop(0,'rgba(255,255,255,.18)');g.addColorStop(.5,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fillRect(i*px+1.5,j*px+1.5,px-3,px-3);
-  }
-  // A few small accent tiles (sea-glass blue) scattered like a pattern a real shop might have.
-  for(let k=0;k<14;k++){const i=Math.floor(rnd()*16),j=Math.floor(rnd()*15);ctx.fillStyle='rgba(120,190,190,.22)';ctx.fillRect(i*px+1.5,j*px+1.5,px-3,px-3);}
-  // Scuffs where feet go.
-  ctx.strokeStyle='rgba(120,95,70,.10)';ctx.lineCap='round';
-  for(let k=0;k<90;k++){const x=rnd()*W,y=rnd()*H,l=4+rnd()*14,a=rnd()*Math.PI;ctx.lineWidth=1+rnd()*2;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);ctx.stroke();}
-  // Sunlight through the back windows and the right-hand windows.
-  const sunPatch=(x,z,w,d,rot=0)=>{ctx.save();ctx.translate(X(x),Z(z));ctx.rotate(rot);const g=ctx.createRadialGradient(0,0,0,0,0,Math.max(w,d)*px*.6);g.addColorStop(0,'rgba(255,236,180,.42)');g.addColorStop(1,'rgba(255,236,180,0)');ctx.fillStyle=g;ctx.scale(w/Math.max(w,d),d/Math.max(w,d));ctx.beginPath();ctx.arc(0,0,Math.max(w,d)*px*.6,0,Math.PI*2);ctx.fill();ctx.restore();};
-  for(const x of [-5.7,5.7])sunPatch(x-.6,5.8,3.4,2.6,-.25);
-  for(const z of [-3.8,1.1,5.9])sunPatch(6.4,z+.5,2.6,2.6,.3);
-  // Soft shade along the walls and in the corners.
-  const edge=(x0,y0,x1,y1,len)=>{const g=ctx.createLinearGradient(x0,y0,x1,y1);g.addColorStop(0,'rgba(70,60,45,.22)');g.addColorStop(1,'rgba(70,60,45,0)');ctx.fillStyle=g;return g;};
-  edge(0,0,0,.9*px);ctx.fillRect(0,0,W,.9*px);
-  edge(0,H,0,H-.9*px);ctx.fillRect(0,H-.9*px,W,.9*px);
-  edge(0,0,.9*px,0);ctx.fillRect(0,0,.9*px,H);
-  edge(W,0,W-.9*px,0);ctx.fillRect(W-.9*px,0,.9*px,H);
-};
-const floorTex=texMaterial('floor tiles',1024,960,drawShopFloor);
-const floor=mesh('tiled floor','CreateGround',{width:16,height:15,subdivisions:1},0,0,0,floorTex.material);
-box('ceiling',0,3.71,0,16,.16,15,material('ceiling','#FFFDF6',{emissive:'#9DB2AE'}));
-// Walls: painted planks below the wooden rail, wallpaper above (art pass: the walls were one flat colour).
-// The back and front walls have sea-green wallpaper with white stripes and little shells; the side walls
-// a warm cream with soft sage stripes. Each texture is 2 m wide and repeats along the wall.
-function wallpaper(name,{plank,plankLine,paper,stripe,motif}){
-  const t=texMaterial(name,512,512,(ctx,W,H)=>{
-    const dado=H*(1-.95/3.65); // the rail is 0.95 m up a 3.65 m wall
-    ctx.fillStyle=paper;ctx.fillRect(0,0,W,dado);
-    ctx.fillStyle=stripe;for(let x=0;x<W;x+=64)ctx.fillRect(x+22,0,20,dado);
-    if(motif){ctx.fillStyle=motif;ctx.font='22px serif';ctx.textAlign='center';for(let r=0;r<6;r++)for(let c=0;c<4;c++)if((r+c)%2===0)ctx.fillText(r%4===0?'✦':'🐚',c*128+(r%2?96:32),40+r*62);}
-    ctx.fillStyle=plank;ctx.fillRect(0,dado,W,H-dado);
-    ctx.fillStyle=plankLine;for(let x=0;x<W;x+=42)ctx.fillRect(x,dado,3,H-dado);
-    const g=ctx.createLinearGradient(0,dado,0,H);g.addColorStop(0,'rgba(255,255,255,.12)');g.addColorStop(1,'rgba(0,0,0,.10)');ctx.fillStyle=g;ctx.fillRect(0,dado,W,H-dado);
-  });
-  t.texture.wrapU=B.Texture.WRAP_ADDRESSMODE;return t;
-}
-const PAPERS={sea:{plank:'#7fb8b0',plankLine:'#679f98',paper:'#bfe0d6',stripe:'#d3ebe3',motif:'rgba(255,255,255,.55)'},cream:{plank:'#9cc7bf',plankLine:'#84b1a9',paper:'#f6ecd8',stripe:'#e7ead3',motif:null}};
-const seaPaper=wallpaper('sea wallpaper',PAPERS.sea);seaPaper.texture.uScale=8;
-const creamPaper=wallpaper('cream wallpaper',PAPERS.cream);creamPaper.texture.uScale=7.5;
-box('back wall',0,1.82,7.5,16,3.65,.18,seaPaper.material);
-box('front wall',0,1.82,-7.5,16,3.65,.18,seaPaper.material);
-box('left wall',-8,1.82,0,.18,3.65,15,creamPaper.material);
-box('right wall',8,1.82,0,.18,3.65,15,creamPaper.material);
-for(const z of [-7.37,7.37]){box('wall skirting',0,.12,z,16,.24,.12,M.deep);box('wood dado',0,.93,z,16,.12,.1,M.wood);}
-for(const x of [-7.87,7.87]){box('wall skirting',x,.12,0,.12,.24,15,M.deep);box('wood dado',x,.93,0,.1,.12,15,M.wood);}
-for(const x of [-5.2,0,5.2])for(const z of [-4.4,.0,4.4]){
-  box('ceiling beam',x,3.51,z,2.6,.14,.62,M.wood);box('diffuse ceiling light',x,3.42,z,2.36,.09,.43,M.lamp);
-}
-sign('main brand','SEASIDE GROCERIES','YOUR LITTLE SHOP BY THE SEA',0,2.85,7.38,7.8,1.1);
-// Hand-drawn seaside view as a built-in texture, no external art downloads.
-const view=texMaterial('ocean view',768,384,(ctx,W,H)=>{
-  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#94cfe1');g.addColorStop(.56,'#d8eee7');g.addColorStop(1,'#64a7ab');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  ctx.fillStyle='#fff0bf';ctx.beginPath();ctx.arc(590,75,34,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#6fa6a4';ctx.fillRect(0,220,W,164);ctx.fillStyle='#b5d6c9';
-  for(let i=0;i<7;i++){ctx.fillRect((i*139)%W,240+i*19,115,3);}
-  ctx.fillStyle='#e5cda4';ctx.beginPath();ctx.moveTo(0,340);ctx.quadraticCurveTo(280,295,470,360);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
-},true);
-for(const x of [-5.7,5.7]){
-  box('window frame',x,2.05,7.35,3.1,1.68,.12,M.wood);
-  panel('window sea view',x,2.05,7.27,2.88,1.46,view.material);
-  box('window mullion',x,2.05,7.23,.07,1.46,.07,M.white);box('window sill',x,1.25,7.16,3.3,.13,.42,M.wood);
-}
-for(const z of [-3.8,1.1,5.9]){
-  box('side window frame',7.83,2.04,z,.12,1.52,2.38,M.wood);
-  panel('side sea view',7.75,2.04,z,2.15,1.30,view.material,Math.PI/2);
-  box('side window sill',7.68,1.25,z,.38,.11,2.5,M.wood);
-}
-function plant(x,z){const p=node('potted plant',x,0,z);cylinder('pot',0,.24,0,.48,.33,.48,M.coral,p);cylinder('soil',0,.49,0,.40,.40,.025,M.edge,p);for(let i=0;i<6;i++){const a=i*Math.PI/3;const o=sphere('leaf',Math.cos(a)*.19,.75+(i%2)*.14,Math.sin(a)*.19,.19,.64,.12,M.plant,p);o.rotation.z=Math.cos(a)*.5;o.rotation.x=Math.sin(a)*.5;}shadow(x,z,.65,.65);obstacle(x,z,.45,.45);return p;}
+const kit=createKit(B,scene);
+const {material,materials,M,mesh,box,sphere,cylinder,node,obstacle,shadow,texMaterial,artMaterial,fitText,panel,sign,plant}=kit;
+const {rnd,drawTiles,floor,wallpaper,PAPERS,seaPaper,creamPaper,view}=buildShell({B,...kit});
 const backCornerPlant=plant(-7,6.5);plant(7,6.5);plant(-7,-6.6);
 box('entry mat',0,.02,-6.7,3.3,.04,1.0,M.deep);sign('entry sign','WELCOME','FRESH FOOD & FRIENDLY FACES',0,2.58,-7.35,4.4,.75,Math.PI);
 const products=PRODUCTS;
@@ -216,6 +67,10 @@ function productModel(p,parent,scale=1){
     case 'book': box('book pages',0,.03,0,.27,.06,.42,M.white,o);box('book spine',-.135,.03,0,.012,.062,.42,M.navy,o);{const c=panel('book cover',0,.062,0,.27,.42,KINGTIDE.book,0,o);c.rotation.x=Math.PI/2;}break;
     case 'sunscreen': cylinder('bottle',0,.17,0,.17,.2,.34,M.coral,o);cylinder('bottle cap',0,.37,0,.09,.11,.07,M.white,o);box('sun label',0,.18,-.095,.15,.13,.01,M.yellow,o);break;
     case 'fish': box('ice tray',0,.035,0,.44,.07,.3,M.white,o);sphere('fish body',0,.13,0,.4,.14,.16,M.blue,o);{const t=sphere('fish tail',.22,.13,0,.1,.13,.04,M.blue,o);t.rotation.z=.4;}sphere('fish eye',-.15,.16,-.07,.035,.035,.02,M.dark,o);break;
+    default: if(!['apple','bread','milk','banana','peas','shirt','book','sunscreen','fish','icecream'].includes(p.type)){
+      // New products before their model loads (or with ?assets=off): a little box in the product's colour.
+      box('product box',0,.11,0,.26,.22,.22,material('product '+p.type,p.theme),o);box('product label',0,.12,-.112,.2,.1,.01,M.white,o);}
+      break;
     case 'icecream': {const cone=cylinder('cone',0,.13,0,.17,.02,.26,M.bread,o,10);cone.rotation.x=0;sphere('scoop',0,.29,0,.19,.17,.19,M.pink,o);sphere('scoop top',0,.38,0,.14,.13,.14,M.mint,o);sphere('cherry',0,.46,0,.05,.05,.05,M.red,o);}break;
   }
   return o;
@@ -274,55 +129,9 @@ const outside=texMaterial('boardwalk',512,512,(ctx,W,H)=>{
   ctx.fillStyle='#e96b5d';ctx.fillRect(40,170,10,116);ctx.fillStyle='#f9df94';ctx.beginPath();ctx.moveTo(45,140);ctx.lineTo(120,185);ctx.lineTo(-30,185);ctx.fill();
 },true);
 panel('door opening',0,1.1,-7.39,2.2,2.2,outside.material,Math.PI);
-// Outside (art pass: the shop floated in an empty teal void). Sand all round, the sea to the south and
-// west with foam where the waves land, a boardwalk from the front door, dune grass and a few palms.
-// One 120 m ground plane, painted at about 9 px a metre; it sits just under the floors and plots.
-{
-  const before=new Set(scene.meshes);
-  const SIZE=120,CX=3,CZ=3;
-  const ground=texMaterial('beach',1024,1024,(ctx,W,H)=>{
-    const px=W/SIZE,X=x=>(x-CX+SIZE/2)*px,Z=z=>(z-CZ+SIZE/2)*px; // canvas top = south
-    ctx.fillStyle='#ecd9ae';ctx.fillRect(0,0,W,H);
-    for(let k=0;k<2600;k++){const v=rnd();ctx.fillStyle=v<.5?'rgba(200,170,120,.18)':'rgba(255,248,225,.25)';ctx.fillRect(rnd()*W,rnd()*H,2,2);}
-    // The sea: everything south of the beach (the top of this canvas) and west of the dunes, with a wavy shoreline.
-    const shore=x=>-15-Math.sin(x*.35)*.9;
-    ctx.save();ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(W,0);
-    for(let x=63;x>=-57;x-=3)ctx.lineTo(X(x),Z(shore(x)));ctx.closePath();
-    const sea=ctx.createLinearGradient(0,Z(-15),0,0);sea.addColorStop(0,'#6fc6c4');sea.addColorStop(.25,'#3f9fae');sea.addColorStop(1,'#2a7c92');ctx.fillStyle=sea;ctx.fill();ctx.restore();
-    // The west shore.
-    ctx.fillStyle='#3f9fae';ctx.fillRect(0,0,X(-17),H);
-    const wet=ctx.createLinearGradient(X(-17),0,X(-13),0);wet.addColorStop(0,'#3f9fae');wet.addColorStop(.4,'#8fd0c8');wet.addColorStop(1,'rgba(236,217,174,0)');ctx.fillStyle=wet;ctx.fillRect(X(-17),0,X(-13)-X(-17),H);
-    // Foam lines on the waves.
-    ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=3;
-    for(const [off,a] of [[0,.85],[2.4,.5],[5.5,.3]]){ctx.globalAlpha=a;ctx.beginPath();for(let x=-57;x<=63;x+=3){const y=Z(shore(x)-off-Math.sin(x*.3+off)*.4);x===-57?ctx.moveTo(X(x),y):ctx.lineTo(X(x),y);}ctx.stroke();}
-    ctx.globalAlpha=1;
-    // Wet sand along the waterline.
-    ctx.strokeStyle='rgba(180,160,120,.35)';ctx.lineWidth=10;ctx.beginPath();for(let x=-57;x<=63;x+=3){const y=Z(shore(x)+.6);x===-57?ctx.moveTo(X(x),y):ctx.lineTo(X(x),y);}ctx.stroke();
-    // Soft shade where the shop sits, so it looks set into the sand.
-    const g=ctx.createRadialGradient(X(3),Z(3),0,X(3),Z(3),18*px);g.addColorStop(.5,'rgba(120,100,70,.12)');g.addColorStop(1,'rgba(120,100,70,0)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  });
-  const beach=mesh('beach','CreateGround',{width:SIZE,height:SIZE},CX,-.03,CZ,ground.material);beach.isPickable=false;beach.receiveShadows=false;
-  // The boardwalk from the front door down to the beach.
-  const planks=texMaterial('boardwalk planks',128,512,(ctx,W,H)=>{ctx.fillStyle='#b98b5a';ctx.fillRect(0,0,W,H);for(let y=0;y<H;y+=32){ctx.fillStyle=`rgb(${190+rnd()*20},${142+rnd()*16},${92+rnd()*12})`;ctx.fillRect(0,y+2,W,28);ctx.fillStyle='#8c6440';ctx.fillRect(10,y+14,3,3);ctx.fillRect(W-13,y+14,3,3);}});
-  planks.texture.vScale=2.5;planks.texture.wrapV=B.Texture.WRAP_ADDRESSMODE;
-  const walk=mesh('boardwalk','CreateGround',{width:3.2,height:8},0,.02,-11.6,planks.material);walk.isPickable=false;
-  for(const sx of [-1.7,1.7])for(let z=-8;z>=-15;z-=1.75){cylinder('boardwalk post',sx,.35,z,.16,.18,.7,M.edge);}
-  for(const sx of [-1.7,1.7])box('boardwalk rail',sx,.66,-11.5,.08,.08,7,M.wood);
-  // Palms and dune grass outside the plots for sale.
-  const trunk=material('palm trunk','#a77b52'),frond=material('palm frond','#4f9a5a'),frond2=material('palm frond light','#6db46a'),grass=material('dune grass','#8fae5e');
-  const palm=(x,z,h,lean)=>{const r=node('palm',x,0,z);r.rotation.y=rnd()*Math.PI*2;let y=0,dx=0;
-    for(let i=0;i<6;i++){const seg=cylinder('palm trunk',dx,y+h/12,0,.26-i*.02,.3-i*.02,h/6+.04,trunk,r,10);seg.rotation.z=-lean*.5;dx+=lean*h/12;y+=h/6;}
-    for(let i=0;i<7;i++){const piv=node('frond pivot',dx,y,0,r);piv.rotation.y=i/7*Math.PI*2;piv.rotation.z=-.38-rnd()*.15;sphere('palm frond',.95,0,0,1.9,.07,.45,i%2?frond:frond2,piv);}
-    sphere('coconuts',dx,y-.12,0,.32,.22,.32,material('coconut','#6b4b2e'),r);return r;};
-  palm(-11,-9.5,4.6,.18);palm(-12.5,-3,5.2,-.12);palm(-11.5,6,4.4,.15);palm(17.5,-9,4.8,-.16);palm(18.5,4,5,.1);palm(5.5,-11.5,4.2,.2);palm(-5.5,-12,4.6,-.18);
-  // Dune grass: little tufts of thin blades.
-  for(let k=0;k<34;k++){const a=rnd()*Math.PI*2,rr=12+rnd()*7,x=3+Math.cos(a)*rr*1.1,z=3+Math.sin(a)*rr;if(z<-12.5||x<-12)continue;const t=node('dune grass',x,0,z);for(let b=0;b<5;b++){const c=cylinder('grass blade',0,.22,0,0,.07,.45+rnd()*.25,grass,t,4);c.rotation.z=(rnd()-.5)*.7;c.rotation.x=(rnd()-.5)*.7;c.position.x=(rnd()-.5)*.25;c.position.z=(rnd()-.5)*.25;}}
-  // Merge the outdoor pieces by material (palms and grass are many small parts) so phones draw them in a few calls.
-  const byMat=new Map();for(const m of scene.meshes)if(!before.has(m)&&m.material&&m.getTotalVertices()>0&&m.name!=='beach'){if(!byMat.has(m.material))byMat.set(m.material,[]);byMat.get(m.material).push(m);}
-  for(const list of byMat.values())if(list.length>1){for(const m of list)m.computeWorldMatrix(true);const merged=B.Mesh.MergeMeshes(list,true,true);if(merged){merged.isPickable=false;merged.freezeWorldMatrix();merged.name='outside '+merged.material.name;}}
-}
-// A light sea haze in the distance, the colour of the sky.
-scene.fogMode=B.Scene.FOGMODE_LINEAR;scene.fogStart=38;scene.fogEnd=85;scene.fogColor=new C(.73,.87,.89);
+// Daylight follows the clock (morning to a golden sunset), including the painted views.
+const daylight=createSky({B,scene,sun,sky,views:[view.material,outside.material]});
+buildOutside({B,scene,rnd,...kit});
 box('door frame top',0,2.26,-7.36,2.5,.14,.16,M.wood);
 for(const s of [-1,1])box('door frame side',s*1.18,1.1,-7.36,.14,2.2,.16,M.wood);
 const doors=[-1,1].map(s=>{const d=box('sliding door',s*.55,1.1,-7.3,1.08,2.16,.04,M.glass);d.material=material('door glass','#CBEFF0',{alpha:.32});box('door handle',-s*.42,0,-.03,.04,.5,.04,M.metal,d);return {mesh:d,side:s,open:0};});
@@ -450,7 +259,7 @@ function syncPlots(){
     win.metadata={shared:true};parts.push(win);
     for(const m of parts){m.isPickable=false;m.metadata={...(m.metadata||{}),at,group:'wall-'+sg.side,shared:true};wallGroups[sg.side].push(m);plotParts.push(m);}
   }
-  if(decorReady)dressRooms(segs);
+  if(decorKit.ready)dressRooms(segs);
   updateCutaway();
 }
 // ---- Fixtures from the shop layout (issue #12) ----
@@ -515,348 +324,18 @@ function disposeFixture(id){
   const t=stockTags.get(id);if(t){t.plane.dispose();t.mat.dispose();t.tex.dispose();stockTags.delete(id);}
   built.delete(id);
 }
-// ---- Shop dressing (art pass): KayKit props, painted pictures, a clock and a surfboard ----
-// Loaded after the shop opens, so it never delays play. Floor pieces follow DECOR in
-// sim/layout.js (they block walking and pack away when a fixture is built on them);
-// wall pieces join their wall's group, so the cutaway hides them with the wall.
-const decorFloor=new Map();let decorRug=null;
-// The inside face of a wall: `at` is the wall's line (x for left/right, z for front/back).
-function wallIn(side,at=BASE_WALL[side]){return {back:{x:0,z:at-.09,nx:0,nz:-1,model:Math.PI,face:0},front:{x:0,z:at+.09,nx:0,nz:1,model:0,face:Math.PI},left:{x:at+.09,z:0,nx:1,nz:0,model:Math.PI/2,face:-Math.PI/2},right:{x:at-.09,z:0,nx:-1,nz:0,model:-Math.PI/2,face:Math.PI/2}}[side];}
-const WALL_IN={back:wallIn('back'),front:wallIn('front'),left:wallIn('left'),right:wallIn('right')};
-// Textures made once and shared, so rebuilding a room never leaks them.
-const decorTex=new Map();
-function sharedTex(name,w,h,draw){if(!decorTex.has(name))decorTex.set(name,texMaterial(name,w,h,draw).material);return decorTex.get(name);}
-function painting(name,draw){return sharedTex(name,256,320,(ctx,W,H)=>{draw(ctx,W,H);ctx.strokeStyle='rgba(60,40,20,.25)';ctx.lineWidth=6;ctx.strokeRect(3,3,W-6,H-6);});}
-const PAINTINGS={
-  sailboat:(ctx,W,H)=>{const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#ffd9a8');g.addColorStop(.55,'#f6a98a');g.addColorStop(.56,'#3f8fa6');g.addColorStop(1,'#245f78');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-    ctx.fillStyle='#fff1c9';ctx.beginPath();ctx.arc(170,150,34,0,Math.PI*2);ctx.fill();ctx.fillStyle='#7a4a2e';ctx.fillRect(70,214,110,16);ctx.fillStyle='#fffaf0';ctx.beginPath();ctx.moveTo(122,90);ctx.lineTo(122,208);ctx.lineTo(70,208);ctx.fill();ctx.fillStyle='#e9776a';ctx.beginPath();ctx.moveTo(130,110);ctx.lineTo(130,208);ctx.lineTo(176,208);ctx.fill();
-    ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=4;for(let y=250;y<H;y+=24){ctx.beginPath();ctx.moveTo(20+(y%40),y);ctx.lineTo(120+(y%40),y);ctx.stroke();}},
-  lighthouse:(ctx,W,H)=>{ctx.fillStyle='#a9dcea';ctx.fillRect(0,0,W,H);ctx.fillStyle='#e9d3a4';ctx.beginPath();ctx.moveTo(0,250);ctx.quadraticCurveTo(140,220,W,236);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();ctx.fillStyle='#4b9bb0';ctx.fillRect(0,270,W,H);
-    ctx.fillStyle='#ffffff';ctx.beginPath();ctx.moveTo(108,90);ctx.lineTo(148,90);ctx.lineTo(160,240);ctx.lineTo(96,240);ctx.fill();ctx.fillStyle='#d9534f';for(const y of [120,170,215]){ctx.fillRect(100+(y-90)*.06,y,56+(y-90)*.12-6,18);}
-    ctx.fillStyle='#2f4b5a';ctx.fillRect(100,66,56,26);ctx.fillStyle='#ffe58a';ctx.fillRect(110,70,36,18);ctx.fillStyle='#2f4b5a';ctx.beginPath();ctx.moveTo(96,66);ctx.lineTo(128,40);ctx.lineTo(160,66);ctx.fill();
-    ctx.fillStyle='rgba(255,255,255,.85)';for(const [x,y] of [[40,60],[200,40],[210,120]]){ctx.beginPath();ctx.ellipse(x,y,26,10,0,0,Math.PI*2);ctx.fill();}},
-  whale:(ctx,W,H)=>{const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#5fb3c8');g.addColorStop(1,'#1d4f6b');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-    ctx.fillStyle='#24405a';ctx.beginPath();ctx.ellipse(128,180,92,40,-.15,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(40,190);ctx.lineTo(8,150);ctx.lineTo(20,200);ctx.lineTo(8,240);ctx.fill();
-    ctx.fillStyle='#d9e8ee';ctx.beginPath();ctx.ellipse(150,200,58,16,-.15,0,Math.PI);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(190,168,5,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='rgba(255,255,255,.5)';for(const [x,y,r] of [[200,110,8],[214,84,6],[204,60,4]]){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}},
-  palms:(ctx,W,H)=>{const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#ffcf8a');g.addColorStop(.5,'#f28f79');g.addColorStop(.62,'#5aa6b8');g.addColorStop(1,'#e8cf9e');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-    ctx.fillStyle='#fff0b8';ctx.beginPath();ctx.arc(150,180,40,Math.PI,0);ctx.fill();ctx.fillStyle='#e8cf9e';ctx.fillRect(0,250,W,H);
-    const palm=(x,h,lean)=>{ctx.strokeStyle='#3c2a24';ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(x,290);ctx.quadraticCurveTo(x+lean,290-h/2,x+lean*1.6,290-h);ctx.stroke();ctx.fillStyle='#2d4a3a';const tx=x+lean*1.6,ty=290-h;
-      for(let i=0;i<6;i++){const a=-Math.PI/2+(i-2.5)*.55;ctx.beginPath();ctx.ellipse(tx+Math.cos(a)*30,ty+Math.sin(a)*14+10,34,8,a,0,Math.PI*2);ctx.fill();}};
-    palm(60,170,18);palm(200,130,-14);},
-  anchor:(ctx,W,H)=>{ctx.fillStyle='#e9e2cf';ctx.fillRect(0,0,W,H);ctx.strokeStyle='#244a63';ctx.lineWidth=16;ctx.lineCap='round';
-    ctx.beginPath();ctx.moveTo(128,70);ctx.lineTo(128,250);ctx.stroke();ctx.beginPath();ctx.moveTo(84,110);ctx.lineTo(172,110);ctx.stroke();ctx.beginPath();ctx.arc(128,190,70,.15*Math.PI,.85*Math.PI);ctx.stroke();
-    ctx.lineWidth=10;ctx.beginPath();ctx.arc(128,56,16,0,Math.PI*2);ctx.stroke();ctx.strokeStyle='#c96b4f';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(128,40);ctx.bezierCurveTo(40,60,60,200,100,230);ctx.stroke();},
-  flowers:(ctx,W,H)=>{ctx.fillStyle='#dff0e4';ctx.fillRect(0,0,W,H);ctx.fillStyle='#d9a07a';ctx.beginPath();ctx.moveTo(80,230);ctx.lineTo(176,230);ctx.lineTo(160,300);ctx.lineTo(96,300);ctx.fill();
-    ctx.strokeStyle='#4f8a5b';ctx.lineWidth=5;for(const [x,y] of [[70,90],[128,60],[190,96],[100,140],[160,150]]){ctx.beginPath();ctx.moveTo(128,232);ctx.quadraticCurveTo((128+x)/2,180,x,y);ctx.stroke();}
-    for(const [x,y,c] of [[70,90,'#f28fa2'],[128,60,'#f7c948'],[190,96,'#e9776a'],[100,140,'#b79bda'],[160,150,'#f28fa2']]){ctx.fillStyle=c;for(let i=0;i<5;i++){const a=i*Math.PI*2/5;ctx.beginPath();ctx.arc(x+Math.cos(a)*11,y+Math.sin(a)*11,9,0,Math.PI*2);ctx.fill();}ctx.fillStyle='#fff4c2';ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fill();}},
-  shells:(ctx,W,H)=>{ctx.fillStyle='#f3e3c3';ctx.fillRect(0,0,W,H);
-    const shell=(x,y,s,c)=>{ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(x,y+s*.9);for(let i=0;i<=8;i++){const a=Math.PI*(1.05+i*.1125);ctx.lineTo(x+Math.cos(a)*s,y+Math.sin(a)*s);}ctx.fill();ctx.strokeStyle='rgba(0,0,0,.18)';ctx.lineWidth=3;for(let i=1;i<8;i++){const a=Math.PI*(1.05+i*.1125);ctx.beginPath();ctx.moveTo(x,y+s*.9);ctx.lineTo(x+Math.cos(a)*s,y+Math.sin(a)*s);ctx.stroke();}};
-    shell(80,110,50,'#f2a48f');shell(180,170,44,'#f7d27a');shell(96,250,40,'#9fd3c7');ctx.fillStyle='#e48a6e';for(let i=0;i<5;i++){const a=i*Math.PI*2/5-Math.PI/2;ctx.beginPath();ctx.ellipse(186+Math.cos(a)*18,262+Math.sin(a)*18,18,7,a,0,Math.PI*2);ctx.fill();}},
-};
-function chalkboard(){return sharedTex('fresh today board',512,300,(ctx,W,H)=>{
-  ctx.fillStyle='#8a5a34';ctx.fillRect(0,0,W,H);ctx.fillStyle='#2f3b36';ctx.fillRect(16,16,W-32,H-32);
-  ctx.textAlign='center';ctx.fillStyle='#fffbe8';ctx.font='bold 64px "Comic Sans MS", "Chalkboard SE", cursive';ctx.fillText('Fresh today!',W/2,96);
-  ctx.font='36px "Comic Sans MS", "Chalkboard SE", cursive';ctx.fillStyle='#ffd27a';ctx.fillText('tomatoes · carrots',W/2,168);ctx.fillStyle='#a8e2c4';ctx.fillText('lettuce · onions',W/2,218);
-  ctx.strokeStyle='#f39a86';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(140,248);ctx.quadraticCurveTo(256,272,372,248);ctx.stroke();});}
-function clockFace(){return sharedTex('wall clock face',256,256,(ctx,W,H)=>{
-  ctx.fillStyle='#fffaf0';ctx.fillRect(0,0,W,H);ctx.fillStyle='#1f5f6b';ctx.translate(W/2,H/2);
-  for(let i=0;i<12;i++){const a=i*Math.PI/6;ctx.save();ctx.rotate(a);ctx.fillRect(-4,-112,8,i%3?14:26);ctx.restore();}
-  ctx.fillStyle='#9fb9bf';ctx.font='bold 22px sans-serif';ctx.textAlign='center';ctx.scale(-1,1);ctx.fillText('SEASIDE',0,52);ctx.scale(-1,1);});}
-// One piece on a wall: `along` runs along the wall (x on back/front, z on left/right), out is the gap from it.
-function wallSpot(side,along,y,out=0,at){const w=wallIn(side,at);return side==='back'||side==='front'?{x:along,y,z:w.z+w.nz*out}:{x:w.x+w.nx*out,y,z:along};}
-function decorModel(id,parent,x,y,z,rot=0,scale=1){
-  const o=node('decor '+id,x,y,z,parent);o.rotation.y=rot;o.scaling.setAll(scale);
-  if(!assets.instantiate('decor.'+id,o,id)){o.dispose();return null;}return o;
-}
-// Bakes a group of props into one mesh per material, keeping draw calls low on phones.
-function bakeDecor(root,g,{base=true,at}={}){
-  const byMat=new Map();
-  for(const m of root.getChildMeshes()){if(!m.material||!m.getTotalVertices())continue;m.computeWorldMatrix(true);const k=m.material.uniqueId;if(!byMat.has(k))byMat.set(k,[]);byMat.get(k).push(m);}
-  const out=[];
-  for(const list of byMat.values()){const one=list.length>1?B.Mesh.MergeMeshes(list,true,true,undefined,false,false):list[0];if(!one)continue;if(one.parent)one.setParent(null);one.name=root.name+' baked';one.isPickable=false;one.freezeWorldMatrix();out.push(one);}
-  root.dispose();
-  for(const m of out){if(base)m.metadata={...(m.metadata||{}),shared:true};if(g){m.metadata={...(m.metadata||{}),group:'wall-'+g,shared:true,...(at!=null?{at}:{})};wallGroups[g].push(m);if(base)baseWalls[g].push(m);}}
-  return out;
-}
-function dressWall(side,build){
-  if(!baseWalls[side]?.length)return; // that wall was opened up for a bought plot
-  const root=node('decor '+side+' wall');build(root);bakeDecor(root,side);
-}
-function framed(root,side,size,along,y,art,at){
-  const w=wallIn(side,at),p=wallSpot(side,along,y,0,at);
-  const f=decorModel('pictureframe-'+size,root,p.x,p.y,p.z,w.model,.8);if(!f)return;
-  // The painting fills the inside of the frame, just in front of its blank canvas.
-  const {min,max}=f.getHierarchyBoundingVectors(true),wide=side==='back'||side==='front'?max.x-min.x:max.z-min.z,tall=max.y-min.y;
-  const deep=side==='back'||side==='front'?max.z-min.z:max.x-min.x,q=wallSpot(side,along,(min.y+max.y)/2,deep*.9,at);
-  panel('painting',q.x,q.y,q.z,wide*.78,tall*.8,painting(art,PAINTINGS[art]),w.face,root);
-}
-function placeDecor(){
-  // Produce stand: a low bench of fresh crates under a chalkboard by the front windows.
-  {const d=DECOR.find(x=>x.id==='produce stand'),r=node('decor produce stand',d.x,0,d.z);
-   box('produce bench',0,.16,0,d.w,.32,d.d-.06,M.wood,r);
-   ['tomatoes','carrots','lettuce','onions'].forEach((k,i)=>{const c=decorModel('crate-'+k,r,(i-1.5)*.63,.32,.02,(i%2?.06:-.05),1);if(c)c.rotation.x=-.12;});
-   const baked=bakeDecor(r);const g=node('decor produce stand',0,0,0);for(const m of baked)m.parent=g;decorFloor.set(d.id,g);}
-  {const d=DECOR.find(x=>x.id==='crates'),r=node('decor crates',d.x,0,d.z);
-   decorModel('crate-potatoes',r,0,0,-.28,.12);decorModel('crate',r,.02,0,.32,-.08);decorModel('crate',r,0,.22,.3,.2);
-   const baked=bakeDecor(r);const g=node('decor crates',0,0,0);for(const m of baked)m.parent=g;decorFloor.set(d.id,g);}
-  // A striped rug down the left aisle.
-  {const rug=texMaterial('aisle rug',256,384,(ctx,W,H)=>{
-     ctx.fillStyle='#f4ead2';ctx.fillRect(0,0,W,H);const bands=['#2e6f7a','#f4ead2','#e9776a','#f4ead2','#f2c56b','#f4ead2','#2e6f7a'];
-     bands.forEach((c,i)=>{ctx.fillStyle=c;ctx.fillRect(18,30+i*46,W-36,i%2?14:30);});
-     ctx.strokeStyle='#2e6f7a';ctx.lineWidth=6;ctx.strokeRect(14,14,W-28,H-28);ctx.fillStyle='#d9c9a6';for(let x=20;x<W-14;x+=12){ctx.fillRect(x,0,4,12);ctx.fillRect(x,H-12,4,12);}});
-   decorRug=mesh('decor rug','CreateGround',{width:1.5,height:2.3},-3,.014,1.8,rug.material);decorRug.isPickable=false;decorRug.freezeWorldMatrix();}
-  // Back wall: floating shelves with jars and books, a painting above each.
-  dressWall('back',root=>{
-    for(const [x,art] of [[-2.2,'sailboat'],[2.2,'lighthouse']]){
-      const w=WALL_IN.back;
-      decorModel('shelf-a-small',root,x,1.55,w.z,w.model,.9);
-      decorModel('jar-a-medium',root,x-.3,1.64,w.z-.22,0);decorModel('jar-b-small',root,x-.08,1.64,w.z-.22,.4);decorModel('book-set',root,x+.26,1.64,w.z-.24,Math.PI+.1);
-      framed(root,'back','large-a',Math.sign(x)*3.62,2.08,art);
-    }
-    decorModel('cactus-small-a',root,4.55,1.315,7.2,.3);decorModel('cactus-small-a',root,-6.95,1.315,7.2,-.5);
-  });
-  // Front wall: the chalkboard over the produce stand.
-  dressWall('front',root=>{const q=wallSpot('front',-4.3,1.55,.03);panel('fresh today board',q.x,q.y,q.z,1.3,.76,chalkboard(),WALL_IN.front.face,root);});
-  // Left wall: a surfboard over the fish tank and a little whale painting by the plant.
-  dressWall('left',root=>{
-    const s=sphere('surfboard',-7.86,2.5,-4.3,.07,.5,2.1,M.coral,root);s.rotation.x=.04;
-    box('surfboard stripe',-7.83,2.5,-4.3,.02,.08,1.55,M.white,root);
-    framed(root,'left','medium',5.0,2.0,'whale');
-  });
-  // Right wall: a clock between the windows and a small shell painting.
-  dressWall('right',root=>{
-    clockOn(root,'right',3.5);
-    framed(root,'right','small-a',-1.35,2.05,'shells');
-    decorModel('cactus-small-a',root,7.68,1.305,2.05,.8);
-  });
-  decorReady=true;syncPlots();syncDecor();updateCutaway();
-}
-// Floor decor that a built fixture covers is packed away (the sim stops treating it as a wall too).
-function syncDecor(){
-  if(!S)return;const shown=new Set(decorShown(S.layout).map(d=>d.id));
-  for(const [id,g] of decorFloor)g.setEnabled(shown.has(id));
-  if(decorRug){const r={minX:-3.75,maxX:-2.25,minZ:.68,maxZ:2.92};decorRug.setEnabled(!S.layout.fixtures.some(f=>{const o=fixtureRect(f);return o.minX<r.maxX&&o.maxX>r.minX&&o.minZ<r.maxZ&&o.maxZ>r.minZ;}));}
-}
-function loadDecor(){
-  const ids=Object.values(assets.manifest.decor||{});if(!ids.length)return;
-  assets.preload(ids,20000).then(()=>{try{placeDecor();}catch(e){console.warn('Shop decor skipped: '+(e?.message||e));}});
-}
-// ---- The wall clock follows the day: 9 in the morning when the shop opens, 5 at closing ----
-let decorReady=false;const clockHands=[];let clockShown=9;
-function clockOn(root,side,along,at){
-  const w=wallIn(side,at),q=wallSpot(side,along,2.45,.04,at),f=wallSpot(side,along,2.45,.08,at),h=wallSpot(side,along,2.45,.095,at);
-  const rim=cylinder('clock rim',q.x,q.y,q.z,.56,.56,.07,M.navy,root,32);if(side==='left'||side==='right')rim.rotation.z=Math.PI/2;else rim.rotation.x=Math.PI/2;
-  const face=mesh('clock face','CreateDisc',{radius:.24,tessellation:32},f.x,f.y,f.z,clockFace(),root);face.rotation.y=w.face;
-  const pivot=node('clock hands',h.x,h.y,h.z);pivot.rotation.y=w.face;
-  const hand=(len,wide)=>{const spin=node('clock spin',0,0,0,pivot);box('clock hand',0,len/2-.03,0,wide,len,.012,M.dark,spin);return spin;};
-  const set={hour:hand(.13,.035),minute:hand(.2,.022)};clockHands.push(set);
-  const parts=pivot.getChildMeshes();
-  for(const m of parts){m.isPickable=false;m.metadata={group:'wall-'+side,shared:true,...(at!=null?{at}:{})};wallGroups[side].push(m);if(at==null)baseWalls[side].push(m);}
-  if(at!=null)plotParts.push(pivot);
-  return set;
-}
-function dayHour(){
-  if(!S)return 9;const goal=dayGoal(S)||1,t=S.today||{};
-  const p=S.dayDone?1:Math.min(1,Math.max((t.sales||0)/goal,(t.visits?.length||0)/(2*goal)));
-  return 9+8*p;
-}
-function updateClock(dt){
-  if(!clockHands.length)return;
-  const want=dayHour();clockShown+=(want-clockShown)*Math.min(1,dt*1.5);if(want<clockShown-1)clockShown=want; // a new day jumps back to 9
-  const hr=clockShown,min=(hr%1)*60;
-  for(let i=clockHands.length-1;i>=0;i--){const c=clockHands[i];if(c.hour.isDisposed()){clockHands.splice(i,1);continue;}
-    c.hour.rotation.z=-((hr%12)/12)*Math.PI*2;c.minute.rotation.z=-(min/60)*Math.PI*2;}
-}
-// ---- Decor for the bought rooms ----
-// Rebuilt with the rooms in syncPlots. A wall piece goes only where that room still has the wall
-// (a wall opened into the next room takes its pieces with it).
-function roomWall(segs,plot,side,build){
-  const sg=segs.find(w=>w.plot===plot&&w.side===side);if(!sg)return;
-  const root=node('decor '+plot+' '+side);build(root,sg.at);
-  for(const m of bakeDecor(root,side,{base:false,at:sg.at}))plotParts.push(m);
-}
-function roomFloor(id,build){
-  const root=node('decor '+id);build(root);
-  const g=node('decor '+id,0,0,0);g.metadata={shared:true};for(const m of bakeDecor(root,null,{base:false})){m.parent=g;}
-  decorFloor.set(id,g);plotParts.push(g);
-}
-function lifeRingOn(root,side,along,y,at){
-  const q=wallSpot(side,along,y,.08,at),ring=mesh('life ring','CreateTorus',{diameter:.62,thickness:.15,tessellation:24},q.x,q.y,q.z,lifeRing,root);
-  const across=side==='left'||side==='right';if(across)ring.rotation.z=Math.PI/2;else ring.rotation.x=Math.PI/2;
-  for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4,b=box('life ring band',q.x+(across?0:Math.cos(a)*.31),q.y+Math.sin(a)*.31,q.z+(across?Math.cos(a)*.31:0),.13,.13,.13,M.red,root);if(across)b.rotation.x=-a;else b.rotation.z=a;}
-}
-function surfboardOn(root,side,along,y,mat,at){
-  const q=wallSpot(side,along,y,.05,at),across=side==='left'||side==='right';
-  const s=sphere('surfboard',q.x,q.y,q.z,across?.07:2.1,.5,across?2.1:.07,mat,root);
-  const t=wallSpot(side,along,y,.085,at);box('surfboard stripe',t.x,t.y,t.z,across?.02:1.55,.08,across?1.55:.02,M.white,root);return s;
-}
-const fabric=()=>sharedTex('deck chair stripes',128,128,(ctx,W,H)=>{for(let i=0;i<8;i++){ctx.fillStyle=i%2?'#fff6e6':'#e9776a';ctx.fillRect(i*16,0,16,H);}});
-const netTex=()=>{const m=sharedTex('fishing net',256,160,(ctx,W,H)=>{ctx.clearRect(0,0,W,H);ctx.strokeStyle='#c9b48a';ctx.lineWidth=3;for(let x=-H;x<W;x+=18){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+H,H);ctx.stroke();ctx.beginPath();ctx.moveTo(x+H,0);ctx.lineTo(x,H);ctx.stroke();}ctx.strokeStyle='#8a6a43';ctx.lineWidth=6;ctx.strokeRect(3,3,W-6,H-6);});m.diffuseTexture.hasAlpha=true;m.useAlphaFromDiffuseTexture=true;m.backFaceCulling=false;return m;};
-const trellisTex=()=>{const m=sharedTex('garden trellis',192,288,(ctx,W,H)=>{ctx.clearRect(0,0,W,H);ctx.strokeStyle='#f4ead2';ctx.lineWidth=7;for(let x=-H;x<W;x+=32){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+H,H);ctx.stroke();ctx.beginPath();ctx.moveTo(x+H,0);ctx.lineTo(x,H);ctx.stroke();}
-  ctx.strokeStyle='#4f8a5b';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(96,H);for(let y=H;y>20;y-=24)ctx.lineTo(96+Math.sin(y/30)*40,y);ctx.stroke();
-  for(let y=H-30;y>30;y-=28){const x=96+Math.sin(y/30)*40;ctx.fillStyle='#5c9a66';ctx.beginPath();ctx.ellipse(x+14,y,12,6,.5,0,Math.PI*2);ctx.fill();ctx.fillStyle=(y/28|0)%2?'#f28fa2':'#f7c948';ctx.beginPath();ctx.arc(x-12,y-8,8,0,Math.PI*2);ctx.fill();}});
-  m.diffuseTexture.hasAlpha=true;m.useAlphaFromDiffuseTexture=true;return m;};
-const roomSign=(name,label)=>sharedTex('room sign '+name,512,128,(ctx,W,H)=>{ctx.fillStyle='#2f6b4f';ctx.fillRect(0,0,W,H);ctx.strokeStyle='#f9df94';ctx.lineWidth=5;ctx.strokeRect(8,8,W-16,H-16);ctx.fillStyle='#fff9e9';ctx.textAlign='center';ctx.textBaseline='middle';fitText(ctx,label,W/2,H/2,W-50,90,58,28,{lines:1});});
-function buntingOn(root,side,from,to,y,at){
-  const cols=[M.coral,M.teal,M.gold,M.white];let i=0;
-  for(let a=from;a<=to;a+=.55,i++){const q=wallSpot(side,a,y,.12,at),f=cylinder('bunting flag',q.x,q.y,q.z,.3,0,.32,cols[i%4],root,3);f.scaling.set(side==='left'||side==='right'?.25:1,1,side==='left'||side==='right'?1:.25);}
-  const q=wallSpot(side,(from+to)/2,y+.16,.12,at),len=to-from+.4;box('bunting string',q.x,q.y,q.z,side==='left'||side==='right'?.02:len,.02,side==='left'||side==='right'?len:.02,M.edge,root);
-}
-function dressRooms(segs){
-  for(const d of DECOR)if(d.plot)decorFloor.delete(d.id);
-  const owned=S.layout.plots;
-  if(owned.includes('annex')){
-    roomWall(segs,'annex','right',(root,at)=>{
-      surfboardOn(root,'right',-4.2,2.65,M.coral,at);surfboardOn(root,'right',-4.2,1.95,M.teal,at);
-      framed(root,'right','large-a',-2.0,2.1,'palms',at);lifeRingOn(root,'right',4.7,2.3,at);
-      buntingOn(root,'right',-7,7,3.2,at);
-      if(!baseWalls.right.length)clockOn(root,'right',2.7,at);
-    });
-    roomWall(segs,'annex','back',(root,at)=>{framed(root,'back','medium',9.2,2.0,'sailboat',at);});
-    roomFloor('beach corner',root=>{
-      cylinder('umbrella pole',13.45,1.1,-7.0,.05,.05,2.2,M.white,root,8);
-      const top=cylinder('umbrella canopy',13.45,2.2,-7.0,0,1.7,.4,M.coral,root,8);top.rotation.y=.2;
-      cylinder('umbrella top',13.45,2.43,-7.0,0,.18,.12,M.white,root,8);
-      const chair=node('deck chair',12.75,0,-6.3,root);chair.rotation.y=-2.4;
-      for(const x of [-.27,.27]){const l=box('chair rail',x,.32,0,.05,.05,1.1,M.wood,chair);l.rotation.x=-.45;box('chair leg',x,.18,.42,.05,.36,.05,M.wood,chair);}
-      const seat=panel('chair fabric',0,.35,0,.5,1.0,fabric(),0,chair);seat.rotation.x=Math.PI/2-.45;
-      box('beach towel',12.6,.012,-6.95,.6,.02,1.1,M.blue,root).rotation.y=.3;
-    });
-  }
-  if(owned.includes('dock')){
-    roomWall(segs,'dock','back',(root,at)=>{
-      const q=wallSpot('back',-4,2.2,.07,at),wheel=node('ship wheel',q.x,q.y,q.z,root);
-      const rim=mesh('wheel rim','CreateTorus',{diameter:.8,thickness:.07,tessellation:24},0,0,0,M.wood,wheel);rim.rotation.x=Math.PI/2;
-      cylinder('wheel hub',0,0,0,.16,.16,.08,M.wood,wheel,12).rotation.x=Math.PI/2;
-      for(let i=0;i<8;i++){const sp=box('wheel spoke',0,0,0,.04,1.05,.04,M.wood,wheel);sp.rotation.z=i*Math.PI/8*2/2;}
-      const n=wallSpot('back',4,2.25,.03,at);panel('fishing net',n.x,n.y,n.z,2.4,1.4,netTex(),0,root);
-      for(let i=0;i<5;i++){const f=wallSpot('back',3+i*.5,2.9-Math.abs(i-2)*.12,.08,at);sphere('net float',f.x,f.y,f.z,.14,.14,.14,i%2?M.white:M.coral,root);}
-      framed(root,'back','medium',-6.6,2.05,'anchor',at);
-    });
-    roomWall(segs,'dock','left',(root,at)=>{lifeRingOn(root,'left',8.5,2.3,at);});
-    roomWall(segs,'dock','right',(root,at)=>{framed(root,'right','small-a',8.6,2.05,'whale',at);});
-    roomFloor('dock corner',root=>{
-      for(const [x,z] of [[-7.45,13.0],[-6.75,13.1]]){cylinder('barrel',x,.42,z,.52,.52,.84,M.wood,root,12);for(const y of [.16,.68])cylinder('barrel hoop',x,y,z,.55,.55,.05,M.metal,root,12);}
-      decorModel('crate',root,-7.35,0,12.15,.2);
-      const coil=mesh('rope coil','CreateTorus',{diameter:.34,thickness:.08,tessellation:16},-7.35,.29,12.15,M.straw,root);coil.scaling.y=.6;
-      mesh('rope coil','CreateTorus',{diameter:.2,thickness:.07,tessellation:16},-7.35,.33,12.15,M.straw,root).scaling.y=.6;
-    });
-  }
-  if(owned.includes('garden')){
-    roomWall(segs,'garden','back',(root,at)=>{const q=wallSpot('back',9.0,1.55,.03,at);panel('trellis',q.x,q.y,q.z,1.4,2.1,trellisTex(),0,root);framed(root,'back','small-a',13.1,2.1,'flowers',at);});
-    roomWall(segs,'garden','right',(root,at)=>{const q=wallSpot('right',8.55,2.7,.03,at);panel('garden sign',q.x,q.y,q.z,1.5,.38,roomSign('garden','GARDEN CORNER'),Math.PI/2,root);framed(root,'right','medium',12.5,2.05,'flowers',at);});
-    roomFloor('garden corner',root=>{
-      for(const [x,z] of [[13.5,13.05],[12.75,13.15]]){const p=plant(x,z);p.parent=root;}
-      decorModel('crate',root,13.5,0,12.3,-.15);decorModel('cactus-small-a',root,13.5,.22,12.3,.4);
-    });
-  }
-}
-// Room walls use the same wallpaper as the shop, cut to their length.
-const roomPaper=new Map();
-function paperFor(kind,len){const k=kind+len;if(!roomPaper.has(k)){const w=wallpaper(kind+' wallpaper '+len,PAPERS[kind]);w.texture.uScale=len/2;roomPaper.set(k,w.material);}return roomPaper.get(k);}
+const decorKit=createDecor({B,scene,...kit,wallGroups,baseWalls,get plotParts(){return plotParts;},BASE_WALL,DECOR,decorShown,fixtureRect,dayGoal,updateCutaway,syncPlots,seaPaper,creamPaper,PAPERS,wallpaper,lifeRing,get S(){return S;},get assets(){return assets;}});
+const {syncDecor,loadDecor,dressRooms,paperFor,updateClock,dayHour}=decorKit;
 function syncFixtures(){
   const want=new Map(S.layout.fixtures.filter(f=>!FIXTURE_KINDS[f.kind].fixed).map(f=>[f.id,f]));
   for(const id of [...built.keys()])if(!want.has(id)||built.get(id).sig!==sigOf(want.get(id)))disposeFixture(id);
   for(const f of want.values())if(!built.has(f.id))buildFixture(f);
   syncDecor();
 }
-// Customers walk in from the boardwalk, wait at the register, then wave goodbye.
-const SKINS=[M.skin,M.skin2,material('skin deep','#8D5A3B'),material('skin warm','#B5774F')];
-const HAIRS=[M.hair,material('hair black','#2B2A2E'),material('hair blond','#D9B46A'),material('hair red','#B4583A'),material('hair grey','#B9BCB8')];
-const SHIRTS=[M.coral,M.blue,M.green,M.gold,M.pink,M.mint,material('lilac','#B79BDA'),material('stripe navy','#3E5C8A')];
-const PANTS=[M.pants,material('khaki','#C9AE7C'),material('shorts teal','#2F7F7A'),material('plum','#6B4C6E')];
-const HATS=['none','sun','captain','bucket','none','sun'];
-// People share one model per body shape and get their own colours from a tiny palette
-// texture (one pixel per colour, issue: better people). Same look = same material, so a
-// busy shop still draws each person in one call.
-const paletteMaterials=new Map();
-const hexOf=m=>(m?.diffuseColor||m)?.toHexString?.()??null;
-function paintPerson(model,assetId,colors){
-  const a=assets.manifest.assets[assetId],mesh=model.root.getChildMeshes().find(m=>m.material?.diffuseTexture);
-  if(!a?.palette||!mesh)return;
-  const slots=a.palette.map(([name,hex])=>colors[name]||hex),key=assetId+'|'+slots.join(',');
-  if(!paletteMaterials.has(key)){
-    const mat=mesh.material.clone(assetId+' look '+paletteMaterials.size);
-    const tex=new B.DynamicTexture('person palette',{width:8,height:1},scene,false,B.Texture.NEAREST_SAMPLINGMODE);
-    const ctx=tex.getContext();slots.forEach((hex,i)=>{ctx.fillStyle=hex;ctx.fillRect(i,0,1,1);});tex.update(false);
-    tex.wrapU=tex.wrapV=B.Texture.CLAMP_ADDRESSMODE;
-    mat.diffuseTexture=tex;paletteMaterials.set(key,mat);
-  }
-  for(const m of model.root.getChildMeshes())if(m.material===mesh.material)m.material=paletteMaterials.get(key);
-}
-function lookColors(look,role){
-  const c={Skin:hexOf(look.skin),Face:'#2B211C',Hair:hexOf(look.hair),Pants:hexOf(look.pants)};
-  if(role){const vest=role==='cashier'?hexOf(M.teal):hexOf(CLERK_APRON);c.Vest=vest;c.Hat=vest;}
-  else c.Shirt=hexOf(look.shirt);
-  for(const k in c)if(!c[k])delete c[k];
-  return c;
-}
-function makeCustomer(look,assetId,role){
-  const root=node('customer',DOOR.x,0,-7.7);
-  const body=node('customer body',0,0,0,root);
-  const name='person '+root.uniqueId;
-  const model=assets.instantiate(assetId,body,name);
-  const clips={};
-  if(model){
-    const names=assets.manifest.assets[assetId].animations;
-    for(const group of model.animations){
-      const role=Object.keys(names).find(key=>group.name===name+' '+names[key]);
-      if(!role){group.dispose();continue;}
-      // Blending copies each bone's current value first; a bone with no rotation quaternion yet
-      // (some converted rigs) made Safari throw "null is not an object (s.clone)". Give them one.
-      for(const t of group.targetedAnimations){const n=t.target;if(t.animation.targetProperty==='rotationQuaternion'&&n&&!n.rotationQuaternion)n.rotationQuaternion=B.Quaternion.FromEulerVector(n.rotation||B.Vector3.Zero());}
-      group.enableBlending=!reduceMotion;
-      group.blendingSpeed=.16;
-      clips[role]=group;
-    }
-    model.animations=Object.values(clips);
-    paintPerson(model,assetId,lookColors(look,role));
-  }
-  const legs=[],armsList=[];
-  if(!model){
-    box('customer shirt',0,1.03,0,.48,.59,.31,look.shirt,body);
-    sphere('customer head',0,1.55,0,.41,.44,.39,look.skin,body);
-    sphere('customer hair',0,1.73,-.015,.43,.21,.41,look.hair,body);
-    sphere('customer smile',0,1.48,.187,.09,.023,.02,M.hair,body);
-    for(const side of [-1,1]){
-      sphere('customer eye',side*.083,1.59,.18,.037,.045,.025,M.dark,body);
-      sphere('customer cheek',side*.13,1.5,.17,.07,.04,.02,M.pink,body);
-      const hip=node('hip',side*.13,.72,0,root);legs.push(hip);
-      box('customer leg',0,-.3,0,.19,.59,.22,look.pants,hip);sphere('customer shoe',0,-.6,.06,.23,.18,.36,M.shoe,hip);
-      const shoulder=node('shoulder',side*.3,1.28,0,body);shoulder.rotation.z=side*.15;armsList.push(shoulder);
-      box('customer arm',0,-.26,0,.16,.52,.16,look.shirt,shoulder);sphere('customer hand',side*.02,-.56,.02,.17,.2,.17,look.skin,shoulder);
-    }
-    if(look.hat==='sun'){cylinder('sun hat brim',0,1.78,0,.78,.78,.03,M.straw,body,24);cylinder('sun hat top',0,1.86,0,.36,.42,.17,M.straw,body,18);cylinder('hat ribbon',0,1.81,0,.43,.43,.05,M.coral,body,18);}
-    else if(look.hat==='captain'){cylinder('captain cap',0,1.84,0,.46,.44,.16,M.white,body,18);cylinder('cap band',0,1.77,0,.45,.45,.05,M.navy,body,18);const peak=box('cap peak',0,1.75,.2,.3,.03,.16,M.navy,body);peak.rotation.x=.25;}
-    else if(look.hat==='bucket'){cylinder('bucket hat',0,1.8,0,.4,.6,.22,M.gold,body,18);}
-  }
-  if(role&&!model)box('staff apron',0,1.02,.165,.42,.42,.035,role==='cashier'?M.teal:CLERK_APRON,body);
-  const bubbleTex=new B.DynamicTexture('speech bubble',{width:512,height:200},scene,false);bubbleTex.hasAlpha=true;
-  const bubbleMat=new B.StandardMaterial('speech bubble mat',scene);bubbleMat.diffuseTexture=bubbleTex;bubbleMat.useAlphaFromDiffuseTexture=true;bubbleMat.emissiveColor=C.White();bubbleMat.disableLighting=true;
-  const bubble=mesh('speech bubble','CreatePlane',{width:1.15,height:.45},0,2.32,0,bubbleMat,root);bubble.billboardMode=B.Mesh.BILLBOARDMODE_ALL;bubble.layerMask=BUBBLE_LAYER;
-  const ground=shadow(0,0,.75,.55);ground.parent=root;ground.position.y=.016;
-  pickProxy('customer pick',0,.95,0,.8,1.9,.8,{kind:'customer'},root);
-  return {root,body,model,clips,legs,arms:armsList,bubbleTex,bubbleMat,bubble,state:'active',x:DOOR.x,z:-7.7,wave:0};
-}
-function say(c,text){
-  if(!c)return;const t=c.bubbleTex,ctx=t.getContext();ctx.clearRect(0,0,512,200);
-  if(!text){c.bubble.setEnabled(false);return;}c.bubble.setEnabled(true);
-  ctx.fillStyle='#fffaeb';ctx.strokeStyle='#226d70';ctx.lineWidth=8;
-  ctx.beginPath();ctx.roundRect(8,8,496,140,40);ctx.fill();ctx.stroke();
-  ctx.beginPath();ctx.moveTo(230,146);ctx.lineTo(256,192);ctx.lineTo(282,146);ctx.closePath();ctx.fill();ctx.stroke();
-  ctx.fillStyle='#fffaeb';ctx.fillRect(226,138,60,14);
-  ctx.fillStyle='#163d46';ctx.textAlign='center';ctx.textBaseline='middle';
-  fitText(ctx,text,256,78,440,120,58,28);t.update();
-}
-function disposeCustomer(c){
-  if(!c)return;
-  for(const group of c.model?.animations||[])group.dispose();
-  c.bubbleTex.dispose();c.bubbleMat.dispose();c.root.dispose(false,false);
-  for(const skeleton of c.model?.skeletons||[])skeleton.dispose();
-}
+const peopleKit=createPeople({B,scene,...kit,DOOR,BUBBLE_LAYER,pickProxy,get assets(){return assets;},get reduceMotion(){return reduceMotion;}});
+const {SKINS,HAIRS,PANTS,makeCustomer,say,disposeCustomer,updateKid}=peopleKit;
+const lookFor=o=>peopleKit.lookFor(o,assets.manifest.characters?.shoppers||[]);
 // ---- Staff in the shop (issue #8) ----
-const CLERK_APRON=material('clerk apron','#EB8A44');
 function staffLook(worker){
   if(worker.starter)return {skin:M.skin,hair:M.hair,shirt:M.teal,pants:M.pants,hat:'captain'};
   const n=worker.look>>>0,at=(list,shift)=>list[(n>>>shift)%list.length];
@@ -955,7 +434,11 @@ const loaded=loadProgress(storage);
 // An unreadable save is never overwritten without asking (see the save notice below).
 let saveAllowed=loaded.source!=='corrupt';
 const noStorage=storage===memoryStore;
-const S=createState({seed:params.get('seed')??Date.now(),progress:loaded.progress});
+// A new shop starts with three random products. ?starter=apples,bread,milk (or the same list saved
+// under seaside-groceries-starter) picks them instead: the browser tests use it to start the same way.
+const startSeed=params.get('seed')??Date.now();
+const starterIds=(params.get('starter')||storage.getItem('seaside-groceries-starter')||'').split(',').map(id=>PRODUCTS.findIndex(p=>p.id===id.trim()));
+const S=createState({seed:startSeed,progress:loaded.progress,starter:starterIds.length===3&&starterIds.every(i=>i>=0)?starterIds:pickStarter(typeof startSeed==='number'?startSeed:[...String(startSeed)].reduce((h,c)=>h*31+c.charCodeAt(0)>>>0,7))});
 // A slow frame catches the game up by at most half a second, so nothing jumps on a phone.
 // Automated tests run on slow software rendering, where that cap made game time fall behind
 // real time (deliveries missed their test timeouts), so they catch up fully.
@@ -1201,12 +684,6 @@ document.querySelectorAll('[data-digit]').forEach(b=>b.addEventListener('click',
   if(!S.checkout?.open)return;const digit=b.dataset.digit,a=$('answer');if(digit==='back')a.value=a.value.slice(0,-1);else if(a.value.length<7&&(digit!=='.'||!/[.,]/.test(a.value)))a.value+=digit;
 }));
 function orderBubble(o){return o.items.length>3?'🛒 '+o.items.length+' things, please!':o.items.map(i=>products[i].emoji).join(' ')+' please!';}
-// Turns the order's look number into an outfit, so the same customer always looks the same.
-function lookFor(o){
-  if(o.tutorial&&o.name==='Alex')return {skin:M.skin2,hair:M.hair,shirt:M.coral,pants:M.pants,hat:'sun'};
-  const n=o.look>>>0,at=(list,shift)=>list[(n>>>shift)%list.length];
-  return {skin:at(SKINS,0),hair:at(HAIRS,4),shirt:at(SHIRTS,8),pants:at(PANTS,12),hat:at(HATS,16)};
-}
 let sleepy=false;
 // Everything the view does in response to the simulation.
 function onEvent(e){
@@ -1575,18 +1052,23 @@ function renderBuild(){
     const i=document.createElement('b');i.textContent=kind.emoji;const n=document.createElement('span');n.textContent=kind.name;const c=document.createElement('small');c.textContent=money(kind.cost);
     b.append(i,n,c);b.setAttribute('aria-pressed',String(tool?.mode==='new'&&tool.kind===k));b.setAttribute('aria-label','Build a '+kind.name.toLowerCase()+', '+money(kind.cost));
     b.onclick=()=>{buildSel=null;sellConfirm=null;tool={mode:'new',kind:k,rot:0,x:null,z:null,product:kind.needsProduct?buildProduct:undefined};showGhost();renderBuild();};
-    // More shelves need more room: the shelf card stays locked until a new room is bought.
+    // The first room fits three more shelves than a new shop opens with; then the Shelf card locks
+    // until a new room is bought. Checkouts still need a new room.
+    const shelvesLeft=baseShelvesLeft(S.layout);
+    if(k==='shelf'&&Number.isFinite(shelvesLeft)&&shelvesLeft>0)c.textContent=money(kind.cost)+' · '+shelvesLeft+' left';
     if(k==='checkout'&&S.layout.plots.length>=2&&checkoutsOf(S.layout).length>=MAX_EXTRA_CHECKOUTS){c.textContent='All built';b.classList.add('locked');b.onclick=()=>{tool=null;showGhost();renderBuild();setBuildStatus('Your shop has room for '+MAX_EXTRA_CHECKOUTS+' extra checkouts.');};}
-    if((k==='shelf'||k==='checkout')&&S.layout.plots.length<2){
+    if((k==='shelf'&&shelvesLeft===0)||(k==='checkout'&&S.layout.plots.length<2)){
       c.textContent='🔒 Buy a room first';b.classList.add('locked');b.setAttribute('aria-label',kind.name+', locked: buy a new room first');
-      b.onclick=()=>{tool=null;showGhost();renderBuild();setBuildStatus('Grow your shop first! Buy a new room, then you can add '+(k==='shelf'?'more shelves.':'another checkout.'));};
+      b.onclick=()=>{tool=null;showGhost();renderBuild();setBuildStatus(k==='shelf'?'Your shop is full! Buy a new room, then you can add more shelves.':'Grow your shop first! Buy a new room, then you can add another checkout.');};
     }
     cat.append(b);
   }
   // Shelves sell one product: choose it here.
   const prods=$('build-products');prods.replaceChildren();prods.hidden=!(tool?.mode==='new'&&FIXTURE_KINDS[tool.kind].needsProduct);
-  if(!prods.hidden)for(const i of products.map((p,i)=>i).filter(isUnlocked)){
-    const b=document.createElement('button');b.type='button';b.textContent=products[i].emoji+' '+products[i].name;b.setAttribute('aria-pressed',String(tool.product===i));
+  // Grouped by department, so a fruit stand, a bakery or a deli is easy to plan.
+  const DEPTS=['Produce','Bakery','Chilled','Drinks','Pantry','Freezer','Clothing','Beach','Seafood','Books'],deptRank=d=>{const r=DEPTS.indexOf(d);return r<0?99:r;};
+  if(!prods.hidden)for(const i of products.map((p,i)=>i).filter(isUnlocked).sort((a,b)=>deptRank(products[a].dept)-deptRank(products[b].dept)||a-b)){
+    const b=document.createElement('button');b.type='button';b.textContent=products[i].emoji+' '+products[i].name;b.title=products[i].dept;b.setAttribute('aria-pressed',String(tool.product===i));
     b.onclick=()=>{tool.product=i;buildProduct=i;showGhost();renderBuild();};prods.append(b);
   }
   const fixtureSelect=$('build-fixture');
@@ -1691,7 +1173,7 @@ function drawNavDebug(){
 }
 // Test fixture: only present when automated tests drive the browser, or with ?fixture=1.
 if(navigator.webdriver||params.has('fixture')){
-  window.seaside={clock:()=>({hour:+dayHour().toFixed(2),shown:+clockShown.toFixed(2),clocks:clockHands.filter(c=>!c.hour.isDisposed()).length}),decor:()=>({ready:decorReady,floor:[...decorFloor].filter(([,g])=>!g.isDisposed()&&g.isEnabled()).map(([id])=>id).sort(),rooms:scene.meshes.filter(m=>/^decor (annex|dock|garden)/.test(m.name)&&!m.isDisposed()).length}),assets:()=>assets.stats(),look:()=>({drawn:drawnLook.isOn(),outlines:drawnLook.hasOutlines()}),fitBubble:text=>{const c=document.createElement('canvas').getContext('2d');return fitText(c,text,256,78,440,120,58,28);},walkClip:id=>{const m=people.get(id);return m?.clip?{name:m.clip.name,playing:m.clip.isPlaying,speed:m.clip.speedRatio,walkFor:m.walkFor,x:m.x,z:m.z}:null;},
+  window.seaside={build:(kind,o)=>{const r=run('placeFixture',kind,o);if(r.ok){syncFixtures();renderBuild();}return {ok:r.ok,reason:r.reason||''};},daylight:h=>{if(h!==undefined)daylight.force(h);return {hour:+daylight.hour.toFixed(2),sun:sun.diffuse.asArray().map(v=>+v.toFixed(2)),clear:scene.clearColor.asArray().slice(0,3).map(v=>+v.toFixed(2))};},clock:()=>({hour:+dayHour().toFixed(2),shown:+decorKit.clockShown.toFixed(2),clocks:decorKit.clockHands.filter(c=>!c.hour.isDisposed()).length}),decor:()=>({ready:decorKit.ready,floor:[...decorKit.decorFloor].filter(([,g])=>!g.isDisposed()&&g.isEnabled()).map(([id])=>id).sort(),rooms:scene.meshes.filter(m=>/^decor (annex|dock|garden)/.test(m.name)&&!m.isDisposed()).length}),assets:()=>assets.stats(),look:()=>({drawn:drawnLook.isOn(),outlines:drawnLook.hasOutlines()}),fitBubble:text=>{const c=document.createElement('canvas').getContext('2d');return fitText(c,text,256,78,440,120,58,28);},walkClip:id=>{const m=people.get(id);return m?.clip?{name:m.clip.name,playing:m.clip.isPlaying,speed:m.clip.speedRatio,walkFor:m.walkFor,x:m.x,z:m.z}:null;},
     state:()=>JSON.parse(JSON.stringify(S)),guideArrow:()=>guideArrowAt&&{...guideArrowAt},waitedForHelp:sec=>{for(const sh of S.shoppers)if(sh.state==='waiting-help')sh.helpWait=Math.max(sh.helpWait,sec);},
     staffMesh:id=>{const w=workerById(S,id);const m=w&&people.get(w.walker);return m?{x:m.x,z:m.z}:null;},
     customerMesh:()=>{const m=meshOf(S.shoppers[0]);return m?{x:m.x,z:m.z}:null;},
@@ -1808,7 +1290,6 @@ mgr.lowerBetaLimit=.55;mgr.upperBetaLimit=1.15;mgr.lowerRadiusLimit=8;mgr.upperR
 mgr.layerMask=0x0FFFFFFF;
 // Speech bubbles and stock tags are drawn by overlay cameras after the comic ink pass, so they keep
 // only their own drawn border (the ink pass used to add a second thick outline around them).
-const BUBBLE_LAYER=0x20000000;
 const overlayMgr=new B.ArcRotateCamera('bubble overlay',0,1,10,V.Zero(),scene);overlayMgr.inputs.clear();overlayMgr.layerMask=BUBBLE_LAYER;
 const overlayCam=new B.UniversalCamera('bubble overlay walk',V.Zero(),scene);overlayCam.inputs.clear();overlayCam.layerMask=BUBBLE_LAYER;
 const mainCamera=()=>mode==='walk'?cam:mgr;
@@ -2182,7 +1663,7 @@ function animCustomer(c,dt,realDt=dt){
   const w=S.walkers.find(x=>x.id===c.walkerId);
   let tx,tz,state;
   if(w){tx=w.x;tz=w.z;state=w.state;c.simState=state;}
-  else{tx=DOOR.x;tz=-7.9;state='leave';c.simState='gone';if(Math.hypot(c.x-tx,c.z-tz)<.05){c.state='gone';return;}}
+  else{tx=DOOR.x;tz=c.kid?-9:-7.9;state='leave';c.simState='gone';if(Math.hypot(c.x-tx,c.z-tz)<.05){c.state='gone';return;}}
   // Walking comes from the simulation: did this person's walker move since the last frame?
   if(c.simX===undefined||Math.abs(tx-c.simX)>1e-4||Math.abs(tz-c.simZ)>1e-4){
     if(c.simX!==undefined)c.walkFor=WALK_GRACE;
@@ -2210,6 +1691,7 @@ function animCustomer(c,dt,realDt=dt){
     // The walk clip's stride matches walking pace (faster at 2×).
     playCharacter(c,pose,walking?STRIDE*pace/WALK_SPEED:1);
     c.wave=Math.max(0,c.wave-dt);
+    updateKid(c,realDt,pace,playCharacter,STRIDE*pace/WALK_SPEED);
     return;
   }
   c.phase=(c.phase||0)+dt*(walking?9*pace/WALK_SPEED:1.8);
@@ -2245,7 +1727,7 @@ function tick(){
   if(deliveryPile&&performance.now()>deliveryUntil){deliveryPile.dispose();deliveryPile=null;}
   if(!reduceMotion)for(const t of stockTags.values())if(t.plane.isEnabled()){const k=t.low?1+Math.sin(performance.now()/260)*.07:1;t.plane.scaling.set(k,k,1);}
   if(!$('possess-chip').hidden!==(mode==='walk'&&!!S.possessed))updateToggle();
-  updateClock(realDt);
+  updateClock(realDt);daylight.update(decorKit.clockShown);
   if(simClock.paused||document.querySelector('dialog[open]'))return;
   // The simulation advances in fixed steps, whatever the frame rate.
   // In first person the player is a body in the shop too: customers walk around them.

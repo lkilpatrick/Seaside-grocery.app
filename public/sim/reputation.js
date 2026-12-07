@@ -51,7 +51,7 @@ export const extraShoppers = rep => (rep >= 80 ? 1 : 0);
 
 // Three short reviews from real visits, and the one or two most useful things to improve.
 const REVIEW = {
-  found: { Bakery: 'Found everything! The bread smelled amazing.', Produce: 'Found everything, and the fruit looked so fresh!', Chilled: 'Found everything. Lovely cold milk!', Seafood: 'Found everything! Best fish in town.', Beach: 'Found everything for the beach!', default: 'Found everything I needed. Great shop!' },
+  found: { Bakery: 'Found everything! The bread smelled amazing.', Produce: 'Found everything, and the fruit looked so fresh!', Chilled: 'Found everything. Lovely cold milk!', Seafood: 'Found everything! Best fish in town.', Beach: 'Found everything for the beach!', Drinks: 'Found everything, and the drinks were nice and cold!', Pantry: 'Found everything. That honey!', default: 'Found everything I needed. Great shop!' },
   waited: 'Waited a long time at the register.',
   missing: p => 'I wanted ' + PRODUCTS[p].name.toLowerCase() + ' but there was none.',
   pricey: p => PRODUCTS[p].name + ' was a bit pricey.',

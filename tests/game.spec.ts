@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.33.0 · Dressed-up rooms')).toBeVisible();
+  await expect(page.getByText('Version 0.34.0 · Pick your shop')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -1446,17 +1446,20 @@ test('build mode: the chosen spot stays put, footprints sit on the grid, Enter p
   await page.getByRole('button',{name:'✓ Done'}).click();
 });
 
-test('a new shop opens with three shelves, and the Shelf card stays locked until a new room is bought', async ({page}) => {
+test('a new shop opens with three shelves, can add three more, then the Shelf card locks until a new room is bought', async ({page}) => {
   await ready(page, 'manager');
   const shelves = await page.evaluate(() => (window as any).seaside.state().layout.fixtures.filter((f: any) => f.kind === 'shelf').map((f: any) => f.product));
   expect(shelves).toEqual([0, 1, 2]);
-  await page.evaluate(() => (window as any).seaside.state().guide.skipped = true);
   await page.evaluate(() => { for (const id of ['build-btn']) document.getElementById(id)!.hidden = false; });
   await page.getByRole('button',{name:/Build$/}).click();
+  await expect(page.getByRole('button',{name:/^Build a shelf/})).toContainText('3 left');
+  // Fill the first room (placing by tapping is covered by the build test above).
+  const placed = await page.evaluate(() => { const sea = (window as any).seaside; return [[-1, 3.6], [3, 0], [3, 3.6]].map(([x, z]) => sea.build('shelf', { x, z, rot: 0, product: 3 })); });
+  expect(placed.map((r: any) => r.reason || 'ok')).toEqual(['ok', 'ok', 'ok']);
   const card = page.getByRole('button',{name:'Shelf, locked: buy a new room first'});
   await expect(card).toContainText('Buy a room first');
   await card.click();
-  await expect(page.locator('#build-status')).toHaveText('✕ Grow your shop first! Buy a new room, then you can add more shelves.');
+  await expect(page.locator('#build-status')).toHaveText('✕ Your shop is full! Buy a new room, then you can add more shelves.');
   // Decorations are fine.
   await page.getByRole('button',{name:/Build a potted plant/}).click();
   await expect(page.locator('#build-status')).toContainText('Tap the floor');
@@ -1673,5 +1676,32 @@ test('the shop is dressed: decor in every bought room, and a clock that follows 
   expect(morning.hour).toBeLessThan(17);
   await page.evaluate(() => (window as any).seaside.finishDay());
   await expect.poll(async () => (await page.evaluate(() => (window as any).seaside.clock())).shown, {timeout:15000}).toBeGreaterThan(16.9);
+  expect(errors).toEqual([]);
+});
+
+test('a new shop opens with three random shelves from a bigger catalogue, and Alex asks for one of them', async ({page}) => {
+  await page.goto('/');
+  await page.evaluate(() => { localStorage.removeItem('seaside-groceries-starter'); localStorage.setItem('seaside-groceries-seen-release', '9.9.9'); });
+  await page.goto('/game.html?starter=watermelon,honey,donuts');
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  const s = await page.evaluate(() => { const st = (window as any).seaside.state(); return { shelves: st.layout.fixtures.filter((f: any) => f.kind === 'shelf').map((f: any) => f.product) }; });
+  expect(s.shelves).toEqual([15, 23, 17]);
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().shoppers.map((x: any) => x.name + ':' + x.items.join('+')).join(',')), {timeout:30000}).toContain('Alex:17');
+  // Without a pick, every new shop is different: three products that need no upgrade.
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('/game.html?seed=12345');
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  const random = await page.evaluate(() => (window as any).seaside.state().layout.fixtures.filter((f: any) => f.kind === 'shelf').map((f: any) => f.product));
+  expect(new Set(random).size).toBe(3);
+});
+
+test('daylight follows the clock: golden light at closing time', async ({page}) => {
+  const errors = await ready(page, 'manager');
+  const morning = await page.evaluate(() => (window as any).seaside.daylight());
+  expect(morning.hour).toBeLessThan(10);
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await expect.poll(async () => (await page.evaluate(() => (window as any).seaside.daylight())).hour, {timeout:15000}).toBeGreaterThan(16.9);
+  const evening = await page.evaluate(() => (window as any).seaside.daylight());
+  expect(evening.sun[2]).toBeLessThan(morning.sun[2] - 0.3);
   expect(errors).toEqual([]);
 });

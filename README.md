@@ -92,7 +92,7 @@ Shoppers have new outfits and walking animations. Pip wears teal and stock clerk
 - **Practice the math:** on the home page, with no timer: one price, adding up, or giving change. Wrong answers get a hint, and 5 right earns a sticker. Nothing about the player is collected; everything stays on the device.
 
 ## Development
-The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) and the 3D view in `public/game.js`. See `docs/architecture.md`.
+The game rules live in `public/sim/` (plain JavaScript modules, no 3D engine) and the 3D view in `public/game.js` plus the scene modules in `public/render/` (kit, shell, outside, decor, people, sky, look, assets). See `docs/architecture.md`.
 
 - `npm run test:unit` runs the fast simulation tests with Node's built-in test runner.
 - `npm test` runs the Playwright browser tests (desktop and mobile).
@@ -145,6 +145,13 @@ Play at 1× or 2×, or pause to plan. Open Shop list to find shelves, helpers an
   - Great at filling shelves: fills shelves 30% faster.
 - **Weekly or monthly pay:** new helpers earn the same each day, but are paid on their payday (every 7 or 30 game days). The Staff room shows what they have earned so far and their next payday. If someone leaves, everything they are owed is paid at closing. Helpers hired before this update keep being paid every day.
 - Today's job seekers are now the same people after a reload.
+
+## Pick your shop (v0.34.0)
+- **26 products** (up from 10): carrots, tomatoes, strawberries, lemons, pineapple, watermelon, croissants, donuts, cupcakes, cookies, cheese, eggs, soda and honey, plus coconuts with the Seaside annex and mussels with the Dock storage. Each has its own Kenney model.
+- **Every new shop starts different:** three shelves of products picked at random from everything that needs no upgrade. The first shoppers (Alex and Sam in the tutorial, then everyone on day 1) ask only for those. The first room fits up to three more shelves of your choice (the Shelf card shows how many are left); after that a new room makes space for more. What you build decides what kind of shop it becomes: a fruit stand, a bakery, a deli... The Build menu lists products by department to help plan.
+- **Daylight follows the clock:** cool morning light at 9, a high bright sun at midday and a golden sunset at closing, in the sky, the sea haze and the window views too.
+- **More varied people:** more skin tones, hair (including a couple of fun dyes), beachy shirts and shorts, sun hats, caps, bucket hats and sunglasses, different heights, and about one shopper in four brings a kid who follows them around.
+- **Under the hood:** `game.js` is split into scene modules in `public/render/` (it was about 2,400 lines). Reorder suggestions only list products the shop has a shelf for.
 
 ## Dressed-up rooms (v0.33.0)
 - **Every bought room is decorated:**
