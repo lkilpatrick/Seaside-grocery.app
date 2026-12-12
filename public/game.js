@@ -1,4 +1,4 @@
-import { objectiveText, checkoutsOf, baseShelvesLeft, laneSpots, laneCashier, staffLimit, MAX_EXTRA_CHECKOUTS, QUESTIONS, REQUIRED_QUESTIONS, STRENGTHS, PAY, answerOf, nextPayday, WALK_SPEED, snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, pickStarter, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,DECOR,decorShown,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE,teamOf,moodOf,energyOf,onBreak,WARNINGS,firstPlannableDay,BREAK_TIME} from './sim/index.js';
+import { objectiveText, checkoutsOf, laneSpots, laneCashier, WALK_SPEED, BUILD_GRID, PRODUCTS, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, pickStarter, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress, walkSpeedOf, POSSESS_BOOST, priceOf, priceRange, reactionTo, REACTION, PRICE_STEP, WAGE_PER_MINUTE, itemPrice, currentObjective, toolShown, GUIDE_COLORS, GUIDE_HATS, shellsFor, modifiers, REP_WEIGHTS, decorCount, STAFF_DOOR, STORE_SPOT, STORE_REACH, ALERT_AT, fixtures, fixtureById, fixtureForProduct, stockOf, shelfPorts, slotsOfFixture, fixtureRect, sizeOf, FIXTURE_KINDS, FLOOR, PLOTS, PLOT_IDS, WORLD, onFloor, DECOR, decorShown, wallSegments, SUPPLIER, DELIVERY_TIME, openOrders, moodOf, energyOf, onBreak, WARNINGS, BREAK_TIME } from './sim/index.js';
 import { setupSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
 import { setupLook } from './render/look.js';
@@ -9,6 +9,10 @@ import { createDecor } from './render/decor.js';
 import { createPeople } from './render/people.js';
 import { createSky } from './render/sky.js';
 import { shouldShow, showWhatsNew } from './whats-new.js';
+import { createBuildMode } from './ui/build-mode.js';
+import { createOrders } from './ui/orders.js';
+import { createStaffRoom } from './ui/staff-room.js';
+import { createDayEnd } from './ui/day-end.js';
 (async () => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -522,7 +526,7 @@ function syncHandBox(){
 function barLabel(id,icon,text){const b=$(id);if(b.dataset.label===icon+text)return;b.dataset.label=icon+text;const i=document.createElement('b');i.textContent=icon;b.replaceChildren(i,' '+text);}
 function shellsHtml(n){const f=document.createDocumentFragment();for(let i=0;i<5;i++){const e=document.createElement('span');e.textContent='🐚';if(i>=n)e.className='dim';f.append(e);}return f;}
 function refreshRating(){const n=shellsFor(S.reputation),b=$('rating-btn');if(b.dataset.n!==String(n)){b.dataset.n=String(n);b.replaceChildren(shellsHtml(n));b.setAttribute('aria-label','Shop rating: '+n+' of 5 shells. Tap to see why.');}}
-$('rating-btn').onclick=()=>{if(mode==='manager'&&!building)select({kind:'rating'});};
+$('rating-btn').onclick=()=>{if(mode==='manager'&&!buildMode.building)select({kind:'rating'});};
 // ---- The guide (issue #16) ----
 const HAT_EMOJI={none:'',captain:'🧢',sun:'👒',crown:'👑',bucket:'🎩'};
 // Buttons inside cards are found by their words, so the guide can point at them.
@@ -557,7 +561,7 @@ const guideArrow=(()=>{const r=new B.TransformNode('guide arrow',scene);const m=
   r.setEnabled(false);return r;})();
 let guideArrowAt=null,guideFramed=new Set();
 function guideWorldTarget(o){
-  if(!o||mode!=='manager'||building||modalOpen())return null;
+  if(!o||mode!=='manager'||buildMode.building||modalOpen())return null;
   const helpable=S.shoppers.find(x=>isHelpable(x)&&x.todo.length);
   const shelfFor=p=>{const f=fixtureForProduct(S,p);return f?{x:f.x,z:f.z,h:2.2,r:3.4}:null;};
   switch(o.id){
@@ -584,7 +588,7 @@ function cardGuide(){const o=currentObjective(S);if(!o)return null;const d=docum
 // Pelly's line inside a full-screen panel (staff room, order, checkout): the floating guide hides
 // behind panels, which is exactly when a child needs the next step (playtest).
 function pellySays(text){const d=cardGuide();if(!d)return null;d.lastChild.textContent=S.guide.name+': '+text;d.classList.add('panel-guide');return d;}
-$('guide-face').onclick=()=>{if(mode==='manager'&&!building)select({kind:'guide'});};
+$('guide-face').onclick=()=>{if(mode==='manager'&&!buildMode.building)select({kind:'guide'});};
 function refresh(){
   $('money').textContent=money(S.cash);$('sales').textContent=String(S.today.sales);$('day').textContent=String(S.day);$('goal').textContent=String(dayGoal(S));$('tips').textContent=money(S.tipJar);
   const fb=F()?.basket??[],waiting=S.queue.length;
@@ -788,413 +792,16 @@ function onEvent(e){
   }
   refresh();
 }
-// ---- End of day: stars, the tip jar and the upgrade shop ----
-function endDay(){
-  if(!$('day-panel').hidden)return;
-  const r=run('closeDay');if(!r.ok)return;
-  const s=r.events[0].summary;simClock.paused=true;clearInput();
-  $('day-title').textContent='Day '+s.day+' complete!';
-  $('day-stars').textContent='★'.repeat(s.stars)+'☆'.repeat(3-s.stars);$('day-stars').setAttribute('aria-label',s.stars+' out of 3 stars');
-  $('day-stats').replaceChildren();renderMoneyStory(s);
-  // Payday: every helper gets their coins.
-  for(const ps of s.payslips||[]){const w=workerById(S,ps.id);const m=w&&people.get(w.walker);if(m)say(m,'💰 Payday!');}
-  for(const [k,v] of [['Customers served',String(s.sales)+(s.auto?' ('+s.auto+' by Pip)':'')],['Right first time',s.firstTry+' of '+s.sales],['Best streak',String(s.best)]]){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}
-  persist();renderShop();$('next-day').textContent='Open Day '+S.day+' ▶';
-  $('day-panel').hidden=false;chime([523,659,784,659,1047],'triangle',.16);confetti(80);refresh();
-}
-// The day's money story: three big rows for kids, the full report for grown-ups.
-function renderMoneyStory(s){
-  const box=$('day-stats'),moneyIn=s.earn+s.tips+(s.guide??0),moneyOut=s.supplies+s.wages+s.building+s.upgrades,left=moneyIn-moneyOut;
-  const story=document.createElement('div');story.className='money-story';
-  for(const [icon,label,v,cls] of [['🪙','Money in',moneyIn,'in'],['🧾','Money out',moneyOut,'out'],[left>=0?'😊':'🌱','Left over',left,left>=0?'good':'low']]){
-    const row=document.createElement('div');row.className='money-row '+cls;const a=document.createElement('span');a.textContent=icon+' '+label;const b=document.createElement('strong');b.textContent=(v&&(cls==='out'||(cls==='low'&&left<0))?'−':'')+money(Math.abs(v));row.append(a,b);story.append(row);}
-  // Shoppers' reviews, the rating change and the one or two most useful tips.
-  if(s.reviews){const rc=document.createElement('p');rc.className='rep-change';rc.textContent='Shop rating: '+'🐚'.repeat(s.shellsBefore)+(s.shellsAfter!==s.shellsBefore?' → '+'🐚'.repeat(s.shellsAfter):'')+(s.shellsAfter>s.shellsBefore?' Up!':s.shellsAfter<s.shellsBefore?' Down a little':'');box.append(rc);
-    const rv=document.createElement('div');rv.className='reviews';for(const r of s.reviews){const d=document.createElement('div');d.className='review';const st=document.createElement('small');st.textContent='★'.repeat(r.stars)+'☆'.repeat(5-r.stars);d.append(st,document.createTextNode('“'+r.text+'”'));rv.append(d);}box.append(rv);
-    for(const a of s.advice||[]){const d=document.createElement('p');d.className='advice';d.textContent='💡 '+a;box.append(d);}}
-  const msg=document.createElement('p');msg.className='money-msg';
-  // One number for kids: "Left over" above. Profit (which also counts what the groceries cost) lives
-  // in Grown-up details, so the card never shows two different "how much did we make" numbers.
-  msg.textContent=left>0?'Great work! 🎉':"Let's try to sell more tomorrow.";
-  if(s.wagesDue>0)msg.textContent+=' There wasn\'t enough to pay everyone: '+money(s.wagesDue)+' is waiting for the next payday.';
-  for(const p of s.payday||[])msg.textContent+=' 💰 Payday for '+p.name+': '+money(p.amount)+'!';
-  if(s.owedLater>0)msg.textContent+=' The team has earned '+money(s.owedLater)+' that will be paid on their paydays.';
-  story.append(msg);
-  // How the team feels (issue #31): warnings with what to do, and anyone who decided to leave.
-  for(const n of s.staffNotes||[]){const d=el('p','advice team-note',WARNINGS[n.kind].icon+' '+n.name+': “'+WARNINGS[n.kind].say+'” '+WARNINGS[n.kind].fix);story.append(d);}
-  for(const q of s.quits||[])story.append(el('p','advice team-note quit','👋 '+q.name+' decided to leave: they worked too many tiring days without breaks or a day off. Their pay is all settled. Next time, give helpers a break each day and a day off every week, and they will stay happy.'));
-  if(s.autoDayOff)story.append(el('p','advice team-note','🏖️ '+s.autoDayOff.name+' has tomorrow off to rest.'));
-  const det=document.createElement('details');det.className='money-details';const sum=document.createElement('summary');sum.textContent='Grown-up details';det.append(sum);
-  const rows=[['Money at the start of the day',s.startCash,'start'],['Sales','+'+money(s.earn),'Money customers paid'],['Cost of the things we sold',(s.cogs?'−':'')+money(s.cogs),'What those things cost us from Harbor Wholesale'],['Gross profit',s.gross,'Sales minus what the things cost'],['Tips','+'+money(s.tips),'Thank-yous from happy customers'],...(s.guide?[['Gifts from your guide','+'+money(s.guide),'Rewards for learning something new']]:[]),['Wages',(s.todayWages?'−':'')+money(s.todayWages),'Paid to helpers for their time today'+(s.wages!==s.todayWages?' ('+money(s.wages)+' paid now)':'')],['Operating profit',s.operating,'What the shop really earned today'],['Stock bought',(s.supplies?'−':'')+money(s.supplies),"Cash spent on boxes. Not a cost yet: it's still on the shelves"],['Building and upgrades',(s.building+s.upgrades?'−':'')+money(s.building+s.upgrades),'Things the shop keeps'],['Money at the end of the day',s.endCash,'end']];
-  rows.push(['Profit today',s.operating,'Sales and tips, minus what the things cost and today\'s wages']);
-  for(const [k,v,why] of rows){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=typeof v==='number'?money(v):v;row.append(a,b);row.title=why;det.append(row);
-    if(why&&!['start','end'].includes(why)){const n=document.createElement('small');n.className='money-why';n.textContent=why;det.append(n);}}
-  const chk=document.createElement('p');chk.className='money-check';chk.textContent=s.reconciles?'✓ Start + money in − money out = end. It all adds up!':'⚠️ Something does not add up. Please tell a grown-up.';det.append(chk);
-  box.append(story,det);
-}
-function renderShop(){
-  const list=$('shop-list');list.replaceChildren();
-  for(const u of UPGRADES){
-    // The Book corner only shows up once the shop has grown (a little surprise for later).
-    if(u.needsRoom&&S.layout.plots.length<2&&!owned.has(u.id))continue;
-    const has=owned.has(u.id),row=document.createElement('div');row.className='shop-item'+(has?' owned':'');
-    const icon=document.createElement('span');icon.className='shop-icon';icon.textContent=u.emoji;
-    const text=document.createElement('div');const t=document.createElement('strong');t.textContent=u.name;const d=document.createElement('small');d.textContent=u.desc;text.append(t,d);
-    const b=document.createElement('button');b.type='button';
-    if(has){b.textContent='Owned ✓';b.disabled=true;}
-    else{b.textContent='Buy '+money(u.cost);b.disabled=S.cash<u.cost;b.onclick=()=>buy(u);}
-    row.append(icon,text,b);list.append(row);
-  }
-  $('shop-cash').textContent=money(S.cash);
-}
-function buy(u){if(run('buyUpgrade',u.id).ok){persist();renderShop();}}
-function startDay(){
-  if(!run('startDay').ok)return;
-  $('day-panel').hidden=true;simClock.paused=false;
-  for(const m of people.values())disposeCustomer(m);people.clear();cam.position.set(1,EYE,-5.8);cam.rotation.set(0,0,0);refresh();
-  toast('Day '+S.day+': serve '+dayGoal(S)+' customers!',2200);if(!touchMode.matches)canvas.focus({preventScroll:true});
-}
-$('next-day').onclick=startDay;
-function renderStaffPanel(){
-  const roster=$('staff-roster'),cands=$('staff-candidates');roster.replaceChildren();cands.replaceChildren();
-  const working=S.staff.filter(w=>w.status!=='leaving'),team=teamOf(S);
-  const hiring=currentObjective(S)?.id==='hire';
-  {const old=$('staff-panel').querySelector('.panel-guide');old?.remove();if(hiring){const g=pellySays(interviewing?'Ask your questions, pick 📦 Stock clerk, then tap Hire.':'Tap Interview to meet someone. We need a 📦 stock clerk!');if(g)$('staff-roster').before(g);}}
-  $('staff-count').textContent=team.length+' of '+staffLimit(S)+' · wages so far today '+money(wagesSoFar(S));
-  renderRestSwitches(roster);
-  for(const w of [...working,...S.away]){
-    const row=document.createElement('div');row.className='shop-item';
-    const icon=document.createElement('span');icon.className='shop-icon';icon.textContent=ROLES[w.role].emoji;
-    const text=document.createElement('div');const t=document.createElement('strong');t.textContent=w.name;const d=document.createElement('small');d.textContent=ROLES[w.role].name+' · '+TRAITS[w.trait].name+(w.station==='register'?' · on the register':'')+(w.pay?' · paid '+PAY[w.pay].name.toLowerCase()+': '+money(w.owed??0)+' earned so far, payday on Day '+nextPayday(w,S.day):'');text.append(t,d);
-    const b=document.createElement('button');b.type='button';b.textContent='Find';b.setAttribute('aria-label','Find '+w.name);b.onclick=()=>{closeStaff();select({kind:'staff',id:w.id});const m=people.get(w.walker);if(m){mgr.target.x=m.x;mgr.target.z=m.z;clampTarget();updateCutaway();}};
-    if(S.away.includes(w))b.hidden=true;
-    row.append(icon,text,b);roster.append(row);
-    renderSchedule(row,text,w);
-  }
-  if(interviewing&&S.candidates.some(c=>c.id===interviewing)){renderInterview(cands,S.candidates.find(c=>c.id===interviewing),working);return;}
-  interviewing=null;
-  if(!S.candidates.length){const p=document.createElement('p');p.className='staff-empty';p.textContent='Nobody else is looking for work today. Check again tomorrow!';cands.append(p);}
-  for(const c of S.candidates){
-    const row=document.createElement('div');row.className='shop-item';
-    const icon=el('span','shop-icon interview-face',faceOf(c));
-    const text=document.createElement('div');text.append(el('strong',null,c.name),el('small',null,(S.interviews[c.id]?.length?'You started an interview.':'Looking for a job. Interview them to find out more!')));
-    const b=document.createElement('button');b.type='button';b.textContent='💬 Interview';b.setAttribute('aria-label','Interview '+c.name);if(hiring&&!cands.querySelector('.guide-glow'))b.classList.add('guide-glow');b.onclick=()=>{interviewing=c.id;interviewRole=null;renderStaffPanel();};
-    row.append(icon,text,b);cands.append(row);
-  }
-}
-// ---- Job interviews (issue #30, Mia's idea) ----
-// Ask what they are best at and how they want to be paid, then choose their job and hire them.
-let interviewing=null,interviewRole=null;
-const faceOf=c=>['🧑','👩','👨','🧒','👵','👴'][(c.look>>>0)%6];
-function renderInterview(box,c,working){
-  const asked=S.interviews[c.id]??[],card=el('div','interview');card.setAttribute('aria-label','Interview with '+c.name);
-  const head=el('div','interview-head');head.append(el('span','interview-face big',faceOf(c)),el('strong',null,'Interview with '+c.name));card.append(head);
-  const talk=el('div','interview-talk');talk.setAttribute('aria-live','polite');
-  for(const q of Object.keys(QUESTIONS)){
-    if(!asked.includes(q))continue;
-    talk.append(el('p','you-ask','You: '+QUESTIONS[q]),el('p','they-say',c.name+': '+answerOf(c,q)));
-  }
-  card.append(talk);
-  const qs=el('div','interview-questions');
-  for(const q of Object.keys(QUESTIONS)){
-    if(asked.includes(q))continue;
-    const b=document.createElement('button');b.type='button';b.textContent=QUESTIONS[q]+(REQUIRED_QUESTIONS.includes(q)?'':' (if you like)');b.onclick=()=>{run('askCandidate',c.id,q);renderStaffPanel();};qs.append(b);
-  }
-  if(qs.children.length)card.append(qs);
-  if(REQUIRED_QUESTIONS.every(q=>asked.includes(q))){
-    // While Pelly asks for a stock clerk, the clerk job starts picked (playtest: Cashier was picked and the big Hire button hired the wrong job).
-    const st=STRENGTHS[c.trait],suggested=st?.role??c.role;interviewRole=interviewRole??(currentObjective(S)?.id==='hire'?'clerk':suggested);
-    const sumBox=el('div','interview-summary');
-    sumBox.append(el('p',null,'⭐ Best at: '+(st?.short??TRAITS[c.trait].name)+'. '+(st?.why??'')));
-    sumBox.append(el('p',null,'💡 We suggest: '+ROLES[suggested].name+'. You choose!'));
-    const roles=el('div','interview-roles');roles.setAttribute('role','group');roles.setAttribute('aria-label','Choose a job for '+c.name);
-    for(const r of Object.keys(ROLES)){const b=document.createElement('button');b.type='button';b.textContent=ROLES[r].emoji+' '+ROLES[r].name+(r===suggested?' ⭐':'');b.setAttribute('aria-pressed',String(interviewRole===r));b.onclick=()=>{interviewRole=r;renderStaffPanel();};if(r==='clerk'&&currentObjective(S)?.id==='hire'&&interviewRole!=='clerk')b.classList.add('guide-glow');roles.append(b);}
-    sumBox.append(roles);
-    const day=dailyWage(interviewRole),every=PAY[c.pay].days,first=nextPayday({pay:c.pay,hiredDay:S.day},S.day);
-    sumBox.append(el('p',null,'💰 Wages: about '+money(day)+' a day, paid '+PAY[c.pay].name.toLowerCase()+' (about '+money(day*every)+' each payday). First payday: Day '+first+'.'));
-    card.append(sumBox);
-    const go=el('div','interview-go'),hire=document.createElement('button');hire.type='button';hire.className='primary';hire.textContent='✓ Hire '+c.name+' as '+ROLES[interviewRole].name.toLowerCase();
-    hire.disabled=teamOf(S).length>=staffLimit(S);if(currentObjective(S)?.id==='hire'&&interviewRole==='clerk')hire.classList.add('guide-glow');
-    hire.onclick=()=>{hire.disabled=true;const r=run('hire',c.id,{role:interviewRole});if(!r.ok){toast(r.reason);hire.disabled=false;return;}interviewing=null;interviewRole=null;toast('Welcome to the team, '+c.name+'!');renderStaffPanel();};
-    go.append(hire);card.append(go);
-  }
-  const back=document.createElement('button');back.type='button';back.textContent='Not today';back.className='interview-back';back.setAttribute('aria-label','Not today: back to job seekers');back.onclick=()=>{interviewing=null;interviewRole=null;renderStaffPanel();};
-  card.append(back);box.append(card);
-}
-// The staff schedule (issue #31): breaks and days off, with icons always paired with words.
-function renderRestSwitches(box){
-  const wrap=el('div','rest-switches');
-  for(const [key,cmd,label] of [['autoBreaks','setAutoBreaks','☕ Auto breaks'],['autoDaysOff','setAutoDaysOff','🏖️ Plan days off for me']]){
-    const b=el('button','toggle'+(S.rest[key]?' on':''),label+': '+(S.rest[key]?'On':'Off'));b.type='button';b.setAttribute('aria-pressed',String(!!S.rest[key]));
-    b.onclick=()=>{run(cmd,!S.rest[key]);renderStaffPanel();};wrap.append(b);
-  }
-  wrap.append(el('small','staff-note',S.rest.autoBreaks?'Helpers take a short break by themselves when they get tired, one at a time.':'Remember to give each helper a break every day.'));
-  box.append(wrap);
-}
-function renderSchedule(row,text,w){
-  const away=S.away.includes(w),mood=moodOf(w),en=energyOf(w),parts=[];
-  if(away)parts.push('🏖️ Day off today · back on Day '+(S.day+1));
-  parts.push(mood.face+' '+mood.word,en.icon+' '+en.word+' ('+Math.round(w.energy)+'%)');
-  if(!away){
-    parts.push(onBreak(w)?'☕ On a break · back in '+Math.ceil(w.breakLeft)+' seconds':w.breaksToday?'☕ Had a break today':S.rest.autoBreaks?'☕ Break: when they get tired':'☕ No break yet today');
-    parts.push(w.dayOff!=null?'🏖️ Day off on Day '+w.dayOff:'🏖️ No day off planned · '+w.daysWorked+(w.daysWorked===1?' day':' days')+' in a row');
-  }
-  // Two short lines: how they feel, then their breaks and days off.
-  const feel=away?3:2;text.append(el('small','schedule',parts.slice(0,feel).join(' · ')));if(parts.length>feel)text.append(el('small','schedule',parts.slice(feel).join(' · ')));
-  if(away)return;
-  const acts=el('div','schedule-actions'),day=firstPlannableDay(S);
-  const brk=el('button',null,onBreak(w)?'☕ On a break':'☕ Break now');brk.type='button';brk.disabled=onBreak(w)||S.closed||S.possessed===w.id;brk.setAttribute('aria-label','Break now for '+w.name);
-  brk.onclick=()=>{const r=run('startBreak',w.id);if(!r.ok){toast(r.reason);tone(false);}renderStaffPanel();};
-  const off=el('button',null,w.dayOff!=null?'Cancel day off':'🏖️ Day off on Day '+day);off.type='button';off.setAttribute('aria-label',(w.dayOff!=null?'Cancel day off for ':'Give Day '+day+' off to ')+w.name);
-  off.onclick=()=>{const r=w.dayOff!=null?run('cancelDayOff',w.id):run('scheduleDayOff',w.id,day);if(!r.ok){toast(r.reason);tone(false);}renderStaffPanel();};
-  acts.append(brk,off);text.append(acts);
-  // Who covers, shown before the day off is given.
-  if(w.dayOff==null){const c=Cmd.dayOffCover(S,w.id,day);text.append(el('small',c.by.length?'schedule-cover':'schedule-cover warn',(c.by.length?'If '+w.name+' has Day '+day+' off: ':'⚠️ If '+w.name+' has Day '+day+' off: ')+c.text));}
-}
-function openStaff(){clearInput();renderStaffPanel();$('staff-panel').hidden=false;simClock.paused=true;}
-function closeStaff(){$('staff-panel').hidden=true;if($('day-panel').hidden)simClock.paused=false;refresh();}
-$('staff-btn').onclick=openStaff;$('staff-close').onclick=closeStaff;
-// ---- Ordering stock from Harbor Wholesale (issue #11) ----
-let cart={},cartRef=null,payConfirm=false,cancelConfirm=null;
-const newCartRef=()=>'cart-'+Date.now().toString(36)+'-'+Math.floor(Math.random()*1e6).toString(36);
-const isUnlocked=i=>!products[i].unlockedBy||S.owned.includes(products[i].unlockedBy)||S.layout.plots.includes(products[i].unlockedBy);
-const unlockedProducts=()=>products.map((p,i)=>i).filter(isUnlocked);
-function cartLines(){return Object.entries(cart).filter(([,n])=>n>0).map(([p,n])=>({product:+p,cases:n}));}
-function cartCost(){return cartLines().reduce((t,l)=>t+l.cases*caseCost(l.product),0);}
-function orderLabel(o){return o.lines.map(l=>products[l.product].emoji+'×'+l.cases).join(' ');}
-function orderStatus(o){
-  if(o.status==='ordered')return '🚚 Arrives in '+Math.max(1,Math.ceil(o.dueAt-S.time))+'s';
-  if(o.status==='waiting'){const left=o.lines.reduce((n,l)=>n+l.units-l.delivered,0);return '📦 '+left+' waiting for room in the storeroom';}
-  if(o.status==='delivered')return '✅ Delivered';
-  return 'Cancelled · '+money(o.refunded)+' back';
-}
-function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
-function renderOrders(){
-  const list=$('supply-list');list.replaceChildren();const sug=suggestions(S);
-  const ordering=currentObjective(S)?.id==='order';
-  {$('order-panel').querySelector('.panel-guide')?.remove();if(ordering){const g=pellySays(Object.values(cart).some(n=>n>0)?'Now tap the button at the bottom to pay for your box.':'Tap + to add a box of something.');if(g)list.before(g);}}
-  // Only things the shop has a shelf for can be ordered.
-  for(const i of unlockedProducts().filter(i=>fixtureForProduct(S,i))){
-    const p=products[i],f=fixtureForProduct(S,i),st=f&&stockOf(S,f.id),n=cart[i]??0,auto=S.autoOrder.skus[p.id];
-    const row=el('div','supply-row');row.append(el('span','shop-icon',p.emoji));
-    const text=el('div');text.append(el('strong',null,p.name+' · box of '+p.caseSize));
-    text.append(el('small',null,money(caseCost(i))+' a box ('+money(p.cost)+' each)'));
-    text.append(el('small','margin','You sell for '+money(p.price)+': you keep '+money(marginOf(i))+' each'));
-    text.append(el('small',null,(st?'Shelf '+st.onShelf+'/'+st.capacity+' · ':'')+'Storeroom '+(S.stock.storeroom[p.id]??0)+(incomingUnits(S,i)?' · Coming '+incomingUnits(S,i):'')));
-    if(sug[i])text.append(el('span','suggest','💡 Suggested: '+sug[i]+(sug[i]===1?' box':' boxes')));
-    row.append(text);
-    const ctl=el('div','supply-controls'),step=el('div','stepper');
-    const minus=el('button',null,'−');minus.type='button';minus.setAttribute('aria-label','Fewer '+p.name+' boxes');minus.disabled=n<=0;minus.onclick=()=>{cart[i]=Math.max(0,n-1);payConfirm=false;renderOrders();};
-    const out=el('output',null,String(n));out.setAttribute('aria-label',p.name+' boxes in your order');
-    const plus=el('button',null,'+');plus.type='button';plus.setAttribute('aria-label','More '+p.name+' boxes');plus.disabled=n>=MAX_CASES_PER_LINE;plus.onclick=()=>{cart[i]=n+1;payConfirm=false;renderOrders();};if(ordering&&!Object.values(cart).some(n=>n>0)&&!list.querySelector('.guide-glow'))plus.classList.add('guide-glow');
-    step.append(minus,out,plus);
-    const at=el('button','auto-toggle','Auto: '+(auto?.on?'On':'Off'));at.type='button';at.setAttribute('aria-pressed',String(!!auto?.on));at.setAttribute('aria-label','Auto-order '+p.name);
-    at.onclick=()=>{const r=run('setAutoOrder',i,{on:!auto?.on});if(!r.ok)toast(r.reason);persist();renderOrders();};
-    ctl.append(step,at);row.append(ctl);list.append(row);
-  }
-  const cost=cartCost(),boxes=cartLines().reduce((t,l)=>t+l.cases,0),can=spendable(S);
-  $('cart-summary').replaceChildren(el('strong',null,boxes?boxes+(boxes===1?' box':' boxes')+' · '+money(cost):'Nothing in your order yet'),el('small',null,'Store money '+money(S.cash)+(boxes?' → '+money(S.cash-cost)+' after paying':'')+(can<S.cash?" · today's sales can be spent after closing":'')));
-  const place=$('order-place');place.classList.toggle('confirm',payConfirm);place.classList.toggle('guide-glow',ordering&&Object.values(cart).some(n=>n>0));
-  place.textContent=!boxes?'Choose some boxes':cost>can?'Not enough money to spend':payConfirm?'Tap again to pay '+money(cost):'Order '+boxes+(boxes===1?' box':' boxes')+' · '+money(cost);
-  place.disabled=!boxes||cost>can;
-  $('order-suggest').disabled=!Object.keys(sug).length;
-  const hist=$('order-history');hist.replaceChildren();
-  const orders=[...S.orders].reverse();
-  if(!orders.length)hist.append(el('p','staff-empty','No orders yet. Your first delivery from '+SUPPLIER+' will show up here.'));
-  for(const o of orders){
-    const row=el('div','order-row'),t=el('div');t.append(el('strong',null,o.id+' · '+orderLabel(o)+' · '+money(o.cost)+(o.auto?' · auto':'')),el('small',null,orderStatus(o)));row.append(t);
-    if(o.status==='ordered'||o.status==='waiting'){
-      const b=el('button',cancelConfirm===o.id?'confirm':'',cancelConfirm===o.id?'Tap again to cancel':'Cancel');b.type='button';b.setAttribute('aria-label',cancelConfirm===o.id?'Tap again to cancel '+o.id:'Cancel '+o.id);
-      b.onclick=()=>{if(cancelConfirm!==o.id){cancelConfirm=o.id;renderOrders();return;}cancelConfirm=null;const r=run('cancelOrder',o.id);if(!r.ok)toast(r.reason);renderOrders();};row.append(b);
-    }
-    hist.append(row);
-  }
-  $('reserve-amount').textContent=money(S.autoOrder.reserve);
-  $('auto-note').textContent='Turn on Auto for a product and '+SUPPLIER+' sends '+AUTO_DEFAULT.cases+' boxes whenever its storeroom drops to '+AUTO_DEFAULT.threshold+' or fewer, as long as you keep the money below. Nothing is ever bought unless you switch it on.';
-}
-function placeCartOrder(){
-  if(!payConfirm){payConfirm=true;renderOrders();return;}
-  payConfirm=false;
-  const r=run('placeOrder',cartLines(),{ref:cartRef});
-  if(!r.ok){toast(r.reason);tone(false);renderOrders();return;}
-  cart={};cartRef=newCartRef();renderOrders();
-}
-function openOrders_(){clearInput();if(!cartRef)cartRef=newCartRef();payConfirm=false;cancelConfirm=null;renderOrders();$('order-panel').hidden=false;simClock.paused=true;}
-function closeOrders(){$('order-panel').hidden=true;if($('day-panel').hidden&&$('staff-panel').hidden)simClock.paused=false;refresh();}
-$('order-btn').onclick=openOrders_;$('day-order').onclick=openOrders_;$('order-close').onclick=closeOrders;$('order-place').onclick=placeCartOrder;
-$('order-suggest').onclick=()=>{const sug=suggestions(S);for(const [p,n] of Object.entries(sug))cart[p]=Math.max(cart[p]??0,n);payConfirm=false;renderOrders();};
-$('reserve-down').onclick=()=>{run('setAutoReserve',Math.max(0,S.autoOrder.reserve-500));persist();renderOrders();};
-$('reserve-up').onclick=()=>{run('setAutoReserve',S.autoOrder.reserve+500);persist();renderOrders();};
-// Boxes from the van, stacked by the Staff only door for a moment before they are carried in.
-let deliveryPile=null,deliveryUntil=0;
-function showDelivery(boxes){
-  if(deliveryPile)deliveryPile.dispose();deliveryPile=node('delivery pile',STAFF_DOOR.x+.42,0,STAFF_DOOR.z-1.05);
-  for(let i=0;i<Math.min(4,boxes);i++)cardboardBox(deliveryPile,(i%2)*.06,.22+i*.45,(i%2)*-.05,1.4);
-  deliveryUntil=performance.now()+9000;
-}
-
-// ---- Build mode (issue #12) ----
-// Time stops while building. Pick something from the catalog, tap the floor to see where it goes
-// (green fits, red says why not), turn it, then Place. Tap something already built to move, turn or sell it.
-let building=false,tool=null,buildSel=null,sellConfirm=null,buildProduct=null;
-// Snap so the footprint's edges sit on grid lines (sim/layout.js snapToGrid).
-const snapTool=(x,z)=>{const p=snapToGrid(tool.kind,tool.rot,x,z);tool.x=p.x;tool.z=p.z;};
-// The floor grid and the no-build areas, drawn once and shown only while building.
-// Drawn for the floor the shop owns right now (it grows with expansion plots).
-let gridOverlay=null;
-function showGridOverlay(on){
-  if(gridOverlay){gridOverlay.material.diffuseTexture?.dispose();gridOverlay.material.dispose();gridOverlay.dispose();gridOverlay=null;}
-  if(!on)return;
-  const b=floorBounds(S.layout),wM=b.maxX-b.minX,dM=b.maxZ-b.minZ,PX=48,W=Math.round(wM*PX),H=Math.round(dM*PX);
-  const tm=texMaterial('build grid',W,H,(ctx)=>{
-    ctx.clearRect(0,0,W,H);const px=x=>(x-b.minX)*PX,pz=z=>(b.maxZ-z)*PX;
-    ctx.fillStyle='rgba(22,61,70,.55)';for(let x=b.minX;x<b.maxX;x+=.5)for(let z=b.minZ;z<b.maxZ;z+=.5)if(!onFloor(x+.25,z+.25,0,S.layout))ctx.fillRect(px(x),pz(z+.5),PX/2,PX/2);
-    ctx.fillStyle='rgba(233,107,93,.35)';for(const r of RESERVED)ctx.fillRect(px(r.minX),pz(r.maxZ),(r.maxX-r.minX)*PX,(r.maxZ-r.minZ)*PX);
-    const line=(v,draw)=>{const whole=Math.abs(v-Math.round(v))<1e-6;ctx.strokeStyle=whole?'rgba(22,61,70,.42)':'rgba(22,61,70,.2)';ctx.lineWidth=whole?2:1;ctx.beginPath();draw();ctx.stroke();};
-    for(let x=Math.ceil(b.minX/BUILD_GRID)*BUILD_GRID;x<=b.maxX+1e-6;x+=BUILD_GRID)line(x,()=>{ctx.moveTo(px(x),0);ctx.lineTo(px(x),H);});
-    for(let z=Math.ceil(b.minZ/BUILD_GRID)*BUILD_GRID;z<=b.maxZ+1e-6;z+=BUILD_GRID)line(z,()=>{ctx.moveTo(0,pz(z));ctx.lineTo(W,pz(z));});
-  },true);
-  tm.texture.hasAlpha=true;tm.material.useAlphaFromDiffuseTexture=true;tm.material.alpha=.99;
-  gridOverlay=mesh('build grid','CreateGround',{width:wM,height:dM},(b.minX+b.maxX)/2,.035,(b.minZ+b.maxZ)/2,tm.material);gridOverlay.isPickable=false;
-}
-const ghostMat={ok:material('ghost ok','#58C98C',{alpha:.45,emissive:'#2E8F5C'}),bad:material('ghost bad','#E96B5D',{alpha:.5,emissive:'#A33A2C'})};
-const ghost=box('build ghost',0,.5,0,1,1,1,ghostMat.ok);ghost.isPickable=false;ghost.setEnabled(false);
-const ghostRoot=node('curated build ghost');
-let ghostKind=null;
-const footMat={ok:material('footprint ok','#2FA36B',{alpha:.55,emissive:'#1F7A4E'}),bad:material('footprint bad','#D9534F',{alpha:.55,emissive:'#A33A2C'})};
-const footprint=mesh('build footprint','CreateGround',{width:1,height:1},0,.045,0,footMat.ok);footprint.isPickable=false;footprint.setEnabled(false);
-const ghostPorts=[0,1].map(()=>{const d=cylinder('ghost port',0,.06,0,.5,.5,.04,material('port marker','#F9D05D',{alpha:.8,emissive:'#B98C28'}));d.isPickable=false;d.setEnabled(false);return d;});
-function candidate(){return tool&&tool.x!=null?{kind:tool.kind,x:tool.x,z:tool.z,rot:tool.rot,...(FIXTURE_KINDS[tool.kind].needsProduct?{product:tool.product}:{})}:null;}
-function showGhost(){
-  const c=candidate();
-  if(!c||(FIXTURE_KINDS[c.kind].needsProduct&&c.product==null)){ghost.setEnabled(false);ghostRoot.setEnabled(false);footprint.setEnabled(false);ghostPorts.forEach(d=>d.setEnabled(false));return null;}
-  const chk=Cmd.checkPlacement(S,c,tool.id??null),{w,d}=sizeOf(c),h=c.kind==='shelf'?2:.9;
-  const mat=chk.ok?ghostMat.ok:ghostMat.bad;
-  if(ghostKind!==c.kind){
-    for(const m of ghostRoot.getChildren())m.dispose();
-    fixtureModel(c.kind,ghostRoot);
-    ghostKind=c.kind;
-  }
-  const parts=ghostRoot.getChildMeshes().filter(m=>m.getTotalVertices()>0);
-  const curated=parts.length>0;
-  ghostRoot.setEnabled(curated);ghostRoot.position.set(c.x,0,c.z);
-  ghostRoot.rotation.y=c.rot===90?-Math.PI/2:0;
-  for(const m of parts)m.material=mat;
-  ghost.setEnabled(!curated);ghost.position.set(c.x,h/2,c.z);ghost.scaling.set(w,h,d);ghost.material=mat;
-  // The grid squares it will take, flat on the floor: green if it fits, red if not.
-  const cs=cellSizeOf(c);footprint.setEnabled(true);footprint.position.set(c.x,.045,c.z);footprint.scaling.set(cs.w,1,cs.d);footprint.material=chk.ok?footMat.ok:footMat.bad;
-  const ports=c.kind==='shelf'?shelfPorts({fixtures:[{...c,id:'g'}]}):[];
-  ghostPorts.forEach((p,i)=>{p.setEnabled(!!ports[i]);if(ports[i])p.position.set(ports[i].x,.06,ports[i].z);});
-  return chk;
-}
-function renderBuild(){
-  if(!building)return;
-  $('build-cash').textContent='Store money '+money(S.cash);
-  $('build-undo').disabled=!S.building?.undo.length;
-  const cat=$('build-catalog');cat.replaceChildren();
-  for(const k of BUILDABLE){
-    const kind=FIXTURE_KINDS[k],b=document.createElement('button');b.type='button';b.className='build-card';
-    const i=document.createElement('b');i.textContent=kind.emoji;const n=document.createElement('span');n.textContent=kind.name;const c=document.createElement('small');c.textContent=money(kind.cost);
-    b.append(i,n,c);b.setAttribute('aria-pressed',String(tool?.mode==='new'&&tool.kind===k));b.setAttribute('aria-label','Build a '+kind.name.toLowerCase()+', '+money(kind.cost));
-    b.onclick=()=>{buildSel=null;sellConfirm=null;tool={mode:'new',kind:k,rot:0,x:null,z:null,product:kind.needsProduct?buildProduct:undefined};showGhost();renderBuild();};
-    // The first room fits three more shelves than a new shop opens with; then the Shelf card locks
-    // until a new room is bought. Checkouts still need a new room.
-    const shelvesLeft=baseShelvesLeft(S.layout);
-    if(k==='shelf'&&Number.isFinite(shelvesLeft)&&shelvesLeft>0)c.textContent=money(kind.cost)+' · '+shelvesLeft+' left';
-    if(k==='checkout'&&S.layout.plots.length>=2&&checkoutsOf(S.layout).length>=MAX_EXTRA_CHECKOUTS){c.textContent='All built';b.classList.add('locked');b.onclick=()=>{tool=null;showGhost();renderBuild();setBuildStatus('Your shop has room for '+MAX_EXTRA_CHECKOUTS+' extra checkouts.');};}
-    if((k==='shelf'&&shelvesLeft===0)||(k==='checkout'&&S.layout.plots.length<2)){
-      c.textContent='🔒 Buy a room first';b.classList.add('locked');b.setAttribute('aria-label',kind.name+', locked: buy a new room first');
-      b.onclick=()=>{tool=null;showGhost();renderBuild();setBuildStatus(k==='shelf'?'Your shop is full! Buy a new room, then you can add more shelves.':'Grow your shop first! Buy a new room, then you can add another checkout.');};
-    }
-    cat.append(b);
-  }
-  // Shelves sell one product: choose it here.
-  const prods=$('build-products');prods.replaceChildren();prods.hidden=!(tool?.mode==='new'&&FIXTURE_KINDS[tool.kind].needsProduct);
-  // Grouped by department, so a fruit stand, a bakery or a deli is easy to plan.
-  const DEPTS=['Produce','Bakery','Chilled','Drinks','Pantry','Freezer','Clothing','Beach','Seafood','Books'],deptRank=d=>{const r=DEPTS.indexOf(d);return r<0?99:r;};
-  if(!prods.hidden)for(const i of products.map((p,i)=>i).filter(isUnlocked).sort((a,b)=>deptRank(products[a].dept)-deptRank(products[b].dept)||a-b)){
-    const b=document.createElement('button');b.type='button';b.textContent=products[i].emoji+' '+products[i].name;b.title=products[i].dept;b.setAttribute('aria-pressed',String(tool.product===i));
-    b.onclick=()=>{tool.product=i;buildProduct=i;showGhost();renderBuild();};prods.append(b);
-  }
-  const fixtureSelect=$('build-fixture');
-  fixtureSelect.hidden=!!tool;
-  fixtureSelect.replaceChildren(new Option('Choose a fixture',''));
-  const labels=new Map();
-  for(const f of S.layout.fixtures)if(!FIXTURE_KINDS[f.kind].fixed){
-    const label=f.product!=null?products[f.product].name:FIXTURE_KINDS[f.kind].name;
-    const count=(labels.get(label)||0)+1;labels.set(label,count);
-    fixtureSelect.add(new Option(count>1?label+' '+count:label,f.id));
-  }
-  fixtureSelect.value=buildSel??'';
-  const st=$('build-status'),acts=$('build-actions');acts.replaceChildren();st.className='';
-  const btn=(label,fn,{primary=false,enabled=true,cls=''}={})=>{const b=cardButton(label,fn,enabled,primary);if(cls)b.classList.add(cls);acts.append(b);return b;};
-  // While placing, fold the catalog away so more of the floor can be tapped.
-  document.body.toggleAttribute('data-placing',!!tool&&!(FIXTURE_KINDS[tool.kind].needsProduct&&tool.product==null));
-  $('build-tip').textContent='';
-  if(tool){
-    const kind=FIXTURE_KINDS[tool.kind],chk=showGhost();
-    if(kind.needsProduct&&tool.product==null)st.textContent='What will this shelf sell? Choose below.';
-    else if(tool.x==null)st.textContent=(tool.mode==='move'?'Tap where the ':'Tap the floor where the ')+kind.name.toLowerCase()+' should go. You can use the arrow keys.';
-    else if(chk.ok){st.textContent='✓ Fits here'+(chk.cost?' · '+money(chk.cost):' · moving is free');st.className='good';}
-    else{st.textContent='✕ '+chk.reason;st.className='bad';}
-    $('build-tip').textContent=tool.x==null||(kind.needsProduct&&tool.product==null)?'':chk?.ok?(tool.locked?'Tap the same spot again'+keyHint(', or press Enter,')+' to '+(tool.mode==='move'?'move it here.':'place it.'):'Tap to choose this spot.'):'';
-    btn('⟳ Turn'+keyHint(' (R)'),turnTool);
-    btn((tool.mode==='move'?'✓ Move here':'✓ Place')+keyHint(' (Enter)'),placeTool,{primary:true,enabled:!!chk?.ok});
-    btn('✕ Cancel',()=>{tool=null;showGhost();renderBuild();});
-  }else if(buildSel){
-    const f=S.layout.fixtures.find(x=>x.id===buildSel);
-    if(!f){buildSel=null;renderBuild();return;}
-    const kind=FIXTURE_KINDS[f.kind],st2=f.kind==='shelf'?stockOf(S,f.id):null,refund=Cmd.refundFor(S,f);
-    st.textContent=kind.emoji+' '+kind.name+(f.kind==='shelf'?' · '+products[f.product].name+' · '+st2.onShelf+' on it':'')+(f.day===S.day?' · built today':'');
-    btn('✥ Move',()=>{tool={mode:'move',id:f.id,kind:f.kind,product:f.product,rot:f.rot,x:f.x,z:f.z};buildSel=null;showGhost();renderBuild();},{primary:true});
-    btn('⟳ Turn',()=>{const r=run('moveFixture',f.id,{rot:f.rot===90?0:90});if(!r.ok){toast(r.reason);tone(false);setBuildStatus(r.reason);}});
-    btn(sellConfirm===f.id?'Tap again: sell for '+money(refund):'Sell · '+money(refund)+' back',()=>{if(sellConfirm!==f.id){sellConfirm=f.id;renderBuild();return;}sellConfirm=null;const r=run('sellFixture',f.id);if(r.ok)buildSel=null;renderBuild();if(!r.ok){setBuildStatus(r.reason);tone(false);}},{cls:sellConfirm===f.id?'confirm':'bye'});
-    btn('Close',()=>{buildSel=null;sellConfirm=null;renderBuild();});
-  }else st.textContent='Choose something to build, or tap a shelf or decoration to move it.'+(PLOT_IDS.some(id=>!S.layout.plots.includes(id))?' Want more room? Press Done, then tap a For sale plot outside the shop.':'');
-}
-// Keyboard hints only where there is a keyboard and mouse.
-const keyHint=s=>matchMedia('(pointer: fine)').matches?s:'';
-function turnTool(){tool.rot=tool.rot===90?0:90;if(tool.x!=null)snapTool(tool.x,tool.z);showGhost();renderBuild();}
-function setBuildStatus(text){const st=$('build-status');st.textContent='✕ '+text;st.className='bad';}
-function placeTool(){
-  const c=candidate();if(!c)return;
-  const r=tool.mode==='move'?run('moveFixture',tool.id,{x:c.x,z:c.z,rot:c.rot}):run('placeFixture',c.kind,c);
-  if(!r.ok){setBuildStatus(r.reason);tone(false);return;}
-  tool=null;showGhost();renderBuild();
-}
-function buildTapAt(clientX,clientY){
-  if(tool){
-    const p=floorPoint(clientX,clientY);if(!p)return;
-    const was={x:tool.x,z:tool.z};snapTool(p.x,p.z);
-    // Tapping the same spot again places it (when it fits); otherwise the spot stays put
-    // until the next tap, so reaching for the Place button can't drag it somewhere else.
-    if(tool.locked&&was.x===tool.x&&was.z===tool.z&&showGhost()?.ok){placeTool();return;}
-    tool.locked=true;renderBuild();return;
-  }
-  const r=canvas.getBoundingClientRect();
-  const hit=scene.pick(clientX-r.left,clientY-r.top,m=>!!m.metadata?.pick?.fixture&&m.isEnabled(),false,mgr);
-  const id=hit?.hit?hit.pickedMesh.metadata.pick.fixture:null,f=id&&S.layout.fixtures.find(x=>x.id===id);
-  buildSel=f&&!FIXTURE_KINDS[f.kind].fixed?f.id:null;sellConfirm=null;
-  if(f&&FIXTURE_KINDS[f.kind].fixed)setBuildStatus('The '+FIXTURE_KINDS[f.kind].name.toLowerCase()+" can't be moved yet.");else renderBuild();
-}
-function buildHover(clientX,clientY){
-  if(!tool||tool.locked)return;const p=floorPoint(clientX,clientY);if(!p)return;
-  const was={x:tool.x,z:tool.z};snapTool(p.x,p.z);if(tool.x===was.x&&tool.z===was.z)return;renderBuild();
-}
-function enterBuild(){
-  if(building||mode!=='manager'||modalOpen())return;
-  const r=run('beginBuild');if(!r.ok){toast(r.reason);tone(false);return;}
-  building=true;tool=null;buildSel=null;sellConfirm=null;select(null);clearInput();simClock.paused=true;
-  document.body.dataset.build='1';$('build-bar').hidden=false;$('build-chip').hidden=false;showGridOverlay(true);renderBuild();
-}
-function exitBuild(){
-  if(!building)return;
-  run('endBuild');building=false;tool=null;buildSel=null;showGhost();
-  delete document.body.dataset.build;document.body.removeAttribute('data-placing');footprint.setEnabled(false);$('build-bar').hidden=true;$('build-chip').hidden=true;showGridOverlay(false);
-  if($('day-panel').hidden&&$('staff-panel').hidden&&$('order-panel').hidden)simClock.paused=false;
-  persist();refresh();
-}
-$('build-btn').onclick=enterBuild;$('build-done').onclick=exitBuild;$('build-undo').onclick=()=>{const r=run('undoBuild');if(!r.ok)toast(r.reason);};
+// ---- Game screens (public/ui/): the end of day, the staff room, ordering stock and build mode ----
+// Values made later or that change (the manager camera, the view mode) are passed as getters.
+const dayEnd=createDayEnd({$,canvas,cam,EYE,say,disposeCustomer,touchMode,S,simClock,people,owned,persist,run,chime,refresh,toast,confetti,clearInput});
+const {endDay}=dayEnd;
+const staffRoom=createStaffRoom({$,S,simClock,people,run,tone,pellySays,refresh,toast,clearInput,clampTarget,updateCutaway,select,get mgr(){return mgr;}});
+const {closeStaff}=staffRoom;
+const orders=createOrders({$,node,products,S,simClock,persist,run,tone,cardboardBox,pellySays,refresh,toast,clearInput});
+const {isUnlocked,orderLabel,renderOrders,openOrders_,closeOrders,showDelivery}=orders;
+const buildMode=createBuildMode({$,canvas,scene,material,mesh,box,cylinder,node,texMaterial,products,fixtureModel,S,simClock,persist,run,tone,refresh,toast,isUnlocked,modalOpen,clearInput,select,cardButton,floorPoint,get mode(){return mode;},get mgr(){return mgr;}});
+const {snapTool,showGhost,renderBuild,turnTool,setBuildStatus,placeTool,buildTapAt,buildHover,exitBuild}=buildMode;
 const overlayIds=['save-notice','order-panel','staff-panel','day-panel','panel'];
 function activeOverlay(){return overlayIds.map($).find(el=>!el.hidden);}
 function modalOpen(){return !!activeOverlay()||!!document.querySelector('dialog[open]');}
@@ -1228,10 +835,10 @@ if(navigator.webdriver||params.has('fixture')){
     setMode:m=>setMode(m),
     possess:id=>takeControl(id),
     stock:fx=>stockOf(S,fx),
-    building:()=>building,
+    building:()=>buildMode.building,
     finishDay:()=>{S.dayDone=true;endDay();},
     addVisit:v=>{S.today.visits.push(v);},
-    tool:()=>tool&&{...tool},
+    tool:()=>buildMode.tool&&{...buildMode.tool},
     fixtureFor:p=>fixtureForProduct(S,p)?.id,
     unpossess:()=>returnToManager(),
     busy:()=>!!tween,
@@ -1294,17 +901,17 @@ window.addEventListener('keydown',e=>{
     return;
   }
   if(e.target.closest?.('input,textarea,select,[contenteditable]'))return;
-  if(k==='escape'&&selected&&!building&&mode==='manager'){select(null);$('manager-list').focus();return;}
+  if(k==='escape'&&selected&&!buildMode.building&&mode==='manager'){select(null);$('manager-list').focus();return;}
   if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','shift'].includes(k))e.preventDefault();
-  if(building&&tool&&['arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
-    snapTool((tool.x??mgr.target.x)+(Number(k==='arrowright')-Number(k==='arrowleft'))*BUILD_GRID,(tool.z??mgr.target.z)+(Number(k==='arrowup')-Number(k==='arrowdown'))*BUILD_GRID);
-    tool.locked=true;renderBuild();
+  if(buildMode.building&&buildMode.tool&&['arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
+    snapTool((buildMode.tool.x??mgr.target.x)+(Number(k==='arrowright')-Number(k==='arrowleft'))*BUILD_GRID,(buildMode.tool.z??mgr.target.z)+(Number(k==='arrowup')-Number(k==='arrowdown'))*BUILD_GRID);
+    buildMode.tool.locked=true;renderBuild();
     return;
   }
   // Build hotkeys: Enter or Space places, R turns.
-  if(building&&tool&&(k==='enter'||k===' ')&&!e.repeat&&!e.target.closest?.('button')){e.preventDefault();if(showGhost()?.ok)placeTool();else if(tool.x==null)setBuildStatus('Tap the floor first, or use the arrow keys.');else{tone(false);renderBuild();}return;}
-  if(building&&tool&&k==='r'&&!e.repeat){turnTool();return;}
-  if(k==='escape'&&building&&!e.repeat){if(tool){tool=null;showGhost();renderBuild();}else exitBuild();return;}
+  if(buildMode.building&&buildMode.tool&&(k==='enter'||k===' ')&&!e.repeat&&!e.target.closest?.('button')){e.preventDefault();if(showGhost()?.ok)placeTool();else if(buildMode.tool.x==null)setBuildStatus('Tap the floor first, or use the arrow keys.');else{tone(false);renderBuild();}return;}
+  if(buildMode.building&&buildMode.tool&&k==='r'&&!e.repeat){turnTool();return;}
+  if(k==='escape'&&buildMode.building&&!e.repeat){if(buildMode.tool){buildMode.tool=null;showGhost();renderBuild();}else exitBuild();return;}
   if(k==='escape'&&mode==='walk'&&!e.repeat){returnToManager();return;}
   if(k==='e'&&!e.repeat){interact();return;}keys.add(k);
 });
@@ -1411,7 +1018,7 @@ let cardHeld=false,cardPending=false,cardRelease=0;
 function renderSelection(){
   if(cardHeld&&selected){cardPending=true;return;}
   const card=$('select-card'),pos=selectedPosition(selected);
-  if(!selected||!pos||mode!=='manager'||building){card.hidden=true;selRing.setEnabled(false);return;}
+  if(!selected||!pos||mode!=='manager'||buildMode.building){card.hidden=true;selRing.setEnabled(false);return;}
   selRing.setEnabled(true);selRing.position.set(pos.x,.04,pos.z);selRing.scaling.set(pos.w,1,pos.d);
   const actions=$('sel-actions'),focused=actions.contains(document.activeElement)?document.activeElement:null;
   const focusName=focused?.getAttribute('aria-label')||focused?.textContent;
@@ -1629,14 +1236,14 @@ canvas.addEventListener('pointerdown',e=>{
   e.preventDefault();canvas.setPointerCapture(e.pointerId);
   touches.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,t:performance.now(),button:e.button,shift:e.shiftKey});
   if(carrying){cancelManagerGesture();return;}
-  if(touches.size===1&&e.button===0&&!building){const worker=staffAt(e.clientX,e.clientY);if(worker)holdTimer=setTimeout(()=>{if(gesture?.kind==='one'&&!gesture.moved)startCarry(worker);},HOLD_MS);}
+  if(touches.size===1&&e.button===0&&!buildMode.building){const worker=staffAt(e.clientX,e.clientY);if(worker)holdTimer=setTimeout(()=>{if(gesture?.kind==='one'&&!gesture.moved)startCarry(worker);},HOLD_MS);}
   else{clearTimeout(holdTimer);holdTimer=null;}
   if(touches.size===1)gesture={kind:'one',moved:false};
   else if(touches.size===2){const [a,b]=[...touches.values()];gesture={kind:'two',d:Math.hypot(a.x-b.x,a.y-b.y)||1,ang:Math.atan2(b.y-a.y,b.x-a.x),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};}
   else gesture=null;
 });
 canvas.addEventListener('pointermove',e=>{
-  if(building&&e.pointerType==='mouse'&&!touches.size)buildHover(e.clientX,e.clientY);
+  if(buildMode.building&&e.pointerType==='mouse'&&!touches.size)buildHover(e.clientX,e.clientY);
   if(mode!=='manager'||!touches.has(e.pointerId))return;
   const t=touches.get(e.pointerId),dx=e.clientX-t.x,dy=e.clientY-t.y;t.x=e.clientX;t.y=e.clientY;
   if(gesture?.kind==='carry'&&carrying){const p=floorPoint(e.clientX,e.clientY);if(p){carrying.mesh.x=Math.max(-7.5,Math.min(7.5,p.x));carrying.mesh.z=Math.max(-7,Math.min(7,p.z));}return;}
@@ -1658,7 +1265,7 @@ function endTouch(e){
   if(e.type!=='pointerup'){cancelManagerGesture();return;}
   const t=touches.get(e.pointerId);touches.delete(e.pointerId);clearTimeout(holdTimer);holdTimer=null;
   if(gesture?.kind==='carry'&&carrying){endCarry(e.clientX,e.clientY);if(touches.size===0)gesture=null;return;}
-  if(e.type==='pointerup'&&gesture?.kind==='one'&&!gesture.moved&&performance.now()-t.t<600&&t.button===0){if(building)buildTapAt(e.clientX,e.clientY);else pickAt(e.clientX,e.clientY);}
+  if(e.type==='pointerup'&&gesture?.kind==='one'&&!gesture.moved&&performance.now()-t.t<600&&t.button===0){if(buildMode.building)buildTapAt(e.clientX,e.clientY);else pickAt(e.clientX,e.clientY);}
   // Lifting one finger of a pinch must not turn the other finger into a tap.
   if(touches.size===0)gesture=null;else if(gesture)gesture={kind:'one',moved:true};
 }
@@ -1770,7 +1377,7 @@ function tick(){
     if(decor.bunting){const k=.75+Math.sin(clock*3)*.25;decor.bunting.bulbMat.emissiveColor.set(k,k*.88,k*.45);}
   }
   if(decor.bell){decor.bell.rotation.z=near&&!reduceMotion?Math.sin(clock*18)*.3:decor.bell.rotation.z*.9;}
-  if(deliveryPile&&performance.now()>deliveryUntil){deliveryPile.dispose();deliveryPile=null;}
+  if(orders.deliveryPile&&performance.now()>orders.deliveryUntil){orders.deliveryPile.dispose();orders.deliveryPile=null;}
   if(!reduceMotion)for(const t of stockTags.values())if(t.plane.isEnabled()){const k=t.low?1+Math.sin(performance.now()/260)*.07:1;t.plane.scaling.set(k,k,1);}
   if(!$('possess-chip').hidden!==(mode==='walk'&&!!S.possessed))updateToggle();
   updateClock(realDt);daylight.update(decorKit.clockShown);
@@ -1872,7 +1479,7 @@ const modalObserver=new MutationObserver(syncOverlay);
 for(const id of overlayIds)modalObserver.observe($(id),{attributes:true,attributeFilter:['hidden']});
 syncOverlay();
 
-$('build-fixture').onchange=event=>{buildSel=event.target.value||null;sellConfirm=null;renderBuild();};
+$('build-fixture').onchange=event=>{buildMode.buildSel=event.target.value||null;buildMode.sellConfirm=null;renderBuild();};
 const shopDialog=$('shop-dialog');
 $('manager-list').onclick=()=>{
   clearInput();

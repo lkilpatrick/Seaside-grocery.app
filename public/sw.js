@@ -3,7 +3,7 @@
 // The PRECACHE block is written by `npm run sw` (scripts/precache.mjs). A unit test fails when it
 // is out of date, so run `npm run sw` after changing any file in public/.
 // BEGIN PRECACHE
-const VERSION = '7dbbe1fe85a1';
+const VERSION = '4207c5f2d350';
 const FILES = [
   '/art/kingtide/book1-cover.webp',
   '/art/kingtide/tee-print.webp',
@@ -86,6 +86,15 @@ const FILES = [
   '/sim/catalog.js',
   '/sim/clock.js',
   '/sim/commands.js',
+  '/sim/commands/breaks.js',
+  '/sim/commands/build.js',
+  '/sim/commands/checkout.js',
+  '/sim/commands/day.js',
+  '/sim/commands/guide.js',
+  '/sim/commands/restock.js',
+  '/sim/commands/shared.js',
+  '/sim/commands/shoppers.js',
+  '/sim/commands/workers.js',
   '/sim/economy.js',
   '/sim/guide.js',
   '/sim/index.js',
@@ -100,6 +109,11 @@ const FILES = [
   '/sim/state.js',
   '/sim/stock.js',
   '/sim/supply.js',
+  '/ui/build-mode.js',
+  '/ui/day-end.js',
+  '/ui/dom.js',
+  '/ui/orders.js',
+  '/ui/staff-room.js',
   '/vendor/babylonjs-7.54.3/babylon.js',
   '/vendor/babylonjs-7.54.3/babylonjs.loaders.min.js',
   '/whats-new.js',
