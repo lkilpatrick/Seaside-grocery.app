@@ -1739,6 +1739,8 @@ test.describe('offline', () => {
     expect(errors).toEqual([]);
     expect(offsite).toEqual([]);
   });
+});
+
 // ---- Breaks and days off (issue #31, Mia's idea) ----
 async function seedTeam(page: Page) {
   const rested = { energy: 100, mood: 80, daysWorked: 5, graceUntil: 0, warnings: [] };
