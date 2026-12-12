@@ -406,6 +406,16 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
   - If the cashier leaves or moves, `releaseLane` puts the customer back in line behind the main counter.
   - A checkout in use can't be moved or sold. Moving one re-routes its cashier, and selling frees them.
 
+## Offline (v0.34.x)
+
+- **Babylon.js is vendored** in `public/vendor/babylonjs-7.54.3/` (`babylon.js` and `babylonjs.loaders.min.js`, byte for byte the npm packages `babylonjs@7.54.3` and `babylonjs-loaders@7.54.3`, with the Apache 2.0 licence). A unit test checks their sha256. Nothing is loaded from another site. To upgrade: `npm pack babylonjs@X babylonjs-loaders@X`, copy the two files into a new `vendor/babylonjs-X/` folder, update the two `<script>` tags in `game.html`, the prefetch links in `index.html` and the hashes in `test/offline.test.mjs`, then run `npm run sw`.
+- **Service worker (`public/sw.js`)**, registered by `public/sw-register.js` a few seconds after the page loads (in the game, after the shop has opened), so it never slows down the first load.
+  - On install it caches every file in `public/` except licence texts (about 13 MB, about 5.5 MB over the wire with compression) into a cache named after a hash of all their contents. The new version takes over straight away once every file is cached, and older caches are deleted.
+  - Requests for cached files are answered from the cache, whatever their query string (`?seed=`, `?guide=`). Anything else goes to the network. Offline pages that are not cached get the home page.
+  - Pages are also cached under Cloudflare's pretty URLs (`/` and `/game`).
+- **No build step:** the list of files and the version live in the `PRECACHE` block at the top of `sw.js`, written by `npm run sw` (`scripts/precache.mjs`). `test/offline.test.mjs` fails if it is out of date, so every change to `public/` must re-run it. Without that, players would keep the old cached game.
+- **Tests:** browser tests block service workers (`serviceWorkers: 'block'` in `playwright.config.ts`) so each one loads fresh. The `offline` test opts in, visits once, goes offline and plays.
+
 ## Smaller files (after v0.34.0)
 
 - **Commands** (`public/sim/commands/`): `shoppers.js` (orders, walking in, the line, helping), `checkout.js` (the math, `finalizeSale`, extra checkouts), `day.js` (`tick`, closing, opening, upgrades, prices, the helping hand), `workers.js` (staff, interviews, possession), `restock.js` (clerks and the player's box), `build.js` (Build mode and plots), `guide.js`, and `shared.js` (`ok`/`no` and timings). The files call each other's helpers directly. `commands.js` re-exports only the public commands, so `sim/index.js` wraps exactly the same list as before.

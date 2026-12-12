@@ -1705,3 +1705,38 @@ test('daylight follows the clock: golden light at closing time', async ({page}) 
   expect(evening.sun[2]).toBeLessThan(morning.sun[2] - 0.3);
   expect(errors).toEqual([]);
 });
+
+test.describe('offline', () => {
+  test.use({ serviceWorkers: 'allow' });
+  test('after one visit the whole game opens with no internet, and nothing is loaded from another site', async ({page, context}) => {
+    const offsite: string[] = [];
+    page.on('request', r => { if (/^https?:/.test(r.url()) && !r.url().startsWith('http://127.0.0.1:8000/')) offsite.push(r.url()); });
+    // First visit: the home page installs the service worker, which caches every file of the game.
+    await page.goto('/');
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), {timeout:30000}).toBe(true);
+    const cached = await page.evaluate(async () => { const keys = await caches.keys(); const c = await caches.open(keys.find(k => k.startsWith('seaside-'))!); return (await c.keys()).map(r => new URL(r.url).pathname); });
+    for (const f of ['/', '/game.html', '/game', '/vendor/babylonjs-7.54.3/babylon.js', '/assets/manifest.json']) expect(cached).toContain(f);
+    // Now the internet goes away: the home page, the game and its 3D models all come from the cache.
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.getByRole('link', {name:'Play game', exact:false}).first().click();
+    await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+    await expect.poll(() => page.evaluate(() => {
+      const s = (window as any).BABYLON?.EngineStore?.LastCreatedScene;
+      return !!s?.activeCamera && s.getFrameId() > 2 && s.meshes.length > 50;
+    }), { timeout: 30000 }).toBe(true);
+    await expect.poll(() => page.evaluate(() => (window as any).seaside.state().shoppers.length), {timeout:30000}).toBeGreaterThan(0);
+    await expect(page.locator('#error')).toBeHidden();
+    // The shop's 3D models loaded too (not the drawn stand-ins).
+    await expect.poll(() => page.evaluate(() => (window as any).seaside.assets().ready.length), {timeout:30000}).toBeGreaterThan(5);
+    expect((await page.evaluate(() => (window as any).seaside.assets())).failed).toBe(0);
+    // A game link with a query (?guide=skip) also opens offline.
+    await page.goto('/game.html?guide=skip');
+    await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+    expect(errors).toEqual([]);
+    expect(offsite).toEqual([]);
+  });
+});

@@ -6,7 +6,8 @@
     "test:unit": "node --test test/*.test.mjs",
     "test:live": "playwright test --grep @live --project=desktop --project=mobile-chromium",
     "check:assets": "node scripts/check-assets.mjs",
-    "assets:inventory": "node scripts/asset-inventory.mjs"
+    "assets:inventory": "node scripts/asset-inventory.mjs",
+    "sw": "node scripts/precache.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1"

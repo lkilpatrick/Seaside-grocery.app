@@ -4,6 +4,7 @@ Every version of Seaside Groceries, newest first. The game shows a short "What's
 
 ## Unreleased
 
+- **Play offline:** Babylon.js now comes with the game (`public/vendor/`) instead of from another website, and after the first visit a service worker keeps the whole game on the device, so it opens without internet.
 - **Under the hood:** the README is now a short guide, and this changelog holds the release notes. `public/sim/commands.js` is split into one file per part of the shop in `public/sim/commands/`, and build mode, ordering, the staff room and the end of day moved out of `public/game.js` into `public/ui/`. Nothing changes in the game.
 
 ## 0.34.0 · Pick your shop
