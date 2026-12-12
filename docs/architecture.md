@@ -299,6 +299,15 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
   - Leaving moves `owed` into `wagesDue`, which is saved and paid at that closing. A short payday pays what it can and the rest waits in `wagesDue`, as in #14.
 - The view: the Staff room's interview card (`renderInterview` in `game.js`) and the agreement line on each team member.
 
+## Breaks and days off (v0.35.0, issue #31)
+- **Rules:** `public/sim/rest.js` holds the numbers and pure helpers (no Babylon, no DOM), with the balancing notes at the top. Each worker has `energy` and `mood` (0 to 100), `daysWorked`, `dayOff`, `graceUntil` and a short `warnings` history (`{day, kind}`, one per kind per day). Today only: `breaksToday`, `workedToday`, `breakLeft`, `breakFrom`, `dayStartEnergy`.
+- **Commands** (`commands.js`): `startBreak`, `scheduleDayOff`, `cancelDayOff`, `setAutoBreaks`, `setAutoDaysOff`, plus `coverFor` and `dayOffCover` to explain who covers. A break uses the same `interrupt` as possession and stations, so a customer goes back to the line and a box goes back to the storeroom. A worker on a break has `status: 'break'` and no station (their old one is in `breakFrom`): they cannot claim tasks, be possessed, assigned or dropped. `endBreak` puts them back on a free station, and a cashier who covered steps aside.
+- **Clock:** energy drains in `tick` only (so never while paused, building, in a panel or closed). Accelerated time is the same fixed steps.
+- **Days off:** `s.away` holds workers having today off: they are on the team (`teamOf`) but not in `s.staff`, so they have no walker and nothing on the floor can reach them. `placeStaff` decides at `createState` and `startDay`. Hiring counts the whole team.
+- **Closing** (`closeDay`): each worker's day is closed (`closeWorkday` or `closeDayOff`) before payday. A worker who `willQuit` (not the starter, mood at or below `QUIT_AT`, `leaveWarnings` on two earlier days) is paid everything owed at this closing (`payday` entry with `final`), then walks out. Paydays still happen for workers on a day off. The summary adds `staffNotes`, `quits` and `autoDayOff`. Closing runs once a day, so a resignation happens once.
+- **Saves:** rest fields and `rest: {autoBreaks, autoDaysOff}` are saved; older saves get defaults and a grace period. Mid-day saves keep the energy from the start of the day (a reload restarts the day). A worker on a break is saved at their old station if it is free. Break time does not need saving, since a reload restarts the day.
+- **View:** the Staff room (`renderRestSwitches`, `renderSchedule` in `game.js`), the worker card's Break now button, speech-bubble tags (☕, 🪫) and the day report's team notes.
+
 ## Pick your shop (v0.34.0)
 
 - **Scene modules** (`public/render/`): `game.js` keeps the game loop, input, panels and the glue. The scene lives in modules that each take a context object and return what the rest needs:

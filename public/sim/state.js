@@ -9,6 +9,7 @@ import { loadOrders, ordersForSave } from './supply.js';
 import { initPool, priceRange } from './economy.js';
 import { REP_START, demandFor, extraGoal, extraShoppers, modifiers } from './reputation.js';
 import { loadGuide, guideForSave } from './guide.js';
+import { restOf, restForSave } from './rest.js';
 
 export const STATE_VERSION = 2;
 
@@ -62,6 +63,10 @@ export function createState({ seed = Date.now(), progress = null, starter = null
     banked: progress?.cash ?? START_CASH,
     candidates: [],
     interviews: {},
+    // Breaks and days off (issue #31): helpers having today off (never on the shop floor), and the
+    // two "do it for me" switches. Auto breaks is on unless the player turned it off.
+    away: [],
+    rest: { autoBreaks: progress?.rest?.autoBreaks !== false, autoDaysOff: progress?.rest?.autoDaysOff === true },
     // Possession (issue #9) is a view of the same shop, so it is never saved.
     possessed: null,
     // Stock (issue #10). The player's box (walking in, or as a possessed worker) is never saved.
@@ -92,8 +97,8 @@ export function createState({ seed = Date.now(), progress = null, starter = null
   // Pip, the free starter cashier, is given once per shop. The grant is saved, so reloading cannot farm it.
   const roster = progress?.staff ? progress.staff.map(w => ({ ...w })) : [];
   if (!s.staffGranted) { roster.push({ id: 's0', name: 'Pip', role: 'cashier', trait: 'starter', station: 'register', starter: true, look: 0 }); s.staffGranted = true; }
-  for (const r of roster) addStaffToFloor(s, r);
-  s.candidates = candidatesFor(rngSeed, s.day, s.staff.map(w => w.name));
+  for (const r of roster) placeStaff(s, r);
+  s.candidates = candidatesFor(rngSeed, s.day, teamOf(s).map(w => w.name));
   // Interview answers asked today (issue #30): kept for today's job seekers only.
   s.interviews = Object.fromEntries(Object.entries(progress?.interviews ?? {}).filter(([id]) => s.candidates.some(c => c.id === id)));
   return s;
@@ -133,6 +138,16 @@ function validStarter(list) {
 }
 // The part of the layout that is saved.
 export const layoutForSave = layout => ({ nextId: layout.nextId, fixtures: layout.fixtures.filter(f => !f.fixed).map(({ id, kind, x, z, rot, product, day }) => ({ id, kind, x, z, rot, ...(product != null ? { product } : {}), day })) });
+// Everyone on the team: in the shop today, or having the day off (issue #31).
+export const teamOf = s => [...s.staff.filter(w => w.status !== 'leaving'), ...(s.away ?? [])];
+// Start of a day: a helper with today off stays home (no body, no jobs); everyone else is at work.
+export function placeStaff(s, r) {
+  const rest = restOf(r, s.day);
+  if (rest.dayOff === s.day) { const away = { ...recordOf(r), ...rest }; s.away.push(away); return away; }
+  return addStaffToFloor(s, r);
+}
+// The saved shape of a worker.
+export const recordOf = w => ({ id: w.id, name: w.name, role: w.role, trait: w.trait, station: w.station ?? null, starter: !!w.starter, look: w.look ?? 0, ...(w.pay ? { pay: w.pay, hiredDay: w.hiredDay, owed: w.owed ?? 0 } : {}) });
 // Puts a worker in the shop at their station (start of day), without walking in.
 export function addStaffToFloor(s, r) {
   // A cashier saved on an extra checkout starts there, if that checkout still exists.
@@ -143,7 +158,10 @@ export function addStaffToFloor(s, r) {
   const w = { id: s.nextWalker++, role: 'staff', state: 'walk', x: spot.x, z: spot.z, heading: r.station === 'register' ? Math.PI : lane ? spot.heading : 0, route: [], speed: 1 };
   s.walkers.push(w);
   const worker = { id: r.id, name: r.name, role: r.role, trait: r.trait, station: r.station ?? null, starter: !!r.starter, look: r.look ?? 0, walker: w.id, status: 'idle', task: null, cheerUntil: -1, cheerReadyAt: 0, shift: 0,
-    ...(r.pay ? { pay: r.pay, hiredDay: r.hiredDay, owed: r.owed ?? 0 } : {}) };
+    ...(r.pay ? { pay: r.pay, hiredDay: r.hiredDay, owed: r.owed ?? 0 } : {}),
+    // Rest (issue #31): energy, mood and the schedule, plus today's break count and time worked.
+    ...restOf(r, s.day), breaksToday: 0, workedToday: 0, breakLeft: 0, breakFrom: null };
+  worker.dayStartEnergy = worker.energy;
   s.staff.push(worker);
   return worker;
 }
@@ -201,7 +219,10 @@ export function stars(s) {
 export function progressOf(s) {
   return {
     day: s.day, cash: s.banked, owned: [...s.owned], served: s.served, best: s.best, rng: s.rng,
-    staff: s.staff.filter(w => w.status !== 'leaving').map(w => ({ id: w.id, name: w.name, role: w.role, trait: w.trait, station: w.station, starter: w.starter, look: w.look, ...(w.pay ? { pay: w.pay, hiredDay: w.hiredDay, owed: w.owed ?? 0 } : {}) })),
+    // A helper on a break is saved at the station they will go back to.
+    staff: [...s.staff.filter(w => w.status !== 'leaving').map(w => ({ ...recordOf(w), station: w.status === 'break' && w.breakFrom && !s.staff.some(o => o !== w && o.status !== 'leaving' && o.station === w.breakFrom) ? w.breakFrom : w.station ?? null, ...restForSave(w, s.closed) })),
+      ...(s.away ?? []).map(w => ({ ...recordOf(w), ...restForSave(w) }))],
+    rest: { ...s.rest },
     interviews: s.interviews,
     shopSeed: s.seed,
     staffGranted: s.staffGranted, nextStaffId: s.nextStaffId,

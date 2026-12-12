@@ -315,3 +315,15 @@ body[data-placing] #build-catalog button>:last-child{display:none}
 
 #hint.quiet{display:none}
 .panel-guide{margin:0 0 12px}
+/* Breaks and days off (issue #31): big touch targets, words beside every icon. */
+.rest-switches{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.rest-switches .toggle{background:#e9f2ec;color:#123;border:2px solid #226d70;border-radius:12px;padding:8px 12px;font-size:14px;min-height:44px}
+.rest-switches .toggle.on{background:#226d70;color:#fff}
+.rest-switches .staff-note{flex-basis:100%}
+.shop-item .schedule{margin-top:3px;color:#24504f}
+.schedule-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.shop-item .schedule-actions button{min-height:44px;background:#f4a259;color:#2a1a08}
+.shop-item .schedule-actions button:disabled{background:#d9d9d9;color:#555}
+.shop-item .schedule-cover{margin-top:4px}
+.shop-item .schedule-cover.warn{color:#8a4b12}
+.team-note.quit{font-weight:700}

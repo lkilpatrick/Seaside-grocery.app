@@ -12,8 +12,11 @@ import {
 } from './staff.js';
 import {
   dayGoal, owns, unlockedProducts, patienceFor, slotById, slotsFor, stars,
-  shopperById, takenSlots, activeShoppers, shopperCap, spawnGap, isHelpable, addStaffToFloor, itemPrice,
+  shopperById, takenSlots, activeShoppers, shopperCap, spawnGap, isHelpable, addStaffToFloor, itemPrice, placeStaff, teamOf,
 } from './state.js';
+import {
+  BREAK_TIME, AUTO_BREAK_AT, TIRED_AT, REST_SPOT, DAYS_IN_A_ROW, PLAN_AHEAD, restOf, onBreak, drain, rest, addWarning, closeWorkday, closeDayOff, willQuit, firstPlannableDay,
+} from './rest.js';
 import {
   STORE_SPOT, STORE_REACH, STOREROOM_CAP, storeroomCap, FETCH_TIME, STOCK_TIME, OUT_WAIT, OUT_WAIT_INCOMING, fixtures, fixtureById, fixtureOfSlot, fixtureForProduct, fixturesForProduct,
   productKey, emptySet, isStocked, stockOf, isLow, transfer, toStoreroom, stockSnapshot,
@@ -400,7 +403,14 @@ export function tick(s, dt, { people = [], possessed = null } = {}) {
   }
   // Wages build up with time in the shop (never while paused, building or closed).
   if (!s.closed) for (const worker of s.staff) if (worker.status !== 'leaving' && !worker.starter) worker.shift = (worker.shift ?? 0) + dt;
+  // Rest (issue #31): working uses energy; a helper on a break gets it back (in stepWorker).
+  if (!s.closed) for (const worker of s.staff) if (worker.status !== 'leaving' && worker.status !== 'break') {
+    worker.workedToday = (worker.workedToday ?? 0) + dt;
+    drain(worker, dt, s.day);
+    if (worker.energy < TIRED_AT && addWarning(worker, 'break', s.day)) events.push({ type: 'restWarning', worker, kind: 'break' });
+  }
   for (const worker of s.staff) stepWorker(s, worker, dt, events);
+  autoBreak(s, events);
   stepSupply(s, dt, events);
   if (reg.serving) {
     reg.serving.remaining = Math.max(0, reg.serving.remaining - dt);
@@ -427,6 +437,16 @@ export function closeDay(s) {
   if (s.closed) return no('The shop is already closed.');
   const tips = s.tipJar, t = s.today;
   s.cash += tips; s.tipJar = 0;
+  // Rest and happiness (issue #31), once per day: before payday, so a helper who decides to leave is
+  // paid everything they earned at this closing (nothing is lost, nothing is paid twice).
+  const staffNotes = [], quitting = new Set();
+  for (const w of s.staff) {
+    if (w.status === 'leaving') continue;
+    if (onBreak(w)) { w.status = 'idle'; if (w.breakFrom && !s.staff.some(o => o !== w && o.status !== 'leaving' && o.station === w.breakFrom)) w.station = w.breakFrom; w.breakFrom = null; w.breakLeft = 0; }
+    for (const kind of closeWorkday(w, s.day)) staffNotes.push({ id: w.id, name: w.name, kind });
+    if (willQuit(w, s.day)) quitting.add(w.id);
+  }
+  for (const w of s.away) closeDayOff(w);
   // Payday, settled exactly once per day (the day number is the settlement id, and it is saved).
   // Wages never take the cash below zero: anything that can't be paid waits for the next payday.
   // Workers hired after an interview (issue #30) are paid on their weekly or monthly payday:
@@ -434,12 +454,12 @@ export function closeDay(s) {
   // Everyone else is paid every day, as before.
   const todayWages = wagesSoFar(s), paidBefore = s.paidDays.includes(s.day);
   let owed = s.wagesDue + (t.departedWages ?? 0), payday = [];
-  for (const w of s.staff) {
+  for (const w of [...s.staff, ...s.away]) {
     if (w.status === 'leaving') continue;
     if (!w.pay) { owed += wageOf(w); continue; }
     if (paidBefore) continue;
     w.owed = (w.owed ?? 0) + wageOf(w);
-    if (isPayday(w, s.day) && w.owed > 0) { owed += w.owed; payday.push({ id: w.id, name: w.name, amount: w.owed, pay: w.pay }); w.owed = 0; }
+    if ((isPayday(w, s.day) || quitting.has(w.id)) && w.owed > 0) { owed += w.owed; payday.push({ id: w.id, name: w.name, amount: w.owed, pay: w.pay, ...(quitting.has(w.id) ? { final: true } : {}) }); w.owed = 0; }
   }
   if (paidBefore) owed = 0;
   const paid = paidBefore ? 0 : Math.min(owed, Math.max(0, s.cash));
@@ -448,8 +468,8 @@ export function closeDay(s) {
     s.paidDays = [...s.paidDays.slice(-9), s.day];
     for (const w of s.staff) w.shift = 0;
   }
-  const owedLater = s.staff.reduce((n, w) => n + (w.status !== 'leaving' && w.pay ? w.owed ?? 0 : 0), 0);
-  const payslips = s.staff.filter(w => w.status !== 'leaving' && !w.starter && (!w.pay || payday.some(p => p.id === w.id))).map(w => ({ id: w.id, name: w.name }));
+  const owedLater = [...s.staff, ...s.away].reduce((n, w) => n + (w.status !== 'leaving' && w.pay ? w.owed ?? 0 : 0), 0);
+  const payslips = [...s.staff, ...s.away].filter(w => w.status !== 'leaving' && !w.starter && (!w.pay || payday.some(p => p.id === w.id))).map(w => ({ id: w.id, name: w.name }));
   // The day's money story. Stock bought, building and upgrades are spending on things the shop keeps
   // (not costs of running it); the cost of the things sold is what counts against profit.
   const gross = t.earn - t.cogs;
@@ -473,12 +493,31 @@ export function closeDay(s) {
   Object.assign(summary, { repBefore, repAfter: s.reputation, shellsBefore: shellsFor(repBefore), shellsAfter: shellsFor(s.reputation), score, part,
     visits: t.visits.length, reviews: reviewsFor(t.visits, s.owned), advice: suggestionsFor(part) });
   s.lastReport = { day: summary.day, score, part, repAfter: s.reputation };
+  // Someone who decided to leave waves goodbye and walks out. Their pay is settled above.
+  const quits = [];
+  for (const w of s.staff) if (quitting.has(w.id)) {
+    const ev = [];
+    if (isPossessed(s, w)) endPossession(s, w, ev, 'dismissed');
+    interrupt(s, w, ev);
+    w.status = 'leaving'; w.station = null; w.dismissPending = false; w.shift = 0;
+    if (w.owed) { s.wagesDue += w.owed; w.owed = 0; }
+    const wk = s.walkers.find(x => x.id === w.walker);
+    if (wk) { wk.state = 'leave'; routeTo(gridFor(s.layout), wk, DOOR); }
+    quits.push({ id: w.id, name: w.name, role: w.role });
+  }
+  summary.staffNotes = staffNotes; summary.quits = quits;
   s.closed = true; s.day++;
+  // Plan days off for me: the helper who has worked the longest gets tomorrow off (one at a time).
+  if (s.rest.autoDaysOff && !teamOf(s).some(w => w.dayOff === s.day)) {
+    const tired = teamOf(s).filter(w => w.dayOff == null && w.daysWorked >= DAYS_IN_A_ROW - 1)
+      .sort((a, b) => b.daysWorked - a.daysWorked || a.mood - b.mood || String(a.id).localeCompare(String(b.id)))[0];
+    if (tired) { tired.dayOff = s.day; summary.autoDayOff = { id: tired.id, name: tired.name, day: s.day }; }
+  }
   s.banked = s.cash;
   // Boxes still being carried go back to the storeroom, then stock is banked like money.
   putAwayBoxes(s);
   s.bankedStock = stockSnapshot(s);
-  return ok([{ type: 'dayClosed', summary }]);
+  return ok([{ type: 'dayClosed', summary }, ...quits.map(q => ({ type: 'staffQuit', worker: q }))]);
 }
 
 export function startDay(s) {
@@ -488,15 +527,16 @@ export function startDay(s) {
   s.register.serving = null; s.lanes = {};
   s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, guide: 0, units: {}, visits: [] };
   // Everyone on the staff starts the new day at their station; jobs from yesterday are gone.
-  const roster = s.staff.filter(w => w.status !== 'leaving');
-  s.staff = []; s.tasks = [];
-  for (const r of roster) addStaffToFloor(s, r);
+  // A helper with a day off today stays home (issue #31); yesterday's day off is over.
+  const roster = teamOf(s);
+  s.staff = []; s.away = []; s.tasks = [];
+  for (const r of roster) placeStaff(s, r);
   s.banked = s.cash;
   s.dayStartCash = s.cash;
   // Helping hand: a shop with almost no money and almost nothing to sell gets a free box (see economy.js).
   const rescue = helpingHand(s);
   s.bankedStock = stockSnapshot(s);
-  s.candidates = candidatesFor(s.seed, s.day, s.staff.map(w => w.name));
+  s.candidates = candidatesFor(s.seed, s.day, teamOf(s).map(w => w.name));
   s.interviews = {};
   s.orderCount = Math.max(s.orderCount, TUTORIAL_ORDERS.length);
   s.spawnedToday = 0; s.nextSpawnAt = s.time;
@@ -620,6 +660,12 @@ function releaseLane(s, id, events) {
 // One worker's step: walk, arrive, and (for a cashier at the register) claim and start serving jobs.
 function stepWorker(s, worker, dt, events) {
   const w = s.walkers.find(x => x.id === worker.walker);
+  if (worker.status === 'break') {
+    rest(worker, dt);
+    worker.breakLeft = Math.max(0, worker.breakLeft - dt);
+    if (worker.breakLeft === 0) endBreak(s, worker, events);
+    return;
+  }
   if (!w || worker.status === 'leaving' || isPossessed(s, worker)) return;
   w.speed = walkSpeedOf(s, worker);
   const arrived = !w.route.length;
@@ -663,11 +709,12 @@ export function hire(s, candidateId, { role } = {}) {
   if (!interviewDone(s, c)) return no('Interview ' + c.name + ' first: ask what they are best at and how they want to be paid.');
   role = role ?? c.role;
   if (!ROLES[role]) return no('Choose a job for ' + c.name + '.');
-  if (s.staff.filter(w => w.status !== 'leaving').length >= staffLimit(s)) return no('Your shop has room for ' + staffLimit(s) + ' staff.');
+  if (teamOf(s).length >= staffLimit(s)) return no('Your shop has room for ' + staffLimit(s) + ' staff.');
   if (s.cash < dailyWage(role)) return no('Keep at least ' + money(dailyWage(role)) + ' for ' + c.name + "'s wages.");
   const w = { id: s.nextWalker++, role: 'staff', state: 'walk', x: DOOR.x, z: DOOR.z, heading: 0, route: [], speed: 1 };
   s.walkers.push(w);
-  const worker = { id: 's' + s.nextStaffId++, name: c.name, role, trait: c.trait, pay: c.pay, hiredDay: s.day, owed: 0, station: role === 'cashier' ? freeStation(s) : null, starter: false, look: c.look, walker: w.id, status: 'arriving', task: null, cheerUntil: -1, cheerReadyAt: 0, shift: 0 };
+  const worker = { id: 's' + s.nextStaffId++, name: c.name, role, trait: c.trait, pay: c.pay, hiredDay: s.day, owed: 0, station: role === 'cashier' ? freeStation(s) : null, starter: false, look: c.look, walker: w.id, status: 'arriving', task: null, cheerUntil: -1, cheerReadyAt: 0, shift: 0,
+    ...restOf({}, s.day), breaksToday: 0, workedToday: 0, breakLeft: 0, breakFrom: null, dayStartEnergy: 100 };
   s.staff.push(worker);
   s.candidates = s.candidates.filter(x => x !== c);
   const { [c.id]: _done, ...rest } = s.interviews; s.interviews = rest;
@@ -685,6 +732,7 @@ function freeStation(s) {
 export function assignStation(s, id, station) {
   const worker = workerById(s, id);
   if (!worker || worker.status === 'leaving') return no('That worker has gone home.');
+  if (onBreak(worker)) return no(onBreakText(worker));
   const lane = station && station !== 'register' ? s.layout.fixtures.find(f => f.id === station && f.kind === 'checkout') : null;
   if (station !== null && station !== 'register' && !lane) return no('Unknown station.');
   if (station === worker.station) return no(worker.name + (station === 'register' ? ' is already on the register.' : station ? ' is already on that checkout.' : ' is already free.'));
@@ -695,7 +743,7 @@ export function assignStation(s, id, station) {
   }
   const events = [];
   interrupt(s, worker, events);
-  worker.station = station;
+  worker.station = station; worker.coveringFor = null;
   walkTo(s, worker, spotFor(s, worker), events);
   events.push({ type: 'staffAssigned', worker, station });
   return ok(events);
@@ -714,6 +762,7 @@ function nearestOpen(grid, x, z) {
 export function dropWorker(s, id, x, z) {
   const worker = workerById(s, id);
   if (!worker || worker.status === 'leaving') return no('That worker has gone home.');
+  if (onBreak(worker)) return no(onBreakText(worker));
   const grid = gridFor(s.layout), w = s.walkers.find(v => v.id === worker.walker);
   const nearRegister = Math.hypot(x - CASHIER_SPOT.x, z - CASHIER_SPOT.z) < 1.6;
   let spot = null, station = null;
@@ -757,6 +806,9 @@ export function renameWorker(s, id, name) {
 
 // Say goodbye: they finish serving the current customer first, then wave and walk out.
 export function dismiss(s, id) {
+  // A helper having the day off can be said goodbye to as well; anything they are owed is paid at closing.
+  const away = s.away.find(w => w.id === id);
+  if (away) { s.away = s.away.filter(w => w !== away); if (away.owed) s.wagesDue += away.owed; return ok([{ type: 'staffLeaving', worker: away, afterTask: false, away: true }]); }
   const worker = workerById(s, id);
   if (!worker || worker.status === 'leaving') return no('That worker has already gone home.');
   const events0 = [];
@@ -777,6 +829,7 @@ export function possess(s, id) {
   if (!worker || worker.status === 'leaving') return no('That worker has gone home.');
   if (s.checkout?.open) return no('Finish the checkout first.');
   if (isPossessed(s, worker)) return no('You are already ' + worker.name + '.');
+  if (onBreak(worker)) return no(onBreakText(worker));
   const events = [];
   const other = workerById(s, s.possessed);
   if (other) endPossession(s, other, events, 'switched');
@@ -1196,4 +1249,103 @@ export function setGuideLook(s, { name, color, hat } = {}) {
   if (color != null) { if (!GUIDE_COLORS.includes(color)) return no('Pick one of the colours.'); g.color = color; }
   if (hat != null) { if (!GUIDE_HATS.includes(hat)) return no('Pick one of the hats.'); g.hat = hat; }
   return ok([{ type: 'guideChanged' }]);
+}
+
+// ---- Breaks and days off (issue #31, Mia's idea). The rules and numbers are in rest.js. ----
+export const onBreakText = w => w.name + ' is on a break. Back in ' + Math.ceil(w.breakLeft) + ' seconds.';
+const canCover = (s, o, worker) => o !== worker && o.status === 'idle' && o.task == null && !o.dismissPending && !isPossessed(s, o);
+// Who looks after a helper's job while they rest: another free cashier for a checkout, another stock
+// clerk for the shelves, or else the manager (you can always serve and fill shelves yourself).
+export function coverFor(s, worker) {
+  const station = worker.station ?? worker.breakFrom;
+  if (worker.role === 'cashier' && station) {
+    const o = s.staff.find(o => o.role === 'cashier' && !o.station && canCover(s, o, worker));
+    return o ? { by: o.name, id: o.id, text: o.name + ' will look after the ' + (station === 'register' ? 'register' : 'checkout') + '.' }
+      : { by: null, text: 'Nobody else is free to work the ' + (station === 'register' ? 'register' : 'checkout') + ': serve customers yourself until ' + worker.name + ' is back, or hire another cashier.' };
+  }
+  if (worker.role === 'clerk') {
+    const o = s.staff.find(o => o.role === 'clerk' && o !== worker && o.status !== 'leaving' && !onBreak(o));
+    return o ? { by: o.name, id: o.id, text: o.name + ' will keep filling the shelves.' } : { by: null, text: 'Nobody else fills shelves for now: fetch a box yourself, or wait until ' + worker.name + ' is back.' };
+  }
+  return { by: null, text: worker.name + ' is not on a checkout, so nobody needs to cover.' };
+}
+// Break now: a safe handoff. A customer being served goes back to the front of the line, a box goes
+// back to the storeroom, and a free cashier steps in to the checkout if there is one.
+export function startBreak(s, id) {
+  const worker = workerById(s, id);
+  if (!worker || worker.status === 'leaving') return no('That worker has gone home.');
+  if (s.closed) return no('The shop is closed: everyone is resting already.');
+  if (onBreak(worker)) return no(onBreakText(worker));
+  if (isPossessed(s, worker)) return no('Hand ' + worker.name + ' back first (tap Done), then they can rest.');
+  if (worker.dismissPending) return no(worker.name + ' is finishing up before going home.');
+  const events = [];
+  beginBreak(s, worker, events, false);
+  return ok(events);
+}
+function beginBreak(s, worker, events, auto) {
+  const cover = coverFor(s, worker);
+  interrupt(s, worker, events);
+  const from = worker.station;
+  worker.breakFrom = from; worker.station = null; worker.status = 'break'; worker.breakLeft = BREAK_TIME;
+  worker.breaksToday = (worker.breaksToday ?? 0) + 1;
+  const helper = cover.id && workerById(s, cover.id);
+  if (from && helper && helper.role === 'cashier') { helper.station = from; helper.coveringFor = worker.id; walkTo(s, helper, spotFor(s, helper), events); }
+  // To the rest spot by the staff door if it can be reached; otherwise they rest where they are.
+  const w = s.walkers.find(x => x.id === worker.walker);
+  if (w && !routeTo(gridFor(s.layout), w, REST_SPOT).ok) w.route = [];
+  events.push({ type: 'breakStarted', worker, auto, station: from, back: BREAK_TIME, cover: cover.by, advice: cover.text });
+}
+// Back to work: to their old checkout if it is free (a cashier who covered steps aside), or free to help.
+function endBreak(s, worker, events) {
+  worker.status = 'idle'; worker.breakLeft = 0;
+  const from = worker.breakFrom; worker.breakFrom = null;
+  const exists = from === 'register' || (from && checkoutsOf(s.layout).some(f => f.id === from));
+  const holder = exists ? (from === 'register' ? registerWorker(s) : laneCashier(s, from)) : null;
+  if (holder && holder.coveringFor === worker.id && holder.status === 'idle' && holder.task == null && !isPossessed(s, holder)) {
+    holder.station = null; holder.coveringFor = null; walkTo(s, holder, spotFor(s, holder), events);
+  }
+  if (exists && !(from === 'register' ? registerWorker(s) : laneCashier(s, from))) worker.station = from;
+  walkTo(s, worker, spotFor(s, worker), events);
+  events.push({ type: 'breakOver', worker, station: worker.station });
+}
+// Auto breaks (on unless turned off): one helper at a time, once a day, when they are getting tired
+// and are not in the middle of a job.
+function autoBreak(s, events) {
+  if (s.closed || !s.rest?.autoBreaks || s.staff.some(onBreak)) return;
+  const w = s.staff.find(w => w.status === 'idle' && w.task == null && !w.dismissPending && !isPossessed(s, w) && (w.breaksToday ?? 0) === 0 && w.energy < AUTO_BREAK_AT
+    && !(w.station && w.station !== 'register' && (s.lanes?.[w.station]?.serving || s.lanes?.[w.station]?.calling)));
+  if (w) beginBreak(s, w, events, true);
+}
+export function setAutoBreaks(s, on) { s.rest.autoBreaks = !!on; return ok([{ type: 'restSettings', rest: { ...s.rest } }]); }
+export function setAutoDaysOff(s, on) { s.rest.autoDaysOff = !!on; return ok([{ type: 'restSettings', rest: { ...s.rest } }]); }
+
+// Who works on a day if this helper has it off. Explains a schedule gap before it happens.
+export function dayOffCover(s, id, day) {
+  const w = teamOf(s).find(x => x.id === id);
+  if (!w) return { by: [], text: '' };
+  const by = teamOf(s).filter(o => o.id !== id && o.role === w.role && o.dayOff !== day).map(o => o.name);
+  const job = w.role === 'cashier' ? 'serve customers' : 'fill shelves';
+  return { by, text: by.length ? by.join(' and ') + (by.length > 1 ? ' will ' : ' will ') + job + ' that day.'
+    : 'Nobody else can ' + job + ' that day. You can ' + (w.role === 'cashier' ? 'serve customers yourself' : 'fetch boxes yourself') + ', hire another ' + (w.role === 'cashier' ? 'cashier' : 'stock clerk') + ', or let things go a bit slower.' };
+}
+// Plan a day off (tomorrow by default, up to a week ahead). One planned day off per helper at a time.
+export function scheduleDayOff(s, id, day = firstPlannableDay(s)) {
+  const w = teamOf(s).find(x => x.id === id);
+  if (!w) return no('That worker has gone home.');
+  const first = firstPlannableDay(s);
+  if (!Number.isInteger(day) || day < first) return no('Days off are planned from tomorrow on.');
+  if (day > first + PLAN_AHEAD - 1) return no('Plan days off up to a week ahead.');
+  if (w.dayOff === day) return no(w.name + ' already has Day ' + day + ' off.');
+  const others = teamOf(s).filter(o => o.id !== id && o.dayOff === day).map(o => o.name);
+  w.dayOff = day;
+  const cover = dayOffCover(s, id, day);
+  return ok([{ type: 'dayOffPlanned', worker: w, day, cover: cover.by, advice: cover.text, alsoOff: others }]);
+}
+export function cancelDayOff(s, id) {
+  const w = teamOf(s).find(x => x.id === id);
+  if (!w) return no('That worker has gone home.');
+  if (w.dayOff == null) return no(w.name + ' has no day off planned.');
+  if (s.away.includes(w)) return no(w.name + ' is already having today off.');
+  const day = w.dayOff; w.dayOff = null;
+  return ok([{ type: 'dayOffCancelled', worker: w, day }]);
 }
