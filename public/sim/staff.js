@@ -2,6 +2,7 @@
 // Workers are people in the shop with a role, a trait and a station. Jobs are tasks that
 // a worker with the right role claims; a task can only be claimed by one worker at a time.
 import { seedFrom } from './rng.js';
+import { restSpeed } from './rest.js';
 
 export const ROLES = {
   cashier: { name: 'Cashier', emoji: '🧾', wage: 1200 },
@@ -28,9 +29,10 @@ export const IDLE_SPOTS = [{ x: -5.5, z: -6.2 }, { x: -4.4, z: -6.2 }, { x: -3.3
 
 export const isCheered = (s, w) => (w.cheerUntil ?? -1) > s.time;
 // Upgrades (issue #15): sneakers speed every helper up 15%, the fast scanner makes serving 30% faster.
-export const walkSpeedOf = (s, w) => (TRAITS[w.trait]?.walk ?? 1) * (isCheered(s, w) ? CHEER_BOOST : 1) * (s.owned?.includes('sneakers') ? 1.15 : 1);
-export const serveSpeedOf = (s, w) => (TRAITS[w.trait]?.serve ?? 1) * (isCheered(s, w) ? CHEER_BOOST : 1) * (s.owned?.includes('scanner') ? 1.3 : 1);
-export const stockSpeedOf = (s, w) => TRAITS[w.trait]?.stock ?? 1;
+// Tired helpers (issue #31) work a little slower: see restSpeed in rest.js.
+export const walkSpeedOf = (s, w) => restSpeed(w) * (TRAITS[w.trait]?.walk ?? 1) * (isCheered(s, w) ? CHEER_BOOST : 1) * (s.owned?.includes('sneakers') ? 1.15 : 1);
+export const serveSpeedOf = (s, w) => restSpeed(w) * (TRAITS[w.trait]?.serve ?? 1) * (isCheered(s, w) ? CHEER_BOOST : 1) * (s.owned?.includes('scanner') ? 1.3 : 1);
+export const stockSpeedOf = (s, w) => restSpeed(w) * (TRAITS[w.trait]?.stock ?? 1);
 
 // ---- Job interviews and pay agreements (issue #30, Mia's idea) ----
 // A candidate's answers come from their trait (what they are good at, which is also what makes them

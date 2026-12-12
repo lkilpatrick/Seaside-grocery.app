@@ -11,6 +11,7 @@ import { AUTO_SERVE_TIME, HELPER_NAME, no, ok } from './shared.js';
 import { routeQueue } from './shoppers.js';
 import { sendHome } from './workers.js';
 
+// Opens the register for the first shopper in line. Reopening after Back keeps the
 // same payment, so a child cannot reroll an awkward cash amount.
 export function openCheckout(s, { payment } = {}) {
   const me = workerById(s, s.possessed);
@@ -118,6 +119,7 @@ export function finalizeSale(s, laneId = null) {
   if (t.sales >= dayGoal(s)) { s.dayDone = true; events.push({ type: 'dayComplete' }); }
   return ok(events);
 }
+
 
 // ---- Extra checkouts ----
 // Each extra checkout has its own cashier, who serves on their own. They call the next person in

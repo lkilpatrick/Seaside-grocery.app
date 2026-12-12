@@ -1,4 +1,4 @@
-import { objectiveText, checkoutsOf, laneSpots, laneCashier, WALK_SPEED, BUILD_GRID, PRODUCTS, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, pickStarter, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress, walkSpeedOf, POSSESS_BOOST, priceOf, priceRange, reactionTo, REACTION, PRICE_STEP, WAGE_PER_MINUTE, itemPrice, currentObjective, toolShown, GUIDE_COLORS, GUIDE_HATS, shellsFor, modifiers, REP_WEIGHTS, decorCount, STAFF_DOOR, STORE_SPOT, STORE_REACH, ALERT_AT, fixtures, fixtureById, fixtureForProduct, stockOf, shelfPorts, slotsOfFixture, fixtureRect, sizeOf, FIXTURE_KINDS, FLOOR, PLOTS, PLOT_IDS, WORLD, onFloor, DECOR, decorShown, wallSegments, SUPPLIER, DELIVERY_TIME, openOrders } from './sim/index.js';
+import { objectiveText, checkoutsOf, laneSpots, laneCashier, WALK_SPEED, BUILD_GRID, PRODUCTS, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, pickStarter, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress, walkSpeedOf, POSSESS_BOOST, priceOf, priceRange, reactionTo, REACTION, PRICE_STEP, WAGE_PER_MINUTE, itemPrice, currentObjective, toolShown, GUIDE_COLORS, GUIDE_HATS, shellsFor, modifiers, REP_WEIGHTS, decorCount, STAFF_DOOR, STORE_SPOT, STORE_REACH, ALERT_AT, fixtures, fixtureById, fixtureForProduct, stockOf, shelfPorts, slotsOfFixture, fixtureRect, sizeOf, FIXTURE_KINDS, FLOOR, PLOTS, PLOT_IDS, WORLD, onFloor, DECOR, decorShown, wallSegments, SUPPLIER, DELIVERY_TIME, openOrders, moodOf, energyOf, onBreak, WARNINGS, BREAK_TIME } from './sim/index.js';
 import { setupSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
 import { setupLook } from './render/look.js';
@@ -9,7 +9,6 @@ import { createDecor } from './render/decor.js';
 import { createPeople } from './render/people.js';
 import { createSky } from './render/sky.js';
 import { shouldShow, showWhatsNew } from './whats-new.js';
-import { el } from './ui/dom.js';
 import { createBuildMode } from './ui/build-mode.js';
 import { createOrders } from './ui/orders.js';
 import { createStaffRoom } from './ui/staff-room.js';
@@ -351,8 +350,9 @@ function staffTag(worker){
   if(worker.status==='leaving')return '👋 '+worker.name;
   if(sv?.worker===worker.id)return '🧾 '+worker.name+': serving';
   if(worker.status==='arriving')return '🚶 '+worker.name;
+  if(onBreak(worker))return '☕ '+worker.name+': break';
   if(worker.carrying)return '📦 '+worker.name;
-  return (worker.cheerUntil>S.time?'✨ ':ROLES[worker.role].emoji+' ')+worker.name;
+  return (worker.cheerUntil>S.time?'✨ ':worker.energy<35?'🪫 ':ROLES[worker.role].emoji+' ')+worker.name;
 }
 // Staff appear without an event (they are already at work when the day starts), so the view checks for them.
 function syncStaffMeshes(){
@@ -777,6 +777,13 @@ function onEvent(e){
     case 'staffAssigned':case 'workerDropped':toast(e.worker.name+(e.station==='register'?' is on the register now.':' is free now.'));persist();break;
     case 'staffLeaving':toast(e.afterTask?e.worker.name+' will finish this customer, then wave goodbye.':e.worker.name+' waves goodbye. 👋',2200);{const m=people.get(e.worker.walker);if(m)m.wave=2;}persist();break;
     case 'staffRenamed':persist();break;
+    // Breaks and days off (issue #31).
+    case 'breakStarted':{toast((e.auto?'☕ '+e.worker.name+' is getting tired and takes a short break. ':'☕ '+e.worker.name+' is taking a break. ')+'Back in '+e.back+' seconds. '+(e.station||e.worker.role==='clerk'?e.advice:''),3200);const m=people.get(e.worker.walker);if(m)m.wave=.8;break;}
+    case 'breakOver':toast('💪 '+e.worker.name+' is back from their break'+(e.station==='register'?' and on the register.':e.station?' and on their checkout.':'.'),2200);break;
+    case 'restWarning':{const m=people.get(e.worker.walker);if(m)say(m,WARNINGS[e.kind].icon+' '+WARNINGS[e.kind].say);toast(e.worker.name+': “'+WARNINGS[e.kind].say+'” '+WARNINGS[e.kind].fix,3200);break;}
+    case 'dayOffPlanned':toast('🏖️ '+e.worker.name+' has Day '+e.day+' off. '+e.advice,3200);persist();break;
+    case 'dayOffCancelled':toast(e.worker.name+' will work on Day '+e.day+' after all.');persist();break;
+    case 'restSettings':persist();break;
     case 'cheered':{const m=people.get(e.worker.walker);if(m)m.wave=.8;chime([988,1319,1568],'sine',.08);toast('Go, '+e.worker.name+'! ✨ Super speed for 10 seconds.');break;}
     case 'staffAlert':toast(e.reason,2600);tone(false);break;
     case 'possessed':break;
@@ -789,7 +796,7 @@ function onEvent(e){
 // Values made later or that change (the manager camera, the view mode) are passed as getters.
 const dayEnd=createDayEnd({$,canvas,cam,EYE,say,disposeCustomer,touchMode,S,simClock,people,owned,persist,run,chime,refresh,toast,confetti,clearInput});
 const {endDay}=dayEnd;
-const staffRoom=createStaffRoom({$,S,simClock,people,run,pellySays,refresh,toast,clearInput,clampTarget,updateCutaway,select,get mgr(){return mgr;}});
+const staffRoom=createStaffRoom({$,S,simClock,people,run,tone,pellySays,refresh,toast,clearInput,clampTarget,updateCutaway,select,get mgr(){return mgr;}});
 const {closeStaff}=staffRoom;
 const orders=createOrders({$,node,products,S,simClock,persist,run,tone,cardboardBox,pellySays,refresh,toast,clearInput});
 const {isUnlocked,orderLabel,renderOrders,openOrders_,closeOrders,showDelivery}=orders;
@@ -1098,9 +1105,10 @@ function renderSelection(){
     const role=ROLES[worker.role],trait=TRAITS[worker.trait],sv=S.register.serving;
     title=role.emoji+' '+worker.name;
     const laneNo=id=>checkoutsOf(S.layout).findIndex(f=>f.id===id)+2,lane=worker.station&&worker.station!=='register'?S.lanes?.[worker.station]:null;
-    const doing=sv?.worker===worker.id?'Serving '+(shopperById(S,sv.shopper)?.name??'a customer'):lane?.serving?'Serving '+(shopperById(S,lane.serving.shopper)?.name??'a customer')+' at checkout '+laneNo(worker.station):worker.status==='arriving'?'Walking in':worker.station==='register'?'At the register':worker.station?'At checkout '+laneNo(worker.station):worker.role==='clerk'?clerkDoing(worker):'Free to help';
-    text=role.name+' · '+trait.name+': '+trait.desc+' · '+doing;
-    actions.append(cardButton('🎮 Take control',()=>takeControl(worker.id),worker.status!=='leaving'&&!S.checkout?.open,true));
+    const doing=onBreak(worker)?'☕ On a break, back in '+Math.ceil(worker.breakLeft)+' seconds':sv?.worker===worker.id?'Serving '+(shopperById(S,sv.shopper)?.name??'a customer'):lane?.serving?'Serving '+(shopperById(S,lane.serving.shopper)?.name??'a customer')+' at checkout '+laneNo(worker.station):worker.status==='arriving'?'Walking in':worker.station==='register'?'At the register':worker.station?'At checkout '+laneNo(worker.station):worker.role==='clerk'?clerkDoing(worker):'Free to help';
+    text=role.name+' · '+trait.name+': '+trait.desc+' · '+doing+' · '+moodOf(worker).face+' '+moodOf(worker).word+' · '+energyOf(worker).icon+' '+energyOf(worker).word;
+    actions.append(cardButton('🎮 Take control',()=>takeControl(worker.id),worker.status!=='leaving'&&!S.checkout?.open&&!onBreak(worker),true));
+    actions.append(cardButton(onBreak(worker)?'☕ On a break':'☕ Break now',()=>{const r=run('startBreak',worker.id);if(!r.ok){toast(r.reason);tone(false);}},!onBreak(worker)&&!S.closed));
     actions.append(cardButton('✨ Cheer',()=>{const r=run('cheer',worker.id);if(!r.ok)toast(r.reason);},S.time>=worker.cheerReadyAt));
     if(worker.role==='cashier'){
       const put=(st,label)=>actions.append(cardButton(label,()=>{const r=run('assignStation',worker.id,st);if(!r.ok){toast(r.reason);tone(false);}}));

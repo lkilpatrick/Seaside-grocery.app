@@ -130,7 +130,6 @@ export function undo(s) {
   return ok([{ type: 'returned', slotId: last.slotId, product: last.product, shopper: sh }]);
 }
 
-// Opens the register for the first shopper in line. Reopening after Back keeps the
 
 function freeSlotFor(s, product, taken) {
   const empty = emptySet(s);

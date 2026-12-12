@@ -12,7 +12,7 @@ Everything is local-first: no account, no server, nothing personal. The shop liv
 | `seaside-practice-v1` | Practice stickers on the home page |
 
 ## When the shop is saved
-- At the end of every day, and after each committed choice that spends or changes the shop: ordering or cancelling stock, a delivery arriving, hiring, assigning or dismissing staff, renaming, prices, building, buying a plot, upgrades, guide steps.
+- At the end of every day, and after each committed choice that spends or changes the shop: ordering or cancelling stock, a delivery arriving, hiring, assigning or dismissing staff, planning or cancelling a day off, the Auto breaks and Plan days off switches, renaming, prices, building, buying a plot, upgrades, guide steps.
 - Money and stock are **banked at day boundaries** (`banked`, `bankedStock`). Orders are paid from banked money straight away and deliveries add to banked stock as they arrive, so they are never lost or repeated by a reload. Sales, half-done checkouts, tasks, task claims, reservations, boxes in hands and walking people are mid-day state and are **not** saved: a reload restarts the day from the banked shop, so nothing is settled twice and no stale claim comes back. There is no offline catch-up.
 - The pause state is not saved (the game opens playing in manager view). Settings are saved separately.
 

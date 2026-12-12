@@ -3,8 +3,10 @@ import { money } from '../catalog.js';
 import { dailyWage, wageOf } from '../economy.js';
 import { DOOR, checkoutsOf, laneSpots } from '../layout.js';
 import { COLS, ROWS, cellCenter, gridFor, routeTo, toCell, walkable } from '../nav.js';
+import { onBreak, rest, restOf } from '../rest.js';
 import { CASHIER_SPOT, CHEER_COOLDOWN, CHEER_TIME, IDLE_SPOTS, QUESTIONS, REQUIRED_QUESTIONS, ROLES, answerOf, claimTask, finishTask, isPossessed, laneCashier, nextTaskFor, registerWorker, releaseTask, serveSpeedOf, staffLimit, startTask, taskById, walkSpeedOf, workerById } from '../staff.js';
-import { itemPrice, shopperById } from '../state.js';
+import { itemPrice, shopperById, teamOf } from '../state.js';
+import { endBreak, onBreakText } from './breaks.js';
 import { releaseLane } from './checkout.js';
 import { dropBox, returnBox, stepClerk } from './restock.js';
 import { AUTO_SERVE_TIME, no, ok } from './shared.js';
@@ -23,7 +25,7 @@ export function walkTo(s, worker, spot, events) {
   return r.ok;
 }
 // Stops whatever the worker is doing. A customer being served goes back to the front of the line.
-function interrupt(s, worker, events) {
+export function interrupt(s, worker, events) {
   if (worker.station && worker.station !== 'register') { const lane = s.lanes?.[worker.station]; if (lane?.serving || lane?.calling) releaseLane(s, worker.station, events); }
   const reg = s.register;
   if (reg.serving?.worker === worker.id) {
@@ -51,6 +53,12 @@ export function sendHome(s, worker) {
 // One worker's step: walk, arrive, and (for a cashier at the register) claim and start serving jobs.
 export function stepWorker(s, worker, dt, events) {
   const w = s.walkers.find(x => x.id === worker.walker);
+  if (worker.status === 'break') {
+    rest(worker, dt);
+    worker.breakLeft = Math.max(0, worker.breakLeft - dt);
+    if (worker.breakLeft === 0) endBreak(s, worker, events);
+    return;
+  }
   if (!w || worker.status === 'leaving' || isPossessed(s, worker)) return;
   w.speed = walkSpeedOf(s, worker);
   const arrived = !w.route.length;
@@ -94,11 +102,12 @@ export function hire(s, candidateId, { role } = {}) {
   if (!interviewDone(s, c)) return no('Interview ' + c.name + ' first: ask what they are best at and how they want to be paid.');
   role = role ?? c.role;
   if (!ROLES[role]) return no('Choose a job for ' + c.name + '.');
-  if (s.staff.filter(w => w.status !== 'leaving').length >= staffLimit(s)) return no('Your shop has room for ' + staffLimit(s) + ' staff.');
+  if (teamOf(s).length >= staffLimit(s)) return no('Your shop has room for ' + staffLimit(s) + ' staff.');
   if (s.cash < dailyWage(role)) return no('Keep at least ' + money(dailyWage(role)) + ' for ' + c.name + "'s wages.");
   const w = { id: s.nextWalker++, role: 'staff', state: 'walk', x: DOOR.x, z: DOOR.z, heading: 0, route: [], speed: 1 };
   s.walkers.push(w);
-  const worker = { id: 's' + s.nextStaffId++, name: c.name, role, trait: c.trait, pay: c.pay, hiredDay: s.day, owed: 0, station: role === 'cashier' ? freeStation(s) : null, starter: false, look: c.look, walker: w.id, status: 'arriving', task: null, cheerUntil: -1, cheerReadyAt: 0, shift: 0 };
+  const worker = { id: 's' + s.nextStaffId++, name: c.name, role, trait: c.trait, pay: c.pay, hiredDay: s.day, owed: 0, station: role === 'cashier' ? freeStation(s) : null, starter: false, look: c.look, walker: w.id, status: 'arriving', task: null, cheerUntil: -1, cheerReadyAt: 0, shift: 0,
+    ...restOf({}, s.day), breaksToday: 0, workedToday: 0, breakLeft: 0, breakFrom: null, dayStartEnergy: 100 };
   s.staff.push(worker);
   s.candidates = s.candidates.filter(x => x !== c);
   const { [c.id]: _done, ...rest } = s.interviews; s.interviews = rest;
@@ -116,6 +125,7 @@ function freeStation(s) {
 export function assignStation(s, id, station) {
   const worker = workerById(s, id);
   if (!worker || worker.status === 'leaving') return no('That worker has gone home.');
+  if (onBreak(worker)) return no(onBreakText(worker));
   const lane = station && station !== 'register' ? s.layout.fixtures.find(f => f.id === station && f.kind === 'checkout') : null;
   if (station !== null && station !== 'register' && !lane) return no('Unknown station.');
   if (station === worker.station) return no(worker.name + (station === 'register' ? ' is already on the register.' : station ? ' is already on that checkout.' : ' is already free.'));
@@ -126,7 +136,7 @@ export function assignStation(s, id, station) {
   }
   const events = [];
   interrupt(s, worker, events);
-  worker.station = station;
+  worker.station = station; worker.coveringFor = null;
   walkTo(s, worker, spotFor(s, worker), events);
   events.push({ type: 'staffAssigned', worker, station });
   return ok(events);
@@ -145,6 +155,7 @@ function nearestOpen(grid, x, z) {
 export function dropWorker(s, id, x, z) {
   const worker = workerById(s, id);
   if (!worker || worker.status === 'leaving') return no('That worker has gone home.');
+  if (onBreak(worker)) return no(onBreakText(worker));
   const grid = gridFor(s.layout), w = s.walkers.find(v => v.id === worker.walker);
   const nearRegister = Math.hypot(x - CASHIER_SPOT.x, z - CASHIER_SPOT.z) < 1.6;
   let spot = null, station = null;
@@ -188,6 +199,9 @@ export function renameWorker(s, id, name) {
 
 // Say goodbye: they finish serving the current customer first, then wave and walk out.
 export function dismiss(s, id) {
+  // A helper having the day off can be said goodbye to as well; anything they are owed is paid at closing.
+  const away = s.away.find(w => w.id === id);
+  if (away) { s.away = s.away.filter(w => w !== away); if (away.owed) s.wagesDue += away.owed; return ok([{ type: 'staffLeaving', worker: away, afterTask: false, away: true }]); }
   const worker = workerById(s, id);
   if (!worker || worker.status === 'leaving') return no('That worker has already gone home.');
   const events0 = [];
@@ -208,6 +222,7 @@ export function possess(s, id) {
   if (!worker || worker.status === 'leaving') return no('That worker has gone home.');
   if (s.checkout?.open) return no('Finish the checkout first.');
   if (isPossessed(s, worker)) return no('You are already ' + worker.name + '.');
+  if (onBreak(worker)) return no(onBreakText(worker));
   const events = [];
   const other = workerById(s, s.possessed);
   if (other) endPossession(s, other, events, 'switched');
@@ -219,7 +234,7 @@ export function possess(s, id) {
   events.push({ type: 'possessed', worker });
   return ok(events);
 }
-function endPossession(s, worker, events, reason) {
+export function endPossession(s, worker, events, reason) {
   s.possessed = null;
   events.push({ type: 'possessionEnded', worker, reason });
 }

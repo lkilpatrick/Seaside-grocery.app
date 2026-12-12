@@ -7,6 +7,15 @@ Every version of Seaside Groceries, newest first. The game shows a short "What's
 - **Play offline:** Babylon.js now comes with the game (`public/vendor/`) instead of from another website, and after the first visit a service worker keeps the whole game on the device, so it opens without internet.
 - **Under the hood:** the README is now a short guide, and this changelog holds the release notes. `public/sim/commands.js` is split into one file per part of the shop in `public/sim/commands/`, and build mode, ordering, the staff room and the end of day moved out of `public/game.js` into `public/ui/`. Nothing changes in the game.
 
+## 0.35.0 · Breaks and days off (Mia's idea)
+
+Helpers need rest too. Look after your team as well as your customers.
+- **Energy and happiness:** every helper (Pip too) has energy and happiness, shown in the Staff room as words and icons (😊 Happy, 🙂 Okay, 😟 Unhappy; ⚡ Full of energy, 🔋 A bit tired, 🪫 Tired). Working uses energy. A tired helper works a little slower and says "I could use a break."
+- **Breaks:** tap ☕ Break now in the Staff room or on a helper's card. A customer being served goes back to the front of the line, a box goes back to the storeroom, and if another cashier is free they look after the register. The helper rests by the Staff only door for 20 seconds, then goes back to their job. **Auto breaks** (on to start with) sends one tired helper at a time on a short break once a day. Breaks are paid.
+- **Days off:** tap 🏖️ Day off to give a helper tomorrow off. Before you do, the Staff room says who will cover, or that nobody else can (so you serve customers yourself, hire someone, or accept a slower day). On their day off the helper stays home and comes back the next day full of energy and happier. **Plan days off for me** (off to start with) does this for whoever has worked the longest. Days off are not paid, but paydays still happen on them.
+- **Looking after people:** a day with a break makes a helper a bit happier; a long day without one, or more than six days in a row without a day off, makes them a bit unhappier. They warn you first ("I haven't had a day off in a while", "I'm thinking about leaving"), at most once a day each. Only after sustained neglect, and after warning you on two earlier days, does a helper decide to leave at closing time. Their pay is settled in full and the day report says why and how to prevent it. Pip never leaves.
+- New helpers and helpers from older saves start rested, with a two-day grace period.
+
 ## 0.34.0 · Pick your shop
 
 - **26 products** (up from 10): carrots, tomatoes, strawberries, lemons, pineapple, watermelon, croissants, donuts, cupcakes, cookies, cheese, eggs, soda and honey, plus coconuts with the Seaside annex and mussels with the Dock storage. Each has its own Kenney model.

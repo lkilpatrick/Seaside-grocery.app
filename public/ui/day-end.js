@@ -1,8 +1,10 @@
 // End of day: stars, the tip jar, the money story and the upgrade shop.
-import { UPGRADES, money, dayGoal, workerById } from '../sim/index.js';
+import { UPGRADES, money, dayGoal, workerById, WARNINGS } from '../sim/index.js';
+import { el } from './dom.js';
 
 export function createDayEnd(deps){
 const {$,canvas,cam,EYE,say,disposeCustomer,touchMode,S,simClock,people,owned,persist,run,chime,refresh,toast,confetti,clearInput}=deps;
+// ---- End of day: stars, the tip jar and the upgrade shop ----
 function endDay(){
   if(!$('day-panel').hidden)return;
   const r=run('closeDay');if(!r.ok)return;
@@ -34,6 +36,10 @@ function renderMoneyStory(s){
   for(const p of s.payday||[])msg.textContent+=' 💰 Payday for '+p.name+': '+money(p.amount)+'!';
   if(s.owedLater>0)msg.textContent+=' The team has earned '+money(s.owedLater)+' that will be paid on their paydays.';
   story.append(msg);
+  // How the team feels (issue #31): warnings with what to do, and anyone who decided to leave.
+  for(const n of s.staffNotes||[]){const d=el('p','advice team-note',WARNINGS[n.kind].icon+' '+n.name+': “'+WARNINGS[n.kind].say+'” '+WARNINGS[n.kind].fix);story.append(d);}
+  for(const q of s.quits||[])story.append(el('p','advice team-note quit','👋 '+q.name+' decided to leave: they worked too many tiring days without breaks or a day off. Their pay is all settled. Next time, give helpers a break each day and a day off every week, and they will stay happy.'));
+  if(s.autoDayOff)story.append(el('p','advice team-note','🏖️ '+s.autoDayOff.name+' has tomorrow off to rest.'));
   const det=document.createElement('details');det.className='money-details';const sum=document.createElement('summary');sum.textContent='Grown-up details';det.append(sum);
   const rows=[['Money at the start of the day',s.startCash,'start'],['Sales','+'+money(s.earn),'Money customers paid'],['Cost of the things we sold',(s.cogs?'−':'')+money(s.cogs),'What those things cost us from Harbor Wholesale'],['Gross profit',s.gross,'Sales minus what the things cost'],['Tips','+'+money(s.tips),'Thank-yous from happy customers'],...(s.guide?[['Gifts from your guide','+'+money(s.guide),'Rewards for learning something new']]:[]),['Wages',(s.todayWages?'−':'')+money(s.todayWages),'Paid to helpers for their time today'+(s.wages!==s.todayWages?' ('+money(s.wages)+' paid now)':'')],['Operating profit',s.operating,'What the shop really earned today'],['Stock bought',(s.supplies?'−':'')+money(s.supplies),"Cash spent on boxes. Not a cost yet: it's still on the shelves"],['Building and upgrades',(s.building+s.upgrades?'−':'')+money(s.building+s.upgrades),'Things the shop keeps'],['Money at the end of the day',s.endCash,'end']];
   rows.push(['Profit today',s.operating,'Sales and tips, minus what the things cost and today\'s wages']);

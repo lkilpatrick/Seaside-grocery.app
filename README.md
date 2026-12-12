@@ -2,14 +2,14 @@
 
 A 3D seaside shop game for kids, designed with Mia. You run a little grocery by the beach: help shoppers find what they need, do the checkout math, hire helpers, order stock, build shelves and grow the shop room by room. All the money is pretend.
 
-Play it at [seaside-grocery.app](https://seaside-grocery.app). Current version: **0.34.0 · Pick your shop**. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+Play it at [seaside-grocery.app](https://seaside-grocery.app). Current version: **0.35.0 · Breaks and days off**. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## How to play
 
 - **Manager view** (the start): look down into the shop. Tap a shelf to hand a shopper what they want, tap the register to serve, tap a helper to cheer them on or move them. Drag to pan, pinch or scroll to zoom.
 - **Walk in** to see the shop in first person (WASD or arrows, drag to look, E or Interact near shelves and the register). On a phone or tablet, use the on-screen stick.
 - **The checkout math** is the heart of the game: add up a card payment, or work out the change from a cash note. Right first time earns the best tips and a streak.
-- **Run the shop:** hire and interview staff, turn on Auto serve, order boxes from Harbor Wholesale, set prices, build shelves and checkouts, buy new rooms and earn up to 5 🐚 seashells.
+- **Run the shop:** hire and interview staff, give them breaks and days off, turn on Auto serve, order boxes from Harbor Wholesale, set prices, build shelves and checkouts, buy new rooms and earn up to 5 🐚 seashells.
 - **Pelly the pelican** guides new managers step by step. The home page also has a practice mode for the math, with no timer.
 
 The game saves itself in the browser at the end of each day. Settings can save a "shop postcard" file to move a shop to another device. There are no accounts, ads or tracking.
@@ -26,7 +26,7 @@ Then open http://localhost:8000/. Babylon.js is served from `public/vendor/`, so
 
 The game is a static site in `public/`, with no build step.
 
-- `public/sim/`: every rule and number, as plain JavaScript with no 3D engine. All state lives in `state.js`, and every change goes through a command in `sim/commands/` (one file per part of the shop: shoppers, checkout, the day, workers, restocking, building, the guide). `sim/commands.js` lists them all.
+- `public/sim/`: every rule and number, as plain JavaScript with no 3D engine. All state lives in `state.js`, and every change goes through a command in `sim/commands/` (one file per part of the shop: shoppers, checkout, the day, workers, breaks, restocking, building, the guide). `sim/commands.js` lists them all.
 - `public/game.js`: the Babylon.js scene, the game loop, input and the glue between the view and the simulation.
 - `public/render/`: scene modules (walls, the outside, decor, people, sky, the drawn look, models).
 - `public/vendor/`: Babylon.js 7.54.3, and `public/sw.js`: the offline cache.
