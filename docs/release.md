@@ -54,6 +54,18 @@ Measured in headless Chromium with SwiftShader (software WebGL) at 1280×800. **
   - The home page now prefetches Babylon.js and the loader, so tapping Play starts with them already cached.
 - **Simulation:** ten full days (about 10,000 ticks of 0.1 s, with all the checks) run in about half a second in Node, so a tick costs roughly 0.05 ms.
 
+### Offline and load time (Babylon.js vendored, service worker)
+Measured in headless Chromium with SwiftShader at 1280×800, served with Brotli like Cloudflare (`.glb` uncompressed), time from opening `game.html` until the shop is open and drawing. **Emulated, not a real phone**: on this 4-core cloud machine the game itself takes about 5.4 s to open even with no network at all, because software WebGL does the GPU's work on the CPU (it was the same before this change).
+
+| | Before (Babylon.js from the CDN) | After, first visit | After, return visit |
+|---|---:|---:|---:|
+| 4G (10 Mbps, 40 ms) | 10.8 s | 10.9 s | 5.4 s, nothing downloaded |
+| Slow 4G (1.6 Mbps, 150 ms) | 35.1 s | 36.0 s | 5.4 s, nothing downloaded |
+| Offline | does not open | does not open | opens |
+
+- The first visit is unchanged: about 6 MB (Babylon.js about 1 MB compressed, the 3D models most of the rest, as `.glb` is not compressed). The service worker starts caching only after the shop has opened, so it does not slow it down.
+- Return visits and the Home Screen app load everything from the device, so the network no longer counts. On a real phone the remaining time is the game starting up on a real GPU.
+
 ### Long session (expanded shop)
 10 switches between manager and walk view, 5 rounds of taking control of Pip and returning, 3 background and foreground events, 20 more seconds of play, then 3 reloads:
 - Character animation groups and skeletons stay at 5 and 2 per person on screen (25 and 10 for 5 people before, 35 and 14 for 7 people after).
@@ -91,7 +103,7 @@ The site is static, deployed by Cloudflare from `main`.
 
 ## Known limitations
 - No real-device test yet. Performance numbers are from software rendering.
-- First load needs an internet connection (the CDN). Babylon.js is not vendored or cached offline (no service worker).
+- The very first visit needs an internet connection. After that the game opens offline (see docs/architecture.md, Offline).
 - Safari may clear a website's saves after 7 days without a visit, unless the game is on the Home Screen. Postcards are the backup.
 - T-shirt and sunscreen are still drawn shapes (no matching Kenney model).
 
