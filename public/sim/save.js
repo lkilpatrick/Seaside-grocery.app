@@ -32,7 +32,12 @@ export function validateProgress(p) {
       .slice(0, MAX_STAFF + 1)
       .map(w => ({ id: w.id, name: String(w.name ?? 'Helper').slice(0, 14) || 'Helper', role: w.role, trait: w.trait, station: w.role === 'cashier' && (w.station === 'register' || /^checkout\d+$/.test(w.station ?? '')) ? w.station : null, starter: !!w.starter, look: isInt(w.look) ? w.look : 0,
         // A weekly or monthly pay agreement (issue #30). Older workers have none and keep being paid daily.
-        ...(PAY[w.pay] && !w.starter ? { pay: w.pay, hiredDay: isInt(w.hiredDay, 1) ? w.hiredDay : 1, owed: isInt(w.owed) ? w.owed : 0 } : {}) })) : undefined,
+        ...(PAY[w.pay] && !w.starter ? { pay: w.pay, hiredDay: isInt(w.hiredDay, 1) ? w.hiredDay : 1, owed: isInt(w.owed) ? w.owed : 0 } : {}),
+        // Rest (issue #31). Older helpers have none: they start rested and happy, with a grace period.
+        ...(isInt(w.mood) ? { energy: isInt(w.energy) ? Math.min(100, w.energy) : 100, mood: Math.min(100, w.mood), daysWorked: isInt(w.daysWorked) ? Math.min(999, w.daysWorked) : 0,
+          dayOff: isInt(w.dayOff, 1) ? w.dayOff : null, graceUntil: Number.isInteger(w.graceUntil) ? w.graceUntil : 0,
+          warnings: Array.isArray(w.warnings) ? w.warnings.filter(x => x && typeof x.kind === 'string' && isInt(x.day)).slice(-12).map(x => ({ day: x.day, kind: x.kind })) : [] } : {}) })) : undefined,
+    rest: p.rest && typeof p.rest === 'object' ? { autoBreaks: p.rest.autoBreaks !== false, autoDaysOff: p.rest.autoDaysOff === true } : undefined,
     interviews: p.interviews && typeof p.interviews === 'object' && !Array.isArray(p.interviews)
       ? Object.fromEntries(Object.entries(p.interviews).filter(([id, qs]) => /^c\d+-\d$/.test(id) && Array.isArray(qs)).slice(0, 6)
         .map(([id, qs]) => [id, [...new Set(qs.filter(q => QUESTIONS[q]))]])) : undefined,

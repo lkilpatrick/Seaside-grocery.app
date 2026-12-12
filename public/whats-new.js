@@ -1,9 +1,10 @@
 // A short "What's new" card, shown once after the game updates (issue #20).
 // New players never see it: there is nothing "new" on your first day.
-export const RELEASE = '0.34.0';
+export const RELEASE = '0.35.0';
 export const WHATS_NEW = {
   title: "What's new in your shop",
   items: [
+    ['☕', "Mia's idea: helpers need breaks and days off! See how happy and rested your team is in Staff, tap Break now or give someone a day off. Look after them, or they might decide to leave."],
     ['🛒', '26 things to sell, and every new shop starts with three surprise shelves. Add up to three more of your choice: will yours be a fruit stand, a bakery or a deli?'],
     ['🌅', 'The light follows the clock: a fresh morning, a sunny midday and a golden sunset at closing time.'],
     ['👒', 'Shoppers in sun hats, caps and sunglasses, and some bring their kids along.'],

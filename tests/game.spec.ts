@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.34.0 · Pick your shop')).toBeVisible();
+  await expect(page.getByText('Version 0.35.0 · Breaks and days off')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -1739,4 +1739,91 @@ test.describe('offline', () => {
     expect(errors).toEqual([]);
     expect(offsite).toEqual([]);
   });
+});
+
+// ---- Breaks and days off (issue #31, Mia's idea) ----
+async function seedTeam(page: Page) {
+  const rested = { energy: 100, mood: 80, daysWorked: 5, graceUntil: 0, warnings: [] };
+  const save = { version: 2, day: 5, cash: 20000, owned: [], served: 10, best: 2, staffGranted: true, nextStaffId: 2,
+    rest: { autoBreaks: false, autoDaysOff: false },
+    staff: [{ id: 's0', name: 'Pip', role: 'cashier', trait: 'starter', station: 'register', starter: true, ...rested },
+      { id: 's1', name: 'Ravi', role: 'clerk', trait: 'steady', station: null, look: 7, ...rested }] };
+  await page.addInitScript(json => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('seaside-groceries-save-v2', json); sessionStorage.setItem('seeded', '1'); } }, JSON.stringify(save));
+  await page.goto('/game.html?seed=6');
+  await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
+}
+const worker = (page: Page, id: string) => page.evaluate(id => { const s = (window as any).seaside.state(); return s.staff.find((w: any) => w.id === id) ?? null; }, id);
+test('staff schedule: break now, back to the register, a day off with who covers, kept after a reload @mobile', async ({ page }) => {
+  test.setTimeout(150000);
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await seedTeam(page);
+  await page.locator('#staff-btn').click();
+  const roster = page.locator('#staff-roster');
+  // Happiness and energy are words and icons, never only a color.
+  await expect(roster).toContainText('😊 Happy');
+  await expect(roster).toContainText('⚡ Full of energy');
+  const auto = roster.getByRole('button', { name: /Auto breaks: Off/ });
+  await expect(auto).toHaveAttribute('aria-pressed', 'false');
+  const breakBtn = page.getByRole('button', { name: 'Break now for Pip' });
+  const box = await breakBtn.boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  await breakBtn.click();
+  await expect(roster).toContainText('☕ On a break');
+  expect((await worker(page, 's0')).status).toBe('break');
+  expect((await worker(page, 's0')).station).toBe(null);
+  await page.getByRole('button', { name: 'Back to the shop' }).click();
+  // Back at work after the break: on the register again.
+  await expect.poll(async () => (await worker(page, 's0'))?.status, { timeout: 60000 }).not.toBe('break');
+  expect((await worker(page, 's0')).station).toBe('register');
+  // A day off: who covers is shown before it is given.
+  await page.locator('#staff-btn').click();
+  await expect(roster).toContainText('If Pip has Day 6 off');
+  await expect(roster).toContainText('Nobody else can serve customers that day');
+  await page.getByRole('button', { name: 'Give Day 6 off to Pip' }).click();
+  await expect(roster).toContainText('🏖️ Day off on Day 6');
+  await expect(page.getByRole('button', { name: 'Cancel day off for Pip' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to the shop' }).click();
+  // Saved straight away: a reload keeps the plan.
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
+  expect((await worker(page, 's0')).dayOff).toBe(6);
+  // Day 6: Pip stays home, with nobody at the register and no extra body in the shop.
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await page.getByRole('button', { name: /Open Day 6/ }).click();
+  const s = await page.evaluate(() => (window as any).seaside.state());
+  expect(s.away.map((w: any) => w.id)).toEqual(['s0']);
+  expect(s.staff.map((w: any) => w.id)).toEqual(['s1']);
+  await page.locator('#staff-btn').click();
+  await expect(roster).toContainText('🏖️ Day off today · back on Day 7');
+  await page.getByRole('button', { name: 'Back to the shop' }).click();
+  // Day 7: back at work, rested.
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await page.getByRole('button', { name: /Open Day 7/ }).click();
+  const pip = await worker(page, 's0');
+  expect([pip.station, pip.daysWorked]).toEqual(['register', 0]);
+  expect(pip.energy).toBeGreaterThan(95);
+  expect(errors).toEqual([]);
+});
+test('an unhappy helper warns you, and after sustained neglect leaves with their pay settled', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  const save = { version: 2, day: 9, cash: 20000, owned: [], served: 10, best: 2, staffGranted: true, nextStaffId: 3, rest: { autoBreaks: false },
+    staff: [{ id: 's0', name: 'Pip', role: 'cashier', trait: 'starter', station: 'register', starter: true, energy: 90, mood: 35, daysWorked: 5, graceUntil: 0, warnings: [] },
+      { id: 's2', name: 'Nia', role: 'clerk', trait: 'strong', station: null, pay: 'monthly', hiredDay: 2, owed: 900, energy: 90, mood: 6, daysWorked: 9, graceUntil: 0,
+        warnings: [{ day: 7, kind: 'leaving' }, { day: 8, kind: 'leaving' }] }] };
+  await page.addInitScript(json => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('seaside-groceries-save-v2', json); sessionStorage.setItem('seeded', '1'); } }, JSON.stringify(save));
+  await page.goto('/game.html?seed=6');
+  await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
+  await page.locator('#staff-btn').click();
+  await expect(page.locator('#staff-roster')).toContainText('😢 Very unhappy');
+  await page.getByRole('button', { name: 'Back to the shop' }).click();
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  const day = page.locator('#day-stats');
+  await expect(day).toContainText('Nia decided to leave');
+  await expect(day).toContainText('give helpers a break each day and a day off every week');
+  await expect(day).toContainText('Payday for Nia');
+  await expect(day).toContainText('Pip: “I haven\'t had a day off in a while.”');
+  await page.getByRole('button', { name: /Open Day 10/ }).click();
+  const s = await page.evaluate(() => (window as any).seaside.state());
+  expect(s.staff.map((w: any) => w.id)).toEqual(['s0']);
+  expect(errors).toEqual([]);
 });

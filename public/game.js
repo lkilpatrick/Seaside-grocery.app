@@ -1,4 +1,4 @@
-import { objectiveText, checkoutsOf, baseShelvesLeft, laneSpots, laneCashier, staffLimit, MAX_EXTRA_CHECKOUTS, QUESTIONS, REQUIRED_QUESTIONS, STRENGTHS, PAY, answerOf, nextPayday, WALK_SPEED, snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, pickStarter, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,DECOR,decorShown,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE} from './sim/index.js';
+import { objectiveText, checkoutsOf, baseShelvesLeft, laneSpots, laneCashier, staffLimit, MAX_EXTRA_CHECKOUTS, QUESTIONS, REQUIRED_QUESTIONS, STRENGTHS, PAY, answerOf, nextPayday, WALK_SPEED, snapToGrid, cellSizeOf, BUILD_GRID, PRODUCTS, UPGRADES, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, pickStarter, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress,walkSpeedOf,POSSESS_BOOST,priceOf,priceRange,reactionTo,REACTION,PRICE_STEP,wagesSoFar,dailyWage,WAGE_PER_MINUTE,itemPrice,currentObjective,toolShown,GUIDE_COLORS,GUIDE_HATS,shellsFor,modifiers,REP_WEIGHTS,decorCount,STAFF_DOOR,STORE_SPOT,STORE_REACH,ALERT_AT,fixtures,fixtureById,fixtureForProduct,stockOf,shelfPorts,slotsOfFixture,fixtureRect,sizeOf,FIXTURE_KINDS,BUILDABLE,RESERVED,FLOOR,PLOTS,PLOT_IDS,WORLD,onFloor,DECOR,decorShown,floorBounds,wallSegments,SUPPLIER,DELIVERY_TIME,caseCost,marginOf,suggestions,incomingUnits,openOrders,spendable,AUTO_DEFAULT,MAX_CASES_PER_LINE,teamOf,moodOf,energyOf,onBreak,WARNINGS,firstPlannableDay,BREAK_TIME} from './sim/index.js';
 import { setupSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
 import { setupLook } from './render/look.js';
@@ -346,8 +346,9 @@ function staffTag(worker){
   if(worker.status==='leaving')return '👋 '+worker.name;
   if(sv?.worker===worker.id)return '🧾 '+worker.name+': serving';
   if(worker.status==='arriving')return '🚶 '+worker.name;
+  if(onBreak(worker))return '☕ '+worker.name+': break';
   if(worker.carrying)return '📦 '+worker.name;
-  return (worker.cheerUntil>S.time?'✨ ':ROLES[worker.role].emoji+' ')+worker.name;
+  return (worker.cheerUntil>S.time?'✨ ':worker.energy<35?'🪫 ':ROLES[worker.role].emoji+' ')+worker.name;
 }
 // Staff appear without an event (they are already at work when the day starts), so the view checks for them.
 function syncStaffMeshes(){
@@ -772,6 +773,13 @@ function onEvent(e){
     case 'staffAssigned':case 'workerDropped':toast(e.worker.name+(e.station==='register'?' is on the register now.':' is free now.'));persist();break;
     case 'staffLeaving':toast(e.afterTask?e.worker.name+' will finish this customer, then wave goodbye.':e.worker.name+' waves goodbye. 👋',2200);{const m=people.get(e.worker.walker);if(m)m.wave=2;}persist();break;
     case 'staffRenamed':persist();break;
+    // Breaks and days off (issue #31).
+    case 'breakStarted':{toast((e.auto?'☕ '+e.worker.name+' is getting tired and takes a short break. ':'☕ '+e.worker.name+' is taking a break. ')+'Back in '+e.back+' seconds. '+(e.station||e.worker.role==='clerk'?e.advice:''),3200);const m=people.get(e.worker.walker);if(m)m.wave=.8;break;}
+    case 'breakOver':toast('💪 '+e.worker.name+' is back from their break'+(e.station==='register'?' and on the register.':e.station?' and on their checkout.':'.'),2200);break;
+    case 'restWarning':{const m=people.get(e.worker.walker);if(m)say(m,WARNINGS[e.kind].icon+' '+WARNINGS[e.kind].say);toast(e.worker.name+': “'+WARNINGS[e.kind].say+'” '+WARNINGS[e.kind].fix,3200);break;}
+    case 'dayOffPlanned':toast('🏖️ '+e.worker.name+' has Day '+e.day+' off. '+e.advice,3200);persist();break;
+    case 'dayOffCancelled':toast(e.worker.name+' will work on Day '+e.day+' after all.');persist();break;
+    case 'restSettings':persist();break;
     case 'cheered':{const m=people.get(e.worker.walker);if(m)m.wave=.8;chime([988,1319,1568],'sine',.08);toast('Go, '+e.worker.name+'! ✨ Super speed for 10 seconds.');break;}
     case 'staffAlert':toast(e.reason,2600);tone(false);break;
     case 'possessed':break;
@@ -812,6 +820,10 @@ function renderMoneyStory(s){
   for(const p of s.payday||[])msg.textContent+=' 💰 Payday for '+p.name+': '+money(p.amount)+'!';
   if(s.owedLater>0)msg.textContent+=' The team has earned '+money(s.owedLater)+' that will be paid on their paydays.';
   story.append(msg);
+  // How the team feels (issue #31): warnings with what to do, and anyone who decided to leave.
+  for(const n of s.staffNotes||[]){const d=el('p','advice team-note',WARNINGS[n.kind].icon+' '+n.name+': “'+WARNINGS[n.kind].say+'” '+WARNINGS[n.kind].fix);story.append(d);}
+  for(const q of s.quits||[])story.append(el('p','advice team-note quit','👋 '+q.name+' decided to leave: they worked too many tiring days without breaks or a day off. Their pay is all settled. Next time, give helpers a break each day and a day off every week, and they will stay happy.'));
+  if(s.autoDayOff)story.append(el('p','advice team-note','🏖️ '+s.autoDayOff.name+' has tomorrow off to rest.'));
   const det=document.createElement('details');det.className='money-details';const sum=document.createElement('summary');sum.textContent='Grown-up details';det.append(sum);
   const rows=[['Money at the start of the day',s.startCash,'start'],['Sales','+'+money(s.earn),'Money customers paid'],['Cost of the things we sold',(s.cogs?'−':'')+money(s.cogs),'What those things cost us from Harbor Wholesale'],['Gross profit',s.gross,'Sales minus what the things cost'],['Tips','+'+money(s.tips),'Thank-yous from happy customers'],...(s.guide?[['Gifts from your guide','+'+money(s.guide),'Rewards for learning something new']]:[]),['Wages',(s.todayWages?'−':'')+money(s.todayWages),'Paid to helpers for their time today'+(s.wages!==s.todayWages?' ('+money(s.wages)+' paid now)':'')],['Operating profit',s.operating,'What the shop really earned today'],['Stock bought',(s.supplies?'−':'')+money(s.supplies),"Cash spent on boxes. Not a cost yet: it's still on the shelves"],['Building and upgrades',(s.building+s.upgrades?'−':'')+money(s.building+s.upgrades),'Things the shop keeps'],['Money at the end of the day',s.endCash,'end']];
   rows.push(['Profit today',s.operating,'Sales and tips, minus what the things cost and today\'s wages']);
@@ -845,16 +857,19 @@ function startDay(){
 $('next-day').onclick=startDay;
 function renderStaffPanel(){
   const roster=$('staff-roster'),cands=$('staff-candidates');roster.replaceChildren();cands.replaceChildren();
-  const working=S.staff.filter(w=>w.status!=='leaving');
+  const working=S.staff.filter(w=>w.status!=='leaving'),team=teamOf(S);
   const hiring=currentObjective(S)?.id==='hire';
   {const old=$('staff-panel').querySelector('.panel-guide');old?.remove();if(hiring){const g=pellySays(interviewing?'Ask your questions, pick 📦 Stock clerk, then tap Hire.':'Tap Interview to meet someone. We need a 📦 stock clerk!');if(g)$('staff-roster').before(g);}}
-  $('staff-count').textContent=working.length+' of '+staffLimit(S)+' · wages so far today '+money(wagesSoFar(S));
-  for(const w of working){
+  $('staff-count').textContent=team.length+' of '+staffLimit(S)+' · wages so far today '+money(wagesSoFar(S));
+  renderRestSwitches(roster);
+  for(const w of [...working,...S.away]){
     const row=document.createElement('div');row.className='shop-item';
     const icon=document.createElement('span');icon.className='shop-icon';icon.textContent=ROLES[w.role].emoji;
     const text=document.createElement('div');const t=document.createElement('strong');t.textContent=w.name;const d=document.createElement('small');d.textContent=ROLES[w.role].name+' · '+TRAITS[w.trait].name+(w.station==='register'?' · on the register':'')+(w.pay?' · paid '+PAY[w.pay].name.toLowerCase()+': '+money(w.owed??0)+' earned so far, payday on Day '+nextPayday(w,S.day):'');text.append(t,d);
     const b=document.createElement('button');b.type='button';b.textContent='Find';b.setAttribute('aria-label','Find '+w.name);b.onclick=()=>{closeStaff();select({kind:'staff',id:w.id});const m=people.get(w.walker);if(m){mgr.target.x=m.x;mgr.target.z=m.z;clampTarget();updateCutaway();}};
+    if(S.away.includes(w))b.hidden=true;
     row.append(icon,text,b);roster.append(row);
+    renderSchedule(row,text,w);
   }
   if(interviewing&&S.candidates.some(c=>c.id===interviewing)){renderInterview(cands,S.candidates.find(c=>c.id===interviewing),working);return;}
   interviewing=null;
@@ -899,12 +914,42 @@ function renderInterview(box,c,working){
     sumBox.append(el('p',null,'💰 Wages: about '+money(day)+' a day, paid '+PAY[c.pay].name.toLowerCase()+' (about '+money(day*every)+' each payday). First payday: Day '+first+'.'));
     card.append(sumBox);
     const go=el('div','interview-go'),hire=document.createElement('button');hire.type='button';hire.className='primary';hire.textContent='✓ Hire '+c.name+' as '+ROLES[interviewRole].name.toLowerCase();
-    hire.disabled=working.length>=staffLimit(S);if(currentObjective(S)?.id==='hire'&&interviewRole==='clerk')hire.classList.add('guide-glow');
+    hire.disabled=teamOf(S).length>=staffLimit(S);if(currentObjective(S)?.id==='hire'&&interviewRole==='clerk')hire.classList.add('guide-glow');
     hire.onclick=()=>{hire.disabled=true;const r=run('hire',c.id,{role:interviewRole});if(!r.ok){toast(r.reason);hire.disabled=false;return;}interviewing=null;interviewRole=null;toast('Welcome to the team, '+c.name+'!');renderStaffPanel();};
     go.append(hire);card.append(go);
   }
   const back=document.createElement('button');back.type='button';back.textContent='Not today';back.className='interview-back';back.setAttribute('aria-label','Not today: back to job seekers');back.onclick=()=>{interviewing=null;interviewRole=null;renderStaffPanel();};
   card.append(back);box.append(card);
+}
+// The staff schedule (issue #31): breaks and days off, with icons always paired with words.
+function renderRestSwitches(box){
+  const wrap=el('div','rest-switches');
+  for(const [key,cmd,label] of [['autoBreaks','setAutoBreaks','☕ Auto breaks'],['autoDaysOff','setAutoDaysOff','🏖️ Plan days off for me']]){
+    const b=el('button','toggle'+(S.rest[key]?' on':''),label+': '+(S.rest[key]?'On':'Off'));b.type='button';b.setAttribute('aria-pressed',String(!!S.rest[key]));
+    b.onclick=()=>{run(cmd,!S.rest[key]);renderStaffPanel();};wrap.append(b);
+  }
+  wrap.append(el('small','staff-note',S.rest.autoBreaks?'Helpers take a short break by themselves when they get tired, one at a time.':'Remember to give each helper a break every day.'));
+  box.append(wrap);
+}
+function renderSchedule(row,text,w){
+  const away=S.away.includes(w),mood=moodOf(w),en=energyOf(w),parts=[];
+  if(away)parts.push('🏖️ Day off today · back on Day '+(S.day+1));
+  parts.push(mood.face+' '+mood.word,en.icon+' '+en.word+' ('+Math.round(w.energy)+'%)');
+  if(!away){
+    parts.push(onBreak(w)?'☕ On a break · back in '+Math.ceil(w.breakLeft)+' seconds':w.breaksToday?'☕ Had a break today':S.rest.autoBreaks?'☕ Break: when they get tired':'☕ No break yet today');
+    parts.push(w.dayOff!=null?'🏖️ Day off on Day '+w.dayOff:'🏖️ No day off planned · '+w.daysWorked+(w.daysWorked===1?' day':' days')+' in a row');
+  }
+  // Two short lines: how they feel, then their breaks and days off.
+  const feel=away?3:2;text.append(el('small','schedule',parts.slice(0,feel).join(' · ')));if(parts.length>feel)text.append(el('small','schedule',parts.slice(feel).join(' · ')));
+  if(away)return;
+  const acts=el('div','schedule-actions'),day=firstPlannableDay(S);
+  const brk=el('button',null,onBreak(w)?'☕ On a break':'☕ Break now');brk.type='button';brk.disabled=onBreak(w)||S.closed||S.possessed===w.id;brk.setAttribute('aria-label','Break now for '+w.name);
+  brk.onclick=()=>{const r=run('startBreak',w.id);if(!r.ok){toast(r.reason);tone(false);}renderStaffPanel();};
+  const off=el('button',null,w.dayOff!=null?'Cancel day off':'🏖️ Day off on Day '+day);off.type='button';off.setAttribute('aria-label',(w.dayOff!=null?'Cancel day off for ':'Give Day '+day+' off to ')+w.name);
+  off.onclick=()=>{const r=w.dayOff!=null?run('cancelDayOff',w.id):run('scheduleDayOff',w.id,day);if(!r.ok){toast(r.reason);tone(false);}renderStaffPanel();};
+  acts.append(brk,off);text.append(acts);
+  // Who covers, shown before the day off is given.
+  if(w.dayOff==null){const c=Cmd.dayOffCover(S,w.id,day);text.append(el('small',c.by.length?'schedule-cover':'schedule-cover warn',(c.by.length?'If '+w.name+' has Day '+day+' off: ':'⚠️ If '+w.name+' has Day '+day+' off: ')+c.text));}
 }
 function openStaff(){clearInput();renderStaffPanel();$('staff-panel').hidden=false;simClock.paused=true;}
 function closeStaff(){$('staff-panel').hidden=true;if($('day-panel').hidden)simClock.paused=false;refresh();}
@@ -1453,9 +1498,10 @@ function renderSelection(){
     const role=ROLES[worker.role],trait=TRAITS[worker.trait],sv=S.register.serving;
     title=role.emoji+' '+worker.name;
     const laneNo=id=>checkoutsOf(S.layout).findIndex(f=>f.id===id)+2,lane=worker.station&&worker.station!=='register'?S.lanes?.[worker.station]:null;
-    const doing=sv?.worker===worker.id?'Serving '+(shopperById(S,sv.shopper)?.name??'a customer'):lane?.serving?'Serving '+(shopperById(S,lane.serving.shopper)?.name??'a customer')+' at checkout '+laneNo(worker.station):worker.status==='arriving'?'Walking in':worker.station==='register'?'At the register':worker.station?'At checkout '+laneNo(worker.station):worker.role==='clerk'?clerkDoing(worker):'Free to help';
-    text=role.name+' · '+trait.name+': '+trait.desc+' · '+doing;
-    actions.append(cardButton('🎮 Take control',()=>takeControl(worker.id),worker.status!=='leaving'&&!S.checkout?.open,true));
+    const doing=onBreak(worker)?'☕ On a break, back in '+Math.ceil(worker.breakLeft)+' seconds':sv?.worker===worker.id?'Serving '+(shopperById(S,sv.shopper)?.name??'a customer'):lane?.serving?'Serving '+(shopperById(S,lane.serving.shopper)?.name??'a customer')+' at checkout '+laneNo(worker.station):worker.status==='arriving'?'Walking in':worker.station==='register'?'At the register':worker.station?'At checkout '+laneNo(worker.station):worker.role==='clerk'?clerkDoing(worker):'Free to help';
+    text=role.name+' · '+trait.name+': '+trait.desc+' · '+doing+' · '+moodOf(worker).face+' '+moodOf(worker).word+' · '+energyOf(worker).icon+' '+energyOf(worker).word;
+    actions.append(cardButton('🎮 Take control',()=>takeControl(worker.id),worker.status!=='leaving'&&!S.checkout?.open&&!onBreak(worker),true));
+    actions.append(cardButton(onBreak(worker)?'☕ On a break':'☕ Break now',()=>{const r=run('startBreak',worker.id);if(!r.ok){toast(r.reason);tone(false);}},!onBreak(worker)&&!S.closed));
     actions.append(cardButton('✨ Cheer',()=>{const r=run('cheer',worker.id);if(!r.ok)toast(r.reason);},S.time>=worker.cheerReadyAt));
     if(worker.role==='cashier'){
       const put=(st,label)=>actions.append(cardButton(label,()=>{const r=run('assignStation',worker.id,st);if(!r.ok){toast(r.reason);tone(false);}}));

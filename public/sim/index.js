@@ -20,3 +20,4 @@ export * from './supply.js';
 export * from './economy.js';
 export * from './reputation.js';
 export * from './guide.js';
+export * from './rest.js';
