@@ -6,12 +6,12 @@ Since v0.3.1 (issue #3) the game is split into a **simulation** that owns every 
 flowchart LR
   input[Keyboard, touch, buttons] -->|command| commands
   subgraph sim [public/sim (no Babylon, no DOM)]
-    commands[commands.js] --> state[(state)]
+    commands[commands/] --> state[(state)]
     clock[clock.js fixed 0.1 s steps] -->|tick| commands
     rng[rng.js seeded] --> commands
     save[save.js] <--> state
   end
-  commands -->|events| view[public/game.js: Babylon scene + HUD]
+  commands -->|events| view[public/game.js + ui/: Babylon scene + HUD]
   state -->|read| view
   save <--> storage[(localStorage)]
 ```
@@ -19,7 +19,7 @@ flowchart LR
 ## Rules
 
 - **All game state lives in `public/sim/state.js`** as plain JSON-safe data. Money is integer cents.
-- **Every change is a command** in `public/sim/commands.js`. A command returns `{ ok: true, events }` or `{ ok: false, reason }`. A rejected command never changes the state (unit tested).
+- **Every change is a command** in `public/sim/commands/` (one file per part of the shop, all listed by `public/sim/commands.js`). A command returns `{ ok: true, events }` or `{ ok: false, reason }`. A rejected command never changes the state (unit tested).
 - **Randomness is seeded** (`rng.js`). The generator's state is saved, so a seed plus the same commands always gives the same result. Add `?seed=123` to the game URL to replay a shop.
 - **One clock.** `clock.js` turns frame time into fixed 0.1 second steps and caps catch-up at 0.5 seconds, so a background tab or a slow phone never makes customers jump.
 - **The view only reacts.** `game.js` calls `run(command)`, then handles the returned events (`sale`, `customer`, `dayClosed`...) to play sounds, confetti and animations. It never changes money, baskets or orders itself.
@@ -297,7 +297,7 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
   - Workers without an agreement (older saves) are still paid daily.
   - Profit still counts wages as they are earned (`todayWages`), and the cash paid is reconciled as before. The summary adds `payday` and `owedLater`.
   - Leaving moves `owed` into `wagesDue`, which is saved and paid at that closing. A short payday pays what it can and the rest waits in `wagesDue`, as in #14.
-- The view: the Staff room's interview card (`renderInterview` in `game.js`) and the agreement line on each team member.
+- The view: the Staff room's interview card (`renderInterview` in `public/ui/staff-room.js`) and the agreement line on each team member.
 
 ## Pick your shop (v0.34.0)
 
@@ -405,3 +405,8 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
   - The sale goes through the same `finalizeSale` (with the lane id), so booking, tips, stock and the transaction-id guard are shared.
   - If the cashier leaves or moves, `releaseLane` puts the customer back in line behind the main counter.
   - A checkout in use can't be moved or sold. Moving one re-routes its cashier, and selling frees them.
+
+## Smaller files (after v0.34.0)
+
+- **Commands** (`public/sim/commands/`): `shoppers.js` (orders, walking in, the line, helping), `checkout.js` (the math, `finalizeSale`, extra checkouts), `day.js` (`tick`, closing, opening, upgrades, prices, the helping hand), `workers.js` (staff, interviews, possession), `restock.js` (clerks and the player's box), `build.js` (Build mode and plots), `guide.js`, and `shared.js` (`ok`/`no` and timings). The files call each other's helpers directly. `commands.js` re-exports only the public commands, so `sim/index.js` wraps exactly the same list as before.
+- **Screens** (`public/ui/`): `build-mode.js`, `orders.js`, `staff-room.js` and `day-end.js` each export a `create...(deps)` function that `game.js` calls where the code used to be, so everything runs in the same order. `deps` passes what the screen needs from `game.js`; values that are made later or change (the manager camera, the view mode) are passed as getters. State that `game.js` also reads, such as `buildMode.building` and `buildMode.tool`, is read through the returned object. `dom.js` has the shared `el()` helper.
