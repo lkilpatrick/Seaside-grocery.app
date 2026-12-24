@@ -4,6 +4,7 @@
 // and the shop it replaces is kept as the backup.
 import { loadProgress, saveProgress, exportShop, importShop, lastSaved, POSTCARD_MAX } from './sim/save.js';
 import { money } from './sim/catalog.js';
+import { track } from './analytics.js';
 
 export function ago(then, now = Date.now()) {
   if (!Number.isFinite(then)) return null;
@@ -47,6 +48,7 @@ export function setupShopFile(root, { storage = window.localStorage, onLoaded = 
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     note('📮 Postcard saved! Keep the file somewhere safe.');
+    track('shop_postcard', { action: 'save' });
   };
   $('.postcard-load').onclick = () => $('.postcard-file').click();
   $('.postcard-file').onchange = async e => {
@@ -68,7 +70,7 @@ export function setupShopFile(root, { storage = window.localStorage, onLoaded = 
     const r = saveProgress(storage, pending, now());
     pending = null; $('.postcard-confirm').hidden = true;
     if (!r.ok) { note('This browser would not let us save. Your shop is unchanged.'); return; }
-    note('📬 Postcard shop loaded!'); refresh(); onLoaded();
+    note('📬 Postcard shop loaded!'); track('shop_postcard', { action: 'load' }); refresh(); onLoaded();
   };
   refresh();
   return { refresh, element: box };
