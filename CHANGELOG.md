@@ -4,6 +4,7 @@ Every version of Seaside Groceries, newest first. The game shows a short "What's
 
 ## Unreleased
 
+- **Google Analytics:** the live site (seaside-grocery.app only) now counts visits with Google Analytics 4 and a few game events: days finished, checkout math right or wrong, staff hired, stock ordered, things built, rooms and upgrades bought, Auto serve, Take control, Walk in and manager view, guide steps, practice answers and stickers, and shop postcards. No names or typed text are sent, Google signals and ad personalization are off, and nothing loads on localhost or in browser tests. The privacy notes on the home page now say so.
 - **Play offline:** Babylon.js now comes with the game (`public/vendor/`) instead of from another website, and after the first visit a service worker keeps the whole game on the device, so it opens without internet.
 - **Under the hood:** the README is now a short guide, and this changelog holds the release notes. `public/sim/commands.js` is split into one file per part of the shop in `public/sim/commands/`, and build mode, ordering, the staff room and the end of day moved out of `public/game.js` into `public/ui/`. Nothing changes in the game.
 

@@ -13,6 +13,7 @@ import { createBuildMode } from './ui/build-mode.js';
 import { createOrders } from './ui/orders.js';
 import { createStaffRoom } from './ui/staff-room.js';
 import { createDayEnd } from './ui/day-end.js';
+import { track, trackSim } from './analytics.js';
 (async () => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -692,6 +693,7 @@ function orderBubble(o){return o.items.length>3?'🛒 '+o.items.length+' things,
 let sleepy=false;
 // Everything the view does in response to the simulation.
 function onEvent(e){
+  trackSim(e);
   switch(e.type){
     case 'customer':{
       const choices=assets.manifest.characters?.shoppers||[];
@@ -1147,6 +1149,7 @@ function setMode(next,quiet=false){
   if(next===mode)return;
   if(next==='manager'&&S.hands)run('dropBox');
   clearInput();mode=next;document.body.dataset.mode=mode;
+  if(!quiet)track('view_mode',{mode});
   useCamera(mode==='walk'?cam:mgr);
   arms.setEnabled(mode==='walk');avatarShoes.setEnabled(mode==='walk');reticle.setEnabled(false);
   updateToggle();updateCutaway();renderSelection();
