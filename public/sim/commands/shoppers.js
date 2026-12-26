@@ -7,7 +7,10 @@ import { REP_START, extraItems, visitOf } from '../reputation.js';
 import { nextRandom, pickRandom } from '../rng.js';
 import { activeShoppers, dayGoal, isHelpable, owns, patienceFor, shopperById, shopperCap, slotById, slotsFor, takenSlots, unlockedProducts } from '../state.js';
 import { OUT_WAIT, OUT_WAIT_INCOMING, emptySet, fixtureForProduct, fixturesForProduct, isStocked, stockOf } from '../stock.js';
-import { BROWSE_TIME, HELP_WAIT, TUTORIAL_HELP_WAIT, no, ok } from './shared.js';
+import { BROWSE_TIME, FOLLOW_UP_WAIT, HELP_WAIT, TUTORIAL_HELP_WAIT, no, ok } from './shared.js';
+
+// The clock advances in 0.1 s steps. Use the same boundary when undoing a pick.
+const canWaitForHelp = sh => sh.tutorial && sh.helpWait + 1e-9 < sh.helpUntil;
 
 // The products on the shop's first three shelves (a new shop's random start), for the tutorial shoppers.
 export function starterOf(s) {
@@ -43,9 +46,7 @@ function makeOrder(s) {
   return { name, items, tutorial: false };
 }
 
-// A new shopper walks in through the front door. Day 1's first two shoppers are new to
-// the shop: they stop just inside and ask for help (the tutorial), then shop by
-// themselves if nobody helps within HELP_WAIT seconds.
+// Day 1's first two shoppers wait just inside. Only the first needs the longer lesson.
 export function newCustomer(s) {
   if (s.dayDone || s.closed) return no('The shop is closed for today.');
   if (activeShoppers(s).length >= shopperCap(s)) return no('The shop is full right now.');
@@ -65,6 +66,7 @@ export function newCustomer(s) {
   s.shoppers.push(shopper);
   const events = [{ type: 'customer', shopper, walker: w }];
   if (base.tutorial) {
+    shopper.helpUntil = s.orderCount === 1 ? TUTORIAL_HELP_WAIT : HELP_WAIT;
     const r = routeTo(gridFor(s.layout), w, HELP_SPOT);
     if (!r.ok) events.push({ type: 'noRoute', walker: w.id, reason: r.reason });
   }
@@ -116,6 +118,11 @@ export function collect(s, slotId) {
   if (sh.target?.product === slot.product) { sh.target = null; sh.browse = 0; }
   sh.basket.push(slotId); (sh.prices ??= {})[slotId] = priceOf(s, slot.product);
   s.assisted.push({ shopper: sh.id, slotId, product: slot.product });
+  // Count only time spent at the help spot. A late handoff or Undo must never
+  // restart the wait or send someone who already left back to the entrance.
+  if (sh.state === 'waiting-help' && sh.todo.length) {
+    sh.helpUntil = Math.min(sh.helpUntil, sh.helpWait + FOLLOW_UP_WAIT);
+  }
   const events = [{ type: 'collected', slotId, product: slot.product, shopper: sh }];
   reactToPrice(s, sh, slot.product, events);
   if (!sh.todo.length) enqueue(s, sh, events);
@@ -137,7 +144,7 @@ export function undo(s) {
   sh.todo.push(last.product); sh.todo.sort((a, b) => a - b);
   if (sh.state === 'queued') {
     s.queue = s.queue.filter(id => id !== sh.id); sh.queueSpot = undefined; sh.atCounter = false;
-    sh.state = sh.tutorial && sh.helpWait < TUTORIAL_HELP_WAIT ? 'waiting-help' : 'shopping';
+    sh.state = canWaitForHelp(sh) ? 'waiting-help' : 'shopping';
     const w = s.walkers.find(x => x.id === sh.walker);
     if (w && sh.state === 'waiting-help') routeTo(gridFor(s.layout), w, HELP_SPOT); else if (w) w.route = [];
     routeQueue(s);
@@ -186,7 +193,7 @@ export function stepShopper(s, sh, dt, grid, events) {
   const arrived = !w.route.length;
   if (sh.state === 'waiting-help') {
     if (arrived) sh.helpWait += dt;
-    if (sh.helpWait >= (sh.tutorial ? TUTORIAL_HELP_WAIT : HELP_WAIT)) { sh.state = 'shopping'; events.push({ type: 'shopperState', shopper: sh, state: 'shopping', note: 'selfService' }); }
+    if (!canWaitForHelp(sh)) { sh.state = 'shopping'; events.push({ type: 'shopperState', shopper: sh, state: 'shopping', note: 'selfService' }); }
     return;
   }
   if (sh.state === 'entering') { sh.state = 'shopping'; events.push({ type: 'shopperState', shopper: sh, state: 'shopping' }); }

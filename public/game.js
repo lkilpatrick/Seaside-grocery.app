@@ -730,6 +730,11 @@ document.querySelectorAll('[data-digit]').forEach(b=>b.addEventListener('click',
   if(!S.checkout?.open)return;const digit=b.dataset.digit,a=$('answer');if(digit==='back')a.value=a.value.slice(0,-1);else if(a.value.length<7&&(digit!=='.'||!/[.,]/.test(a.value)))a.value+=digit;
 }));
 function orderBubble(o){return o.items.length>3?'🛒 '+o.items.length+' things, please!':o.items.map(i=>products[i].emoji).join(' ')+' please!';}
+function missingItems(sh){return sh.todo.map(i=>products[i].emoji+' '+products[i].name).join(' and ');}
+function helpBubble(sh){
+  if(sh.basket.length)return missingItems(sh)+', please!';
+  return 'Can you help me find '+sh.todo.map(i=>products[i].emoji).join(' ')+'?';
+}
 let sleepy=false,closingAt=Infinity;
 // Everything the view does in response to the simulation.
 function onEvent(e){
@@ -739,7 +744,7 @@ function onEvent(e){
       const choices=assets.manifest.characters?.shoppers||[];
       const m=makeCustomer(lookFor(e.shopper),choices[(e.shopper.look>>>0)%choices.length]);m.walkerId=e.walker.id;people.set(e.walker.id,m);
       for(const pm of m.root.getChildMeshes())if(pm.metadata?.pick)pm.metadata={pick:{kind:'customer',walker:e.walker.id}};
-      say(m,e.shopper.tutorial?'Can you help me find '+e.shopper.items.map(i=>products[i].emoji).join(' ')+'?':orderBubble(e.shopper));
+      say(m,e.shopper.tutorial?helpBubble(e.shopper):orderBubble(e.shopper));
       if(owned.has('bell'))chime([1319,1568],'sine',.18);
       break;}
     case 'shopperState':
@@ -771,7 +776,10 @@ function onEvent(e){
     case 'guideReplayed':toast(S.guide.name+' will show you around again!',2200);break;
     case 'objectiveDone':smile($('guide-face'));persist();chime([784,988]);if(e.reward)floatText('+'+money(e.reward),'money');
       toast('🎉 '+S.guide.name+': Great job!'+(e.reward?' Here is '+money(e.reward)+' for the shop.':''),2200);break;
-    case 'priceReaction':say(meshOf(e.shopper),REACTION[e.feel]+' '+products[e.product].emoji+(e.feel==='tooPricey'?' too pricey!':''));break;
+    case 'priceReaction':
+      // A handoff also emits a price reaction. Keep the request for the missing item visible.
+      if(e.shopper.state!=='waiting-help')say(meshOf(e.shopper),REACTION[e.feel]+' '+products[e.product].emoji+(e.feel==='tooPricey'?' too pricey!':''));
+      break;
     case 'priceSet':
       for(const f of S.layout.fixtures)if(f.product===e.product)built.get(f.id)?.updatePrice?.(money(e.price));
       if(e.product===6)decor.freezerPrice?.(money(e.price)+' EACH');
@@ -787,9 +795,11 @@ function onEvent(e){
       renderBuild();break;
     case 'leftEmpty':say(meshOf(e.shopper),'😕 Maybe next time');break;
     case 'arrived':say(meshOf(e.shopper),'⏳ Ready to pay!');break;
-    case 'collected':{const p=products[e.product];showHeld(p);tone();toast('Gave '+e.shopper.name+' '+p.name+' • '+money(itemPrice(S,e.shopper,e.slotId)));say(meshOf(e.shopper),p.emoji+' Thank you!');break;}
+    case 'collected':{const p=products[e.product];showHeld(p);tone();toast('Gave '+e.shopper.name+' '+p.name+' • '+money(itemPrice(S,e.shopper,e.slotId)));
+      say(meshOf(e.shopper),e.shopper.state==='waiting-help'?helpBubble(e.shopper):p.emoji+' Thank you!');break;}
     case 'orderReady':chime([660,880],'sine',.1);say(meshOf(e.shopper),'🛒 Done! To the register');if(S.queue.length===1)toast(e.shopper.name+' is ready to pay! Head to the checkout.',1800);else if(mode==='walk'&&!S.register.auto)toast('🧾 '+S.queue.length+' waiting at the register',1800);break;
-    case 'returned':{const p=products[e.product];const last=S.assisted.at(-1);showHeld(last?products[last.product]:null);tone();toast('Returned '+p.name+' to its shelf.');break;}
+    case 'returned':{const p=products[e.product];const last=S.assisted.at(-1);showHeld(last?products[last.product]:null);tone();toast('Returned '+p.name+' to its shelf.');
+      if(e.shopper.state==='waiting-help')say(meshOf(e.shopper),helpBubble(e.shopper));break;}
     case 'checkoutOpened':showCheckout(e.checkout);break;
     case 'wrongAnswer':$('feedback').textContent=e.hint||'Not quite! Check the prices and try again.';$('feedback').classList.remove('good');tone(false);break;
     case 'patienceOut':say(meshOf(e.shopper),'😴 I can wait…');break;
@@ -1054,6 +1064,15 @@ function clerkDoing(worker){
   return 'Watching the shelves';
 }
 function cardButton(label,onClick,enabled=true,primary=false){const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=!enabled;if(primary)b.className='primary';b.onclick=onClick;return b;}
+// Open the usual shelf card so Pick 1 still checks stock and offers Undo.
+function showNeededShelf(actions,sh){
+  const product=sh.todo[0],f=fixtureForProduct(S,product);
+  if(!f)return;
+  actions.append(cardButton('Show '+products[product].name+' shelf',()=>{
+    select({kind:'shelf',fixture:f.id});
+    actions.querySelector('button.primary')?.focus({preventScroll:true});
+  },true,true));
+}
 // The contextual card for whatever is selected. Re-rendered after every change.
 // The card rebuilds whenever the shop changes (every second or two when it is busy). A rebuild
 // swaps in new buttons, and on an iPad a tap whose button is replaced between finger down and
@@ -1140,14 +1159,20 @@ function renderSelection(){
   }else if(selected.kind==='register'){
     const h=head(),sv=S.register.serving,svName=sv&&shopperById(S,sv.shopper)?.name;title='🧾 Register';
     const cashier=registerWorker(S);
-    text=sv?(workerById(S,sv.worker)?.name??'Pip')+' is serving '+svName+'…':h?h.name+"'s order is ready to pay."+(S.queue.length>1?' '+(S.queue.length-1)+' more in line.':''):S.dayDone?'The shop is closed for today.':S.shoppers.length?'Nobody is ready to pay yet.':'Waiting for the next customer.';
+    const help=!sv&&!h?S.shoppers.find(sh=>sh.state==='waiting-help'):null;
+    if(sv)text=(workerById(S,sv.worker)?.name??'Pip')+' is serving '+svName+'…';
+    else if(h)text=h.name+"'s order is ready to pay."+(S.queue.length>1?' '+(S.queue.length-1)+' more in line.':'');
+    else if(help)text=help.name+' still needs '+missingItems(help)+'.';
+    else text=S.dayDone?'The shop is closed for today.':S.shoppers.length?'Nobody is ready to pay yet.':'Waiting for the next customer.';
     if(sv){const bar=document.createElement('div');bar.className='serve-progress';const fill=document.createElement('i');fill.style.transform='scaleX('+(1-sv.remaining/sv.duration).toFixed(3)+')';bar.append(fill);actions.append(bar);}
     actions.append(cardButton('Serve customer',()=>{const r=run('openCheckout',{payment:forcedPayment??undefined});if(!r.ok){toast(r.reason);tone(false);}},!!h&&!sv,true));
+    if(help)showNeededShelf(actions,help);
     // Day 1 teaches serving by hand first: Auto serve shows up from Pelly's Auto serve step.
     if(autoServeShown()){const auto=cardButton(S.register.auto?'Auto serve: On':'Auto serve: Off',()=>run('setAutoServe',!S.register.auto));auto.setAttribute('aria-pressed',String(S.register.auto));auto.classList.toggle('on',S.register.auto);actions.append(auto);}
     if(canUndo())actions.append(cardButton('Undo last item',undo));
     if(cashier)actions.append(cardButton(ROLES.cashier.emoji+' '+cashier.name,()=>select({kind:'staff',id:cashier.id})));
     note=!cashier?'No cashier on the register. Hire one from Staff, or drop a cashier here. You can always serve by hand.':!autoServeShown()?'Do the checkout math to earn tips!':S.register.auto?cashier.name+' serves the line for smaller tips. Serve yourself to practise the math and earn full tips.':'Do the checkout math yourself for full tips, or turn on Auto serve and let '+cashier.name+' do it.';
+    if(help?.basket.length)note=help.name+' will find the rest in a moment.';
   }else if(selected.kind==='staff'){
     const worker=workerById(S,selected.id);
     if(!worker||worker.status==='leaving'){select(null);return;}
@@ -1175,8 +1200,12 @@ function renderSelection(){
     const sh=S.shoppers.find(x=>x.walker===selected.walker);
     if(!sh||sh.state==='leaving'){select(null);return;}
     const f=sh.patience/sh.maxPatience,place=S.queue.indexOf(sh.id);title=moodFace(f)+' '+sh.name;
-    const doing={'waiting-help':'Needs help finding '+sh.todo.map(i=>products[i].emoji).join(' '),entering:'Just walked in',shopping:sh.target?'Looking for '+products[sh.target.product].emoji:'Deciding what to get next',queued:place===0?(sh.atCounter?'At the counter, ready to pay':'Walking to the counter'):'In line, number '+(place+1),paying:'Paying at the register'}[sh.state]||'';
+    const doing={'waiting-help':'Needs help finding '+missingItems(sh),entering:'Just walked in',shopping:sh.target?'Looking for '+products[sh.target.product].emoji:'Deciding what to get next',queued:place===0?(sh.atCounter?'At the counter, ready to pay':'Walking to the counter'):'In line, number '+(place+1),paying:'Paying at the register'}[sh.state]||'';
     text=doing+' · basket '+sh.basket.length+' of '+sh.items.length+(sh.skipped.length?' · could not find '+sh.skipped.map(i=>products[i].emoji).join(' '):'');
+    if(sh.state==='waiting-help'){
+      showNeededShelf(actions,sh);
+      if(sh.basket.length)note=sh.name+' will find the rest in a moment.';
+    }
   }
   actions.append(cardButton('Close',()=>select(null)));
   const gl=cardGuide();if(gl)actions.prepend(gl);
