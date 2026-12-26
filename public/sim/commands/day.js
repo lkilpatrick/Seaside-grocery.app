@@ -1,7 +1,7 @@
 // The shop day: each simulation step, closing time, the next morning, upgrades, prices
 // and the helping hand.
 import { PRODUCTS, TUTORIAL_ORDERS, UPGRADES, money } from '../catalog.js';
-import { PRICE_STEP, RESCUE, addToPool, priceRange, reactionTo, wageOf, wagesSoFar } from '../economy.js';
+import { PRICE_STEP, RESCUE, addToPool, priceRange, reactionTo, reconcileCash, wageOf, wagesSoFar } from '../economy.js';
 import { DOOR, FIXTURE_KINDS, fixedFixtures, fixtureRect } from '../layout.js';
 import { gridFor, routeTo, stepWalker } from '../nav.js';
 import { REP_START, dayScore, nextReputation, reviewsFor, shellsFor, suggestionsFor } from '../reputation.js';
@@ -144,16 +144,14 @@ export function closeDay(s) {
   const gross = t.earn - t.cogs;
   const summary = {
     day: s.day, sales: t.sales, earn: t.earn, tips, firstTry: t.firstTry,
-    best: t.best, auto: t.auto, stars: stars(s), cashAfter: s.cash, supplies: t.supplies ?? 0, building: t.building ?? 0,
+    best: t.best, auto: t.auto, stars: stars(s), supplies: t.supplies ?? 0, building: t.building ?? 0,
     upgrades: t.upgrades ?? 0, cogs: t.cogs, wages: paid, wagesOwed: owed, wagesDue: s.wagesDue, gross,
-    startCash: s.dayStartCash, endCash: s.cash, payslips, payday, owedLater,
+    startCash: s.dayStartCash, payslips, payday, owedLater,
   };
   // Operating profit counts today's wages, whether or not they could all be paid yet.
   summary.todayWages = todayWages;
   summary.operating = gross + tips - todayWages;
-  // Closing reconciliation: start + money in - money out = end, to the cent.
-  summary.guide = t.guide ?? 0;
-  summary.reconciles = s.dayStartCash + t.earn + tips + summary.guide - (t.supplies ?? 0) - (t.building ?? 0) - (t.upgrades ?? 0) - paid === s.cash;
+  reconcileCash(s, summary);
   // Reputation: today's score from what really happened, then a gentle step towards it.
   const firstRate = t.sales ? (t.firstTry + (t.autoGood || 0)) / t.sales : 1;
   const { score, part } = dayScore(t.visits, Math.min(1, firstRate));

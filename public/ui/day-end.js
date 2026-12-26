@@ -31,7 +31,10 @@ function renderMoneyStory(s){
   const msg=document.createElement('p');msg.className='money-msg';
   // One number for kids: "Left over" above. Profit (which also counts what the groceries cost) lives
   // in Grown-up details, so the card never shows two different "how much did we make" numbers.
-  msg.textContent=left>0?'Great work! 🎉':"Let's try to sell more tomorrow.";
+  if(left<=0&&s.operating>0){
+    const spent=s.building+s.upgrades>0?'growing the shop':s.supplies>0?'buying stock':'paying the team';
+    msg.textContent='Sales made a profit! You also spent money '+spent+'.';
+  }else msg.textContent=left>0?'Great work! 🎉':"Let's try to sell more tomorrow.";
   if(s.wagesDue>0)msg.textContent+=' There wasn\'t enough to pay everyone: '+money(s.wagesDue)+' is waiting for the next payday.';
   for(const p of s.payday||[])msg.textContent+=' 💰 Payday for '+p.name+': '+money(p.amount)+'!';
   if(s.owedLater>0)msg.textContent+=' The team has earned '+money(s.owedLater)+' that will be paid on their paydays.';

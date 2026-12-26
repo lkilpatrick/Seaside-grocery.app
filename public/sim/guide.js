@@ -3,6 +3,8 @@
 // how it is completed (from real game events), and an optional small reward.
 // Progress is saved; a reward is only ever paid once; the whole guide can be skipped or replayed.
 
+import { reconcileCash } from './economy.js';
+
 export const GUIDE_NAME = 'Pelly';
 export const GUIDE_COLORS = ['#f4f1ea', '#f7d67f', '#8fd3c7', '#f4a6c0', '#b79bda'];
 export const GUIDE_HATS = ['none', 'captain', 'sun', 'crown', 'bucket'];
@@ -72,7 +74,11 @@ export function guideStep(s, events) {
     if (!o || !events.some(e => o.done(e, s))) break;
     s.guide.done.push(o.id);
     const paidBefore = (s.guide.paid ?? []).includes(o.id);
-    if (o.reward && !paidBefore) { s.cash += o.reward; s.banked += o.reward; s.today.guide = (s.today.guide ?? 0) + o.reward; }
+    if (o.reward && !paidBefore) {
+      s.cash += o.reward; s.banked += o.reward; s.today.guide = (s.today.guide ?? 0) + o.reward;
+      const closing = events.find(e => e.type === 'dayClosed');
+      if (closing) reconcileCash(s, closing.summary);
+    }
     out.push({ type: 'objectiveDone', objective: o, reward: paidBefore ? 0 : (o.reward ?? 0), next: currentObjective(s) });
   }
   return out;

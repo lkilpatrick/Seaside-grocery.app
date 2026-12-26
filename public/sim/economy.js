@@ -33,6 +33,16 @@ export const dailyWage = role => Math.round(WAGE_PER_MINUTE[role] * DAY_MINUTES)
 // Wages earned so far today (shown live; paid at closing time).
 export const wagesSoFar = s => s.staff.reduce((n, w) => n + (w.status === 'leaving' ? 0 : wageOf(w)), 0) + (s.today.departedWages ?? 0);
 
+// A guide reward can arrive as part of closing. Keep the report, the banked
+// balance and the check in sync without counting gifts as operating profit.
+export function reconcileCash(s, summary) {
+  summary.guide = s.today.guide ?? 0;
+  summary.endCash = summary.cashAfter = s.cash;
+  const moneyIn = summary.earn + summary.tips + summary.guide;
+  const moneyOut = summary.supplies + summary.building + summary.upgrades + summary.wages;
+  summary.reconciles = summary.startCash + moneyIn - moneyOut === summary.endCash;
+}
+
 // ---- Cost of goods sold: weighted average cost per product ----
 // Each product keeps a pool of units and their total cost. Buying adds to it; selling takes
 // units out at the pool's average cost. Supplier prices don't change (yet), so the average is
