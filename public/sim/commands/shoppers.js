@@ -128,6 +128,9 @@ export function undo(s) {
   if (!last) return no('Nothing to put back.');
   s.assisted = s.assisted.filter(a => a !== last && usable(a));
   const sh = shopperById(s, last.shopper);
+  // Back preserves a receipt only while its basket is unchanged. Once a pick
+  // is undone, another shopper may be first or the next pick may cost more.
+  if (s.checkout?.shopper === sh.id) s.checkout = null;
   sh.basket.splice(sh.basket.indexOf(last.slotId), 1);
   sh.todo.push(last.product); sh.todo.sort((a, b) => a - b);
   if (sh.state === 'queued') {

@@ -5,7 +5,7 @@ import { DOOR, checkoutsOf, laneSpots } from '../layout.js';
 import { gridFor, routeTo } from '../nav.js';
 import { nextRandom } from '../rng.js';
 import { TRAITS, finishTask, isPossessed, laneCashier, serveSpeedOf, taskById, workerById } from '../staff.js';
-import { isHelpable, itemPrice, owns, shopperById, slotById } from '../state.js';
+import { basketTotal, isHelpable, owns, shopperById, slotById } from '../state.js';
 import { AUTO_SERVE_TIME, HELPER_NAME, no, ok } from './shared.js';
 import { recordVisit, routeQueue } from './shoppers.js';
 import { sendHome } from './workers.js';
@@ -17,10 +17,13 @@ export function openCheckout(s, { payment } = {}) {
   if (me && me.role !== 'cashier') return no('Only a cashier can work the register. Return to manager view to serve.');
   if (s.checkout?.open) return no('The register is already open.');
   if (s.register.serving) return no((workerById(s, s.register.serving.worker)?.name ?? HELPER_NAME) + ' is already serving ' + (shopperById(s, s.register.serving.shopper)?.name ?? 'someone') + '. One at a time!');
-  if (s.checkout) { s.checkout.open = true; shopperById(s, s.checkout.shopper).state = 'paying'; return ok([{ type: 'checkoutOpened', checkout: s.checkout }]); }
   const sh = shopperById(s, s.queue[0]);
   if (!sh) return no(s.shoppers.some(isHelpable) ? 'Nobody is ready to pay yet. Help a shopper finish their list!' : 'There is no customer to serve.');
-  const total = sh.basket.reduce((sum, id) => sum + itemPrice(s, sh, id), 0);
+  const total = basketTotal(s, sh);
+  if (s.checkout?.shopper === sh.id && s.checkout.total === total) {
+    s.checkout.open = true; sh.state = 'paying';
+    return ok([{ type: 'checkoutOpened', checkout: s.checkout }]);
+  }
   const roll = nextRandom(s);
   const card = payment ? payment === 'card' : roll < 0.5;
   // Early days use the next $5 note; later days sometimes hand over a bigger note.
@@ -146,7 +149,7 @@ export function stepLanes(s, dt, events) {
       if (!sh || sh.state !== 'queued' || !cashier) { releaseLane(s, f.id, events); continue; }
       if (w && !w.route.length) {
         w.heading = spots.customer.heading;
-        const total = sh.basket.reduce((sum, id) => sum + itemPrice(s, sh, id), 0), duration = AUTO_SERVE_TIME / serveSpeedOf(s, cashier);
+        const total = basketTotal(s, sh), duration = AUTO_SERVE_TIME / serveSpeedOf(s, cashier);
         lane.serving = { txId: 'tx' + s.nextTx++, shopper: sh.id, total, remaining: duration, duration, worker: cashier.id, lane: f.id };
         lane.calling = null; sh.state = 'paying';
         events.push({ type: 'autoServeStarted', shopper: sh, serving: lane.serving, worker: cashier, lane: f.id });

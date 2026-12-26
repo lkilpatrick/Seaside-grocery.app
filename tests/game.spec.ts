@@ -1880,3 +1880,36 @@ for (const soldOut of [false, true]) {
     expect(errors).toEqual([]);
   });
 }
+
+test('a changed basket after Back and Undo accepts the total on the new receipt', async ({page},info) => {
+  // The Day 2 opening save from the playtest, with Shelly asking for bread and bananas.
+  const fixtures = [2,1,3].map((product, i) => ({
+    id: 'shelf' + i, kind: 'shelf', product, x: i === 2 ? -1 : -5, z: i === 1 ? 3.6 : 0, rot: 0, day: 0
+  }));
+  await seedStock(page, 18, false, 36, {
+    shopSeed: 1916298011, rng: 2420251287, reputation: 60, layout: { nextId: 6, fixtures }
+  });
+  const errors = await ready(page, 'manager');
+  await page.locator('#pause').click();
+  for (const name of ['Bread', 'Bananas']) {
+    await chooseFromShopList(page, name);
+    await page.getByRole('button', { name: /^Pick 1 for/ }).click();
+  }
+  await page.evaluate(() => (window as any).seaside.forcePayment('card'));
+  await openRegister(page, info);
+  await page.getByRole('button', { name: 'Serve customer' }).click();
+  await expect(page.locator('#receipt')).toContainText('$1.75');
+  await page.locator('#close').click();
+  await page.locator('#undo').click();
+  await chooseFromShopList(page, 'Bananas');
+  await page.getByRole('button', { name: 'Raise the price of Bananas' }).click();
+  await page.getByRole('button', { name: /^Pick 1 for/ }).click();
+  await openRegister(page, info);
+  await page.getByRole('button', { name: 'Serve customer' }).click();
+  await expect(page.locator('#receipt')).toContainText('$2.00');
+  await page.locator('#answer').fill('4.50');
+  await page.locator('#submit').click();
+  await expect(page.locator('#money')).toHaveText('$124.50');
+  expect((await S(page)).today.firstTry).toBe(1);
+  expect(errors).toEqual([]);
+});
