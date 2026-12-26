@@ -21,7 +21,7 @@ export function visitOf(sh, paid) {
     missing: sh.skipped.map(p => ({ product: p, reason: sh.skipReasons?.[p] ?? 'unavailable' })),
     waited: paid && sh.patience / sh.maxPatience < LONG_WAIT,
     priceOk: feels.length ? feels.every(f => f === 'bargain' || f === 'fair') : true,
-    bargain: feels.includes('bargain'), dept: sh.items.length ? PRODUCTS[sh.items[0]].dept : null,
+    bargain: feels.includes('bargain'), items: [...sh.items],
   };
 }
 
@@ -51,21 +51,53 @@ export const extraShoppers = rep => (rep >= 80 ? 1 : 0);
 
 // Three short reviews from real visits, and the one or two most useful things to improve.
 const REVIEW = {
-  found: { Bakery: 'Found everything! The bread smelled amazing.', Produce: 'Found everything, and the fruit looked so fresh!', Chilled: 'Found everything. Lovely cold milk!', Seafood: 'Found everything! Best fish in town.', Beach: 'Found everything for the beach!', Drinks: 'Found everything, and the drinks were nice and cold!', Pantry: 'Found everything. That honey!', default: 'Found everything I needed. Great shop!' },
+  found: {
+    apples: 'A crunchy apple for my walk along the pier!',
+    bread: 'Found everything! The bread smelled amazing.',
+    milk: 'Found everything. Lovely cold milk!',
+    bananas: 'I packed a banana for the boat ride.',
+    peas: 'Peas for dinner. My little one will be happy!',
+    tshirt: 'A new T-shirt for the beach!',
+    icecream: 'Ice cream on the boardwalk. Best day ever!',
+    sunscreen: 'Sunscreen! Now I’m ready for the beach.',
+    fish: 'Fresh fish for our picnic by the lighthouse!',
+    book: 'I can’t wait to read my new storybook.',
+    carrots: 'I’ll share these carrots with my rabbit.',
+    tomatoes: 'These tomatoes will make a great salad.',
+    strawberries: 'Strawberries for a picnic in the dunes!',
+    lemons: 'I’ve got lemons for my lemonade stand!',
+    pineapple: 'Pineapple for our fruit salad!',
+    watermelon: 'A cool slice of watermelon sounds perfect.',
+    croissants: 'I found croissants for breakfast!',
+    donuts: 'A box of donuts for the ferry crew!',
+    cupcakes: 'Cupcakes for a birthday on the beach!',
+    cookies: 'The cookies might not make it home!',
+    cheese: 'That cheese is going straight into a sandwich.',
+    eggs: 'Found the eggs! Pancakes tomorrow.',
+    soda: 'A cold soda for my walk home!',
+    honey: 'A jar of honey for my morning toast!',
+    coconut: 'Now how do I open this coconut?',
+    mussels: 'Mussels for supper! I know just the recipe.',
+  },
   waited: 'Waited a long time at the register.',
-  missing: p => 'I wanted ' + PRODUCTS[p].name.toLowerCase() + ' but there was none.',
-  pricey: p => PRODUCTS[p].name + ' was a bit pricey.',
+  missing: p => 'I wanted ' + PRODUCTS[p].name.toLowerCase() + ' but found none.',
+  pricey: p => 'I couldn’t afford the ' + PRODUCTS[p].name.toLowerCase() + '.',
   bargain: 'Such good prices!',
   aquarium: 'Love the fish tank!',
 };
 export function reviewsFor(visits, owned = [], seed = 0) {
   const lines = [];
   const add = (stars, text) => { if (!lines.some(l => l.text === text)) lines.push({ stars, text }); };
-  if (owned.includes('aquarium') && visits.length) add(5, REVIEW.aquarium);
-  for (const v of visits) {
+  if (owned.includes('aquarium') && seed % 3 === 0 && visits.some(v => v.paid)) add(5, REVIEW.aquarium);
+  for (const [i, v] of visits.entries()) {
     if (v.missing.length) add(2, v.missing[0].reason === 'tooPricey' ? REVIEW.pricey(v.missing[0].product) : REVIEW.missing(v.missing[0].product));
     else if (v.waited) add(3, REVIEW.waited);
-    else if (v.found) add(5, REVIEW.found[v.dept] ?? REVIEW.found.default);
+    else if (v.found) {
+      // Only praise a product on the completed list. Vary the pick without
+      // consuming the gameplay RNG or favouring the first product every day.
+      const item = v.items?.length ? PRODUCTS[v.items[(seed + i) % v.items.length]] : null;
+      add(5, REVIEW.found[item?.id] ?? 'Found everything I needed. Great shop!');
+    }
     if (v.bargain) add(5, REVIEW.bargain);
   }
   // Show a mix: the first bad one (if any) and the best good ones.
@@ -79,8 +111,14 @@ const TIPS = {
   price: 'Some prices feel too high. Try lowering them a little.',
   service: 'Take your time with the checkout math: right first time earns more.',
 };
-export function suggestionsFor(part) {
-  return Object.entries(part).filter(([, v]) => v < 0.85).sort((a, b) => a[1] * REP_WEIGHTS[a[0]] - b[1] * REP_WEIGHTS[b[0]] + (REP_WEIGHTS[b[0]] - REP_WEIGHTS[a[0]]) * 0.01).slice(0, 2).map(([k]) => TIPS[k]);
+export function suggestionsFor(part, today) {
+  const missedMath = !today || today.firstTry < today.sales - today.auto;
+  const misses = today?.visits?.flatMap(v => v.missing) ?? [];
+  const priceOnly = misses.length > 0 && misses.every(m => m.reason === 'tooPricey');
+  const tips = Object.entries(part).filter(([key, v]) => v < 0.85 && !(key === 'found' && priceOnly))
+    .sort((a, b) => (1 - b[1]) * REP_WEIGHTS[b[0]] - (1 - a[1]) * REP_WEIGHTS[a[0]])
+    .map(([k]) => TIPS[k === 'service' && !missedMath ? 'wait' : k]);
+  return [...new Set(tips)].slice(0, 2);
 }
 
 // ---- Upgrade effects, all in one place and all capped ----

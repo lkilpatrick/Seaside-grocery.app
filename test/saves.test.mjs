@@ -165,3 +165,44 @@ test('"last saved" reads like a person would say it', async () => {
   assert.equal(ago(now - 9 * 86400_000, now), '9 days ago');
   assert.equal(ago(undefined, now), null);
 });
+
+test('Day 22 shop with a fish tank keeps its shelves, stock and extra checkout through a postcard', () => {
+  const s = createState({ seed:123, progress: { day:23, cash:23396, plots:['annex','dock','garden'],
+    owned:['scanner','sneakers','freezer','bookcorner','aquarium','bunting','storeroom','bell'],
+    layout:{ nextId:13, fixtures:[
+      ['shelf0',-5,0,2], ['shelf1',-5,3.6,1], ['shelf2',-1,0,3], ['decor6',5.5,4.5],
+      ['shelf7',10.5,2,7], ['checkout8',10.5,-2], ['shelf9',-2,10,8], ['shelf10',4.5,1.5,9],
+      ['shelf11',-5,10,4], ['shelf12',8,4,17],
+    ].map(([id,x,z,product]) => ({ id, x, z, product, kind:id.startsWith('shelf')?'shelf':id==='decor6'?'plant':'checkout', rot:0, day:1 })) },
+    stock:{ empty:['shelf12-l0-w0','shelf9-l0-e1'], storeroom:{fish:12}, sold:502 },
+    staff:[{ id:'s3', name:'Tilly', role:'cashier', trait:'strong', station:'checkout8' }],
+  } });
+  assert.equal(s.layout.fixtures.length, 13);
+  const store = memory();
+  assert.ok(saveProgress(store, progressOf(s)).ok);
+  const file = exportShop(loadProgress(store).progress);
+  const back = createState({ progress:importShop(file).progress });
+  assert.equal(back.layout.fixtures.length, 13);
+  assert.equal(back.layout.fixtures.find(f => f.id === 'shelf12').product, 17);
+  assert.equal(back.staff.find(w => w.name === 'Tilly').station, 'checkout8');
+  assert.deepEqual(back.stock.empty, ['shelf12-l0-w0','shelf9-l0-e1']);
+  assert.equal(back.stock.storeroom.fish, 12);
+  assert.deepEqual(progressOf(back).layout, progressOf(s).layout);
+});
+
+test('an expanded shop can save over 200 empty slots without creating free stock', () => {
+  const s = createState({ seed:123, progress:{day:26, cash:90000, owned:['freezer'], plots:['annex','dock','garden'], guide:{skipped:true}} });
+  C.beginBuild(s);
+  for (const [x,z] of [[-6,10],[-3,10],[0,10],[3,10],[6,10],[9,10],[12,10],[9,5],[12,5],[6,1],[9,1],[12,1]]) {
+    const r = C.placeFixture(s, 'shelf', {x,z,product:17});
+    assert.ok(r.ok,r.reason);
+  }
+  C.endBuild(s);
+  assert.equal(s.stock.empty.length, 216);
+  const store = memory();
+  assert.ok(saveProgress(store, progressOf(s)).ok);
+  const b = createState({ progress:importShop(exportShop(loadProgress(store).progress)).progress });
+  assert.deepEqual(b.stock.empty, s.stock.empty);
+  assert.deepEqual(stockTotals(b), stockTotals(s));
+  assert.equal(b.cash, s.cash);
+});

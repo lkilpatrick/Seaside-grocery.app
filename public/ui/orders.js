@@ -1,5 +1,5 @@
 // Ordering stock from Harbor Wholesale (issue #11): the order screen, the cart and the delivery pile.
-import { money, currentObjective, STAFF_DOOR, fixtureForProduct, stockOf, SUPPLIER, caseCost, marginOf, suggestions, incomingUnits, spendable, AUTO_DEFAULT, MAX_CASES_PER_LINE } from '../sim/index.js';
+import { money, currentObjective, STAFF_DOOR, fixtureForProduct, stockOf, SUPPLIER, caseCost, marginOf, priceOf, suggestions, incomingUnits, spendable, AUTO_DEFAULT, MAX_CASES_PER_LINE } from '../sim/index.js';
 import { el } from './dom.js';
 
 export function createOrders(deps){
@@ -27,7 +27,8 @@ function renderOrders(){
     const row=el('div','supply-row');row.append(el('span','shop-icon',p.emoji));
     const text=el('div');text.append(el('strong',null,p.name+' · box of '+p.caseSize));
     text.append(el('small',null,money(caseCost(i))+' a box ('+money(p.cost)+' each)'));
-    text.append(el('small','margin','You sell for '+money(p.price)+': you keep '+money(marginOf(i))+' each'));
+    const margin=marginOf(i,S);
+    text.append(el('small','margin','You sell for '+money(priceOf(S,i))+' · you '+(margin<0?'lose ':'keep ')+money(Math.abs(margin))+' each'));
     text.append(el('small',null,(st?'Shelf '+st.onShelf+'/'+st.capacity+' · ':'')+'Storeroom '+(S.stock.storeroom[p.id]??0)+(incomingUnits(S,i)?' · Coming '+incomingUnits(S,i):'')));
     if(sug[i])text.append(el('span','suggest','💡 Suggested: '+sug[i]+(sug[i]===1?' box':' boxes')));
     row.append(text);

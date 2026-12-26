@@ -116,3 +116,82 @@ test('cash payments always need some change, and wrong or empty answers are reje
   assert.equal(r.events[0].type, 'sale');
   assert.equal(C.submitAnswer(s, '1').ok, false, 'a second confirm does nothing');
 });
+
+test('the last empty basket closes the day exactly once and skips no checkout', () => {
+  const s = day2(123), goal = dayGoal(s);
+  s.stock.empty = allSlots(s.layout).map(x => x.id);
+  s.stock.storeroom = {};
+  const events = run(s, 250);
+  assert.equal(s.today.sales, 0);
+  assert.equal(s.today.visits.length, 2 * goal);
+  assert.equal(s.spawnedToday, 2 * goal);
+  assert.deepEqual(events.filter(e => e.type === 'dayComplete'), [{ type: 'dayComplete', closingTime: true }]);
+  assert.equal(s.shoppers.length, 0);
+  const cash = s.cash;
+  assert.equal(C.closeDay(s).events[0].summary.reconciles, true);
+  assert.equal(C.closeDay(s).ok, false);
+  assert.equal(s.cash, cash);
+  assert.ok(C.startDay(s).ok);
+  assert.equal(s.day, 3);
+});
+
+test('a shopper paying at the visit limit finishes before the day closes', () => {
+  const s = day2(92);
+  s.today.visits = Array.from({ length: 2 * dayGoal(s) - 1 }, () => ({ paid: false, found: false, missing: [] }));
+  assert.ok(untilAtCounter(s));
+  assert.ok(C.openCheckout(s, { payment: 'card' }).ok);
+  run(s, 35);
+  assert.equal(s.spawnedToday, 1);
+  assert.equal(s.dayDone, false);
+  const result = C.submitAnswer(s, String(s.checkout.total / 100));
+  assert.deepEqual(result.events.map(e => e.type), ['sale', 'dayComplete']);
+  assert.equal(s.today.sales, 1);
+  assert.equal(s.dayDone, true);
+  assert.ok(C.closeDay(s).events[0].summary.reconciles);
+});
+
+for (const payment of ['card', 'cash', 'auto']) {
+  test('Back, Undo and a new pickup use the new price for ' + payment, () => {
+    const s = createState({seed: 7});
+    C.newCustomer(s);
+    assert.ok(C.collect(s, freeSlot(s, 2)).ok);
+    C.openCheckout(s, { payment: payment === 'cash' ? 'cash' : 'card' });
+    assert.equal(s.checkout.total, 350);
+    C.closeCheckout(s);
+    C.setPrice(s, 2, 375);
+    C.openCheckout(s);
+    assert.equal(s.checkout.total, 350, 'the item was already in the basket');
+    C.closeCheckout(s);
+    assert.ok(C.undo(s).ok);
+    assert.equal(C.openCheckout(s).ok, false, 'there is no shopper in line');
+    assert.ok(C.collect(s, freeSlot(s, 2)).ok);
+    if (payment === 'auto') {
+      C.setAutoServe(s, true);
+      const sales = run(s, 22).filter(e => e.type === 'sale');
+      assert.equal(sales.length, 1);
+      assert.equal(sales[0].total, 375);
+    } else {
+      C.openCheckout(s, { payment });
+      assert.equal(s.checkout.total, 375);
+      assert.equal(C.submitAnswer(s, payment === 'cash' ? '1.50' : '3.50').events[0].type, 'wrongAnswer');
+      assert.equal(C.submitAnswer(s, payment === 'cash' ? '1.25' : '3.75').events[0].type, 'sale');
+    }
+    assert.deepEqual([s.today.sales, s.stock.sold, s.today.earn], [1, 1, 375]);
+  });
+}
+
+test('Undo moves the previous customer out of line without keeping their checkout', () => {
+  const s = day2(45);
+  C.newCustomer(s);
+  const first = s.shoppers[0];
+  for (const product of [...first.todo]) C.collect(s, freeSlot(s, product));
+  C.openCheckout(s); C.closeCheckout(s);
+  C.newCustomer(s);
+  const second = s.shoppers[1];
+  for (let t = 0; t < 600 && s.queue.length < 2; t++) C.tick(s, 0.1);
+  assert.deepEqual(s.queue, [first.id, second.id]);
+  C.undo(s);
+  assert.equal(s.queue[0], second.id);
+  C.openCheckout(s);
+  assert.equal(s.checkout.shopper, second.id);
+});

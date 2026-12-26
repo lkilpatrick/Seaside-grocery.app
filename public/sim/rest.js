@@ -12,7 +12,7 @@
 // - Overnight brings back OVERNIGHT energy; a day off fills energy up and adds DAY_OFF_MOOD happiness.
 //   Days off are not paid (there is no time in the shop to pay for), and paydays still happen on them.
 // - Below TIRED_AT energy a helper works TIRED_SPEED as fast (never slower) and says "I could use a break".
-// - At closing: a day with a break +BREAK_MOOD; a day with no break -MISSED_BREAK_MOOD;
+// - At closing: a day with a break +BREAK_MOOD; a tiring day with no break -MISSED_BREAK_MOOD;
 //   more than DAYS_IN_A_ROW days without a day off -LONG_STRETCH_MOOD for each extra day.
 // - Below LEAVE_WARN_AT happiness they say "I'm thinking about leaving" (at most once a day).
 //   They only leave at closing when happiness is at QUIT_AT or less AND they already warned you on
@@ -101,11 +101,13 @@ export function closeWorkday(w, day) {
     w.daysWorked += 1;
     let d = 0;
     if ((w.breaksToday ?? 0) > 0) d += BREAK_MOOD;
-    else if ((w.workedToday ?? 0) >= MIN_WORK_FOR_MOOD) d -= MISSED_BREAK_MOOD;
+    // Fast shops can finish long before a full-energy helper needs a break.
+    // Use the same threshold as Auto breaks, including on short shifts.
+    else if (w.energy < AUTO_BREAK_AT && (w.workedToday ?? 0) >= MIN_WORK_FOR_MOOD) d -= MISSED_BREAK_MOOD;
     if (w.daysWorked > DAYS_IN_A_ROW) d -= LONG_STRETCH_MOOD;
     w.mood = clamp(w.mood + d, 0, MOOD_MAX);
     if (w.daysWorked >= DAYS_IN_A_ROW && w.dayOff == null && addWarning(w, 'dayOff', day)) out.push('dayOff');
-    if (w.mood < LEAVE_WARN_AT && addWarning(w, 'leaving', day)) out.push('leaving');
+    if (!w.starter && w.mood < LEAVE_WARN_AT && addWarning(w, 'leaving', day)) out.push('leaving');
   }
   w.energy = clamp(w.energy + OVERNIGHT, 0, ENERGY_MAX);
   return out;

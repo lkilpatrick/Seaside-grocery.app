@@ -10,8 +10,15 @@ import { initPool, priceRange } from './economy.js';
 import { REP_START, demandFor, extraGoal, extraShoppers, modifiers } from './reputation.js';
 import { loadGuide, guideForSave } from './guide.js';
 import { restOf, restForSave } from './rest.js';
+import { stampBook } from './stamps.js';
 
 export const STATE_VERSION = 2;
+
+export const newDayStats = () => ({
+  sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0,
+  supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, guide: 0,
+  helped: 0, bargains: 0, units: {}, visits: [],
+});
 
 export function createState({ seed = Date.now(), progress = null, starter = null } = {}) {
   // The shop's own seed is saved (issue #30), so today's job seekers are the same people after a reload.
@@ -32,7 +39,8 @@ export function createState({ seed = Date.now(), progress = null, starter = null
     best: progress?.best ?? 0,
     // Today only.
     tipJar: 0,
-    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, guide: 0, units: {}, visits: [] },
+    today: newDayStats(),
+    stamps: stampBook(progress?.stamps),
     // The register (issue #7): Auto serve uses the starter helper until you hire a cashier.
     // Auto serve is remembered across reloads (issue #20: Pip kept stopping after a reload).
     register: { auto: progress?.autoServe === true, serving: null },
@@ -97,7 +105,7 @@ export function createState({ seed = Date.now(), progress = null, starter = null
   // Pip, the free starter cashier, is given once per shop. The grant is saved, so reloading cannot farm it.
   const roster = progress?.staff ? progress.staff.map(w => ({ ...w })) : [];
   if (!s.staffGranted) { roster.push({ id: 's0', name: 'Pip', role: 'cashier', trait: 'starter', station: 'register', starter: true, look: 0 }); s.staffGranted = true; }
-  for (const r of roster) placeStaff(s, r);
+  placeRoster(s, roster);
   s.candidates = candidatesFor(rngSeed, s.day, teamOf(s).map(w => w.name));
   // Interview answers asked today (issue #30): kept for today's job seekers only.
   s.interviews = Object.fromEntries(Object.entries(progress?.interviews ?? {}).filter(([id]) => s.candidates.some(c => c.id === id)));
@@ -125,7 +133,9 @@ export function loadLayout(progress, starter = null) {
   const layout = { rev: 0, nextId: saved.nextId ?? 0, plots, fixtures: [...movable, ...fixedFixtures(owned)] };
   layout.nextId = Math.max(layout.nextId, ...movable.map(f => (+String(f.id).replace(/\D/g, '') || 0) + 1), 6);
   const rects = layout.fixtures.map(fixtureRect);
-  const inside = r => [[r.minX, r.minZ], [r.maxX, r.minZ], [r.minX, r.maxZ], [r.maxX, r.maxZ], [(r.minX + r.maxX) / 2, r.minZ], [(r.minX + r.maxX) / 2, r.maxZ], [r.minX, (r.minZ + r.maxZ) / 2], [r.maxX, (r.minZ + r.maxZ) / 2]].every(([x, z]) => onFloor(x, z, 0.29, layout));
+  // Player-built fixtures need walking clearance. A fixed upgrade may be
+  // closer to a wall (the fish tank is 20 cm away), but must still fit.
+  const inside = r => [[r.minX, r.minZ], [r.maxX, r.minZ], [r.minX, r.maxZ], [r.maxX, r.maxZ], [(r.minX + r.maxX) / 2, r.minZ], [(r.minX + r.maxX) / 2, r.maxZ], [r.minX, (r.minZ + r.maxZ) / 2], [r.maxX, (r.minZ + r.maxZ) / 2]].every(([x, z]) => onFloor(x, z, FIXTURE_KINDS[r.kind].fixed ? 0 : 0.29, layout));
   const overlap = (a, b) => a.minX < b.maxX - 0.01 && b.minX < a.maxX - 0.01 && a.minZ < b.maxZ - 0.01 && b.minZ < a.maxZ - 0.01;
   const ids = new Set(layout.fixtures.map(f => f.id));
   if (ids.size !== layout.fixtures.length || !rects.every(inside) || rects.some((a, i) => rects.some((b, j) => j > i && overlap(a, b)))) return { ...defaultLayout(owned), plots };
@@ -140,6 +150,55 @@ function validStarter(list) {
 export const layoutForSave = layout => ({ nextId: layout.nextId, fixtures: layout.fixtures.filter(f => !f.fixed).map(({ id, kind, x, z, rot, product, day }) => ({ id, kind, x, z, rot, ...(product != null ? { product } : {}), day })) });
 // Everyone on the team: in the shop today, or having the day off (issue #31).
 export const teamOf = s => [...s.staff.filter(w => w.status !== 'leaving'), ...(s.away ?? [])];
+// Cover a day off without changing anyone's usual assignment. Run this same
+// plan on reload and on a new morning. An older save may have two employees
+// claiming a single checkout after somebody returned from a day off.
+const usualStation = (w, station = w.station) => w.dayCover ? w.dayCover.from : station ?? null;
+
+// Neither a reload nor tomorrow's shift resumes a break. Work from a snapshot
+// so that the order of the two cashiers in the roster makes no difference.
+export function stationsAfterBreaks(s) {
+  const team = s.staff.filter(w => w.status !== 'leaving');
+  const stations = new Map(team.map(w => [w.id, w.station ?? null]));
+  for (const w of team) {
+    if (w.status !== 'break' || !w.breakFrom) continue;
+    const holder = team.find(o => o.station === w.breakFrom);
+    if (holder && holder.coveringFor !== w.id) continue; // A manager explicitly assigned somebody else.
+    if (holder) stations.set(holder.id, null);
+    stations.set(w.id, w.breakFrom);
+  }
+  return stations;
+}
+export function placeRoster(s, roster) {
+  const stations = ['register', ...s.layout.fixtures.filter(f => f.kind === 'checkout').map(f => f.id)];
+  const taken = new Set(), absent = new Set();
+  const team = roster.map(w => {
+    const station = usualStation(w);
+    const r = { ...w, station: w.role === 'cashier' && stations.includes(station) ? station : null };
+    if (r.dayOff === s.day) absent.add(r.station);
+    else if (r.station) {
+      if (taken.has(r.station)) r.station = null;
+      else taken.add(r.station);
+    }
+    return r;
+  });
+  const available = team.filter(w => w.dayOff !== s.day && w.role === 'cashier');
+  const covers = new Map();
+  for (const station of stations) {
+    if (!absent.has(station) || taken.has(station)) continue;
+    // The main queue cannot advance if only an extra lane is staffed.
+    const cover = available.find(w => !w.station) ??
+      (station === 'register' ? available.find(w => w.station !== 'register') : null);
+    if (!cover) continue;
+    covers.set(cover.id, { from: cover.station });
+    cover.station = station;
+  }
+  for (const r of team) {
+    const w = placeStaff(s, r);
+    if (covers.has(r.id)) w.dayCover = covers.get(r.id);
+  }
+}
+
 // Start of a day: a helper with today off stays home (no body, no jobs); everyone else is at work.
 export function placeStaff(s, r) {
   const rest = restOf(r, s.day);
@@ -217,10 +276,11 @@ export function stars(s) {
 }
 // The part of the state that is kept between sessions.
 export function progressOf(s) {
+  const stations = stationsAfterBreaks(s);
   return {
     day: s.day, cash: s.banked, owned: [...s.owned], served: s.served, best: s.best, rng: s.rng,
     // A helper on a break is saved at the station they will go back to.
-    staff: [...s.staff.filter(w => w.status !== 'leaving').map(w => ({ ...recordOf(w), station: w.status === 'break' && w.breakFrom && !s.staff.some(o => o !== w && o.status !== 'leaving' && o.station === w.breakFrom) ? w.breakFrom : w.station ?? null, ...restForSave(w, s.closed) })),
+    staff: [...s.staff.filter(w => w.status !== 'leaving').map(w => ({ ...recordOf(w), station: usualStation(w, stations.get(w.id)), ...restForSave(w, s.closed) })),
       ...(s.away ?? []).map(w => ({ ...recordOf(w), ...restForSave(w) }))],
     rest: { ...s.rest },
     interviews: s.interviews,
@@ -228,7 +288,7 @@ export function progressOf(s) {
     staffGranted: s.staffGranted, nextStaffId: s.nextStaffId,
     autoServe: s.register.auto,
     stock: s.bankedStock,
-    reputation: s.reputation, lastReport: s.lastReport, guide: guideForSave(s.guide),
+    reputation: s.reputation, lastReport: s.lastReport, guide: guideForSave(s.guide), stamps: stampBook(s.stamps),
     prices: { ...s.prices }, wagesDue: s.wagesDue, paidDays: [...s.paidDays], lastRescueDay: s.lastRescueDay,
     layout: layoutForSave(s.layout),
     plots: (s.layout.plots ?? []).filter(id => id !== 'base'),

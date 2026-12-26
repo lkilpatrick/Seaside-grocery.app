@@ -1,4 +1,4 @@
-import { objectiveText, checkoutsOf, laneSpots, laneCashier, WALK_SPEED, BUILD_GRID, PRODUCTS, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, pickStarter, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress, walkSpeedOf, POSSESS_BOOST, priceOf, priceRange, reactionTo, REACTION, PRICE_STEP, WAGE_PER_MINUTE, itemPrice, currentObjective, toolShown, GUIDE_COLORS, GUIDE_HATS, shellsFor, modifiers, REP_WEIGHTS, decorCount, STAFF_DOOR, STORE_SPOT, STORE_REACH, ALERT_AT, fixtures, fixtureById, fixtureForProduct, stockOf, shelfPorts, slotsOfFixture, fixtureRect, sizeOf, FIXTURE_KINDS, FLOOR, PLOTS, PLOT_IDS, WORLD, onFloor, DECOR, decorShown, wallSegments, SUPPLIER, DELIVERY_TIME, openOrders, moodOf, energyOf, onBreak, WARNINGS, BREAK_TIME } from './sim/index.js';
+import { objectiveText, checkoutsOf, laneSpots, laneCashier, WALK_SPEED, BUILD_GRID, PRODUCTS, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, pickStarter, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress, walkSpeedOf, POSSESS_BOOST, priceOf, priceRange, reactionTo, REACTION, PRICE_STEP, wageRate, wageOf, PAY, nextPayday, itemPrice, currentObjective, toolShown, GUIDE_COLORS, GUIDE_HATS, shellsFor, modifiers, REP_WEIGHTS, decorCount, STAFF_DOOR, STORE_SPOT, STORE_REACH, ALERT_AT, fixtures, fixtureById, fixtureForProduct, stockOf, shelfPorts, slotsOfFixture, fixtureRect, sizeOf, FIXTURE_KINDS, FLOOR, PLOTS, PLOT_IDS, WORLD, onFloor, DECOR, decorShown, wallSegments, SUPPLIER, DELIVERY_TIME, openOrders, moodOf, energyOf, onBreak, WARNINGS, BREAK_TIME } from './sim/index.js';
 import { setupSettings, readSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
 import { setupLook } from './render/look.js';
@@ -16,6 +16,7 @@ import { createBuildMode } from './ui/build-mode.js';
 import { createOrders } from './ui/orders.js';
 import { createStaffRoom } from './ui/staff-room.js';
 import { createDayEnd } from './ui/day-end.js';
+import { refreshStamp, stampChoices } from './ui/stamps.js';
 import { track, trackSim } from './analytics.js';
 (async () => {
 'use strict';
@@ -296,11 +297,13 @@ function drawShelf(f,root){
     for(const y of [.46,.94,1.42]){box('wood shelf',0,y,0,1.8,.10,2.8,M.wood,root);for(const side of [-1,1])box('shelf lip',side*.87,y+.03,0,.07,.10,2.75,M.edge,root);}
     box('shelf top',0,1.93,0,1.86,.12,2.86,M.teal,root);
   }
-  sign('label '+p.name+' A',p.name.toUpperCase(),money(p.price)+' EACH',.12,2.24,0,2.68,.5,-Math.PI/2,p.theme,root);
-  sign('label '+p.name+' B',p.name.toUpperCase(),money(p.price)+' EACH',-.12,2.24,0,2.68,.5,Math.PI/2,p.theme,root);
+  const price=money(priceOf(S,f.product));
+  const front=sign('label '+p.name+' A',p.name.toUpperCase(),price+' EACH',.12,2.24,0,2.68,.5,-Math.PI/2,p.theme,root).setSubtitle;
+  const back=sign('label '+p.name+' B',p.name.toUpperCase(),price+' EACH',-.12,2.24,0,2.68,.5,Math.PI/2,p.theme,root).setSubtitle;
   const signBase=curated?1.68:1.99;
   box('sign post',0,(signBase+2.49)/2,0,.2,2.49-signBase,2.6,M.deep,root);
-  sign('end label '+p.name,p.name.toUpperCase(),money(p.price),0,1.2,-1.411,1.62,.53,0,p.theme,root);
+  const end=sign('end label '+p.name,p.name.toUpperCase(),price,0,1.2,-1.411,1.62,.53,0,p.theme,root).setSubtitle;
+  return value=>{front(value+' EACH');back(value+' EACH');end(value);};
 }
 // An extra checkout: a counter with a till, the cashier's side at local +z (see laneSpots).
 function drawCheckout(f,root){
@@ -320,7 +323,8 @@ function drawDecor(f,root){
 function buildFixture(f){
   const before=new Set(scene.materials);
   const root=node('fixture '+f.id,f.x,0,f.z);root.rotation.y=f.rot===90?-Math.PI/2:0;
-  if(f.kind==='shelf')drawShelf(f,root);else if(f.kind==='checkout')drawCheckout(f,root);else drawDecor(f,root);
+  let updatePrice;
+  if(f.kind==='shelf')updatePrice=drawShelf(f,root);else if(f.kind==='checkout')drawCheckout(f,root);else drawDecor(f,root);
   const {w,d}=sizeOf(f);
   const parts=[shadow(f.x,f.z,w+.15,d+.05)];
   root.computeWorldMatrix(true);
@@ -333,7 +337,7 @@ function buildFixture(f){
   parts.push(proxy);
   for(const slot of slotsOfFixture(f))addSlotModel(slot);
   const mats=scene.materials.filter(m=>!before.has(m));
-  built.set(f.id,{sig:sigOf(f),parts,mats});
+  built.set(f.id,{sig:sigOf(f),parts,mats,updatePrice});
 }
 function disposeFixture(id){
   const b=built.get(id);if(!b)return;
@@ -425,7 +429,7 @@ function buildFreezer(){
     box('freezer body',x,.42,z,2.4,.84,.9,M.white);box('freezer trim',x,.84,z,2.46,.06,.96,M.pink);
     box('freezer inside',x,.81,z,2.2,.04,.72,material('frost','#D9F3F6'));
   }
-  sign('freezer sign','ICE CREAM',money(225)+' EACH',x,1.35,z+.38,2.2,.5,0,'#b0577d');
+  decor.freezerPrice=sign('freezer sign','ICE CREAM',money(priceOf(S,6))+' EACH',x,1.35,z+.38,2.2,.5,0,'#b0577d').setSubtitle;
   freezerSlots().forEach(addSlotModel);pickProxy('freezer pick',x,.6,z,2.5,1.2,1.1,{kind:'shelf',product:6,fixture:'freezer'});decor.freezer=true;
 }
 function buildBell(){if(decor.bell)return;const b=node('shop bell',0,2.12,-7.25);cylinder('bell',0,0,0,.05,.2,.18,M.gold,b,14);sphere('bell clapper',0,-.1,0,.05,.05,.05,M.edge,b);decor.bell=b;}
@@ -542,6 +546,7 @@ function barLabel(id,icon,text){const b=$(id);if(b.dataset.label===icon+text)ret
 function shellsHtml(n){const f=document.createDocumentFragment();for(let i=0;i<5;i++){const e=document.createElement('span');e.textContent='🐚';if(i>=n)e.className='dim';f.append(e);}return f;}
 function refreshRating(){const n=shellsFor(S.reputation),b=$('rating-btn');if(b.dataset.n!==String(n)){b.dataset.n=String(n);b.replaceChildren(shellsHtml(n));b.setAttribute('aria-label','Shop rating: '+n+' of 5 shells. Tap to see why.');}}
 $('rating-btn').onclick=()=>{if(mode==='manager'&&!buildMode.building)select({kind:'rating'});};
+$('stamp-btn').onclick=()=>{if(mode==='manager'&&!buildMode.building)select({kind:'stamps'});};
 // ---- The guide (issue #16) ----
 const HAT_EMOJI={none:'',captain:'🧢',sun:'👒',crown:'👑',bucket:'🎩'};
 // Buttons inside cards are found by their words, so the guide can point at them.
@@ -612,6 +617,7 @@ function refresh(){
   barLabel('staff-btn','👥','Staff ('+S.staff.filter(w=>w.status!=='leaving').length+')');
   {const n=openOrders(S).length;barLabel('order-btn','📦',n?'Order · 🚚'+n:'Order');$('order-btn').setAttribute('aria-label',n?'Order stock, '+n+' on the way':'Order stock');}
   $('undo').disabled=!canUndo()||!!S.checkout?.open;
+  refreshStamp(S,$('stamp-btn'));
   updateAutoButton();refreshRating();refreshGuide();updateOrder();updateMood();syncShelves();if(selected)renderSelection();monitor('IN LINE: '+waiting,validOrder()?'READY TO PAY':S.shoppers.length?'SHOPPING…':'NEXT CUSTOMER');
 }
 function clearBelt(){for(const child of beltRoot.getChildren())child.dispose();}
@@ -704,7 +710,7 @@ document.querySelectorAll('[data-digit]').forEach(b=>b.addEventListener('click',
   if(!S.checkout?.open)return;const digit=b.dataset.digit,a=$('answer');if(digit==='back')a.value=a.value.slice(0,-1);else if(a.value.length<7&&(digit!=='.'||!/[.,]/.test(a.value)))a.value+=digit;
 }));
 function orderBubble(o){return o.items.length>3?'🛒 '+o.items.length+' things, please!':o.items.map(i=>products[i].emoji).join(' ')+' please!';}
-let sleepy=false;
+let sleepy=false,closingAt=Infinity;
 // Everything the view does in response to the simulation.
 function onEvent(e){
   trackSim(e);
@@ -746,7 +752,10 @@ function onEvent(e){
     case 'objectiveDone':persist();chime([784,988]);if(e.reward)floatText('+'+money(e.reward),'money');
       toast('🎉 '+S.guide.name+': Great job!'+(e.reward?' Here is '+money(e.reward)+' for the shop.':''),2200);break;
     case 'priceReaction':say(meshOf(e.shopper),REACTION[e.feel]+' '+products[e.product].emoji+(e.feel==='tooPricey'?' too pricey!':''));break;
-    case 'priceSet':persist();toast(products[e.product].name+' now '+money(e.price)+' '+REACTION[e.feel]+' '+{bargain:'Shoppers will love it!',fair:'A fair price.',pricey:'A bit pricey: shoppers grumble.',tooPricey:"Too pricey: shoppers won't buy it."}[e.feel],2200);if(selected)renderSelection();break;
+    case 'priceSet':
+      for(const f of S.layout.fixtures)if(f.product===e.product)built.get(f.id)?.updatePrice?.(money(e.price));
+      if(e.product===6)decor.freezerPrice?.(money(e.price)+' EACH');
+      persist();toast(products[e.product].name+' now '+money(e.price)+' '+REACTION[e.feel]+' '+{bargain:'Shoppers will love it!',fair:'A fair price.',pricey:'A bit pricey: shoppers grumble.',tooPricey:"Too pricey: shoppers won't buy it."}[e.feel],2200);if(selected)renderSelection();break;
     case 'helpingHand':toast('🎁 Harbor Wholesale sent a free box of '+products[e.product].name+(e.stacked?' and put it on the shelf':'')+' to help you get going!',3200);break;
     case 'plotBought':syncPlots();persist();confetti();chime([523,659,784,1047]);
       toast('The '+e.plot.name.toLowerCase()+' is open!'+(e.plot.unlocks.length?' Build a shelf there for '+e.plot.unlocks.map(i=>products[i].emoji+' '+products[i].name).join(' and ')+'.':' Build something there!'),3200);refresh();break;
@@ -758,18 +767,22 @@ function onEvent(e){
       renderBuild();break;
     case 'leftEmpty':say(meshOf(e.shopper),'😕 Maybe next time');break;
     case 'arrived':say(meshOf(e.shopper),'⏳ Ready to pay!');break;
-    case 'collected':{const p=products[e.product];showHeld(p);tone();toast('Gave '+e.shopper.name+' '+p.name+' • '+money(p.price));say(meshOf(e.shopper),p.emoji+' Thank you!');break;}
+    case 'collected':{const p=products[e.product];showHeld(p);tone();toast('Gave '+e.shopper.name+' '+p.name+' • '+money(itemPrice(S,e.shopper,e.slotId)));say(meshOf(e.shopper),p.emoji+' Thank you!');break;}
     case 'orderReady':chime([660,880],'sine',.1);say(meshOf(e.shopper),'🛒 Done! To the register');if(S.queue.length===1)toast(e.shopper.name+' is ready to pay! Head to the checkout.',1800);else if(mode==='walk'&&!S.register.auto)toast('🧾 '+S.queue.length+' waiting at the register',1800);break;
     case 'returned':{const p=products[e.product];const last=S.assisted.at(-1);showHeld(last?products[last.product]:null);tone();toast('Returned '+p.name+' to its shelf.');break;}
     case 'checkoutOpened':showCheckout(e.checkout);break;
     case 'wrongAnswer':$('feedback').textContent=e.hint||'Not quite! Check the prices and try again.';$('feedback').classList.remove('good');tone(false);break;
     case 'patienceOut':say(meshOf(e.shopper),'😴 I can wait…');break;
+    case 'dayComplete':
+      // Let a manual receipt show its success message before the report.
+      closingAt=performance.now()+(successTimer?3100:1600);
+      if(!successTimer)toast(e.closingTime?'Closing time! Let’s see how the shop did.':'That was the last customer today!',2200);
+      break;
     case 'sale':
       if(e.auto){
         // Pip finished a sale: no checkout panel, a smaller celebration.
         monitor('SALE COMPLETE',money(e.total));chime([659,880],'triangle',.1);floatText('+'+money(e.total),'money');if(e.tip)setTimeout(()=>floatText('+'+money(e.tip)+' tip','tips'),350);
         {const m=meshOf(e.shopper);if(m){m.wave=1.2;say(m,'Thanks, '+(e.worker||'friend')+'! 💛');}}
-        if(S.dayDone){refresh();toast('That was the last customer today!',2200);setTimeout(endDay,1600);}
         break;
       }
       clearHeld();clearBelt();
@@ -778,12 +791,12 @@ function onEvent(e){
       monitor('SALE COMPLETE',money(e.total));chime([523,659,784,1047]);confetti();floatText('+'+money(e.total),'money');if(e.tip)setTimeout(()=>floatText('+'+money(e.tip)+' tip','tips'),350);
       {const m=meshOf(e.shopper);if(m){m.wave=1.2;say(m,(e.streak>=3?'🔥 ':'')+'Thanks! 💛');}}
       successTimer=setTimeout(()=>{successTimer=null;close();
-        if(S.dayDone){refresh();toast('That was the last customer today!',2200);setTimeout(endDay,1600);}
+        if(S.dayDone)toast('That was the last customer today!',2200);
         else{refresh();toast(S.today.streak>=3?'🔥 '+S.today.streak+' in a row! Next customer coming.':'Next customer! Find their order.');}
       },1500);
       break;
     case 'upgradeBought':applyUpgrades();chime([784,988,1175]);break;
-    case 'autoServe':{const c=registerWorker(S);toast(e.on?(c?'Auto serve is on: '+c.name+' will serve the line (smaller tips).':'Auto serve is on, but nobody is on the register. Hire a cashier or put one there.'):'Auto serve is off: you serve the line.',2600);break;}
+    case 'autoServe':{persist();const c=registerWorker(S);toast(e.on?(c?'Auto serve is on: '+c.name+' will serve the line (smaller tips).':'Auto serve is on, but nobody is on the register. Hire a cashier or put one there.'):'Auto serve is off: you serve the line.',2600);break;}
     case 'autoServeStarted':say(meshOf(e.shopper),'💳 '+e.worker.name+' is helping me');if(!e.lane)monitor(e.worker.name.toUpperCase()+' SERVING',e.shopper.name.toUpperCase());break;
     case 'laneCalled':say(meshOf(e.shopper),'🛒 Over to checkout '+(checkoutsOf(S.layout).findIndex(f=>f.id===e.lane)+2)+'!');break;
     // Interview answers are saved straight away, so the same people say the same things after a reload.
@@ -799,6 +812,7 @@ function onEvent(e){
     case 'restWarning':{const m=people.get(e.worker.walker);if(m)say(m,WARNINGS[e.kind].icon+' '+WARNINGS[e.kind].say);toast(e.worker.name+': “'+WARNINGS[e.kind].say+'” '+WARNINGS[e.kind].fix,3200);break;}
     case 'dayOffPlanned':toast('🏖️ '+e.worker.name+' has Day '+e.day+' off. '+e.advice,3200);persist();break;
     case 'dayOffCancelled':toast(e.worker.name+' will work on Day '+e.day+' after all.');persist();break;
+    case 'stampChosen':
     case 'restSettings':persist();break;
     case 'cheered':{const m=people.get(e.worker.walker);if(m)m.wave=.8;chime([988,1319,1568],'sine',.08);toast('Go, '+e.worker.name+'! ✨ Super speed for 10 seconds.');break;}
     case 'staffAlert':toast(e.reason,2600);tone(false);break;
@@ -1006,7 +1020,7 @@ function selectedPosition(sel){
   if(sel.kind==='customer'){const m=people.get(sel.walker);return m?{x:m.x,z:m.z,w:.9,d:.9}:null;}
   if(sel.kind==='staff'){const w=workerById(S,sel.id);const m=w&&people.get(w.walker);return m?{x:m.x,z:m.z,w:.9,d:.9}:null;}
   if(sel.kind==='storeroom')return {x:STAFF_DOOR.x+.5,z:STAFF_DOOR.z,w:1.1,d:1.6};
-  if(sel.kind==='rating'||sel.kind==='guide')return {x:checkout.x,z:checkout.z,w:0,d:0};
+  if(sel.kind==='rating'||sel.kind==='guide'||sel.kind==='stamps')return {x:checkout.x,z:checkout.z,w:0,d:0};
   if(sel.kind==='plot'){const r=PLOTS[sel.plot].rect;return {x:(r.minX+r.maxX)/2,z:(r.minZ+r.maxZ)/2,w:r.maxX-r.minX,d:r.maxZ-r.minZ};}
   const f=sel.fixture?S.layout.fixtures.find(x=>x.id===sel.fixture):S.layout.fixtures.find(x=>x.product===sel.product);
   if(!f)return null;const {w,d}=sizeOf(f);return {x:f.x,z:f.z,w:w+.5,d:d+.5};
@@ -1075,11 +1089,18 @@ function renderSelection(){
     if(!S.guide.skipped){const sk=cardButton(guideSkipConfirm?'Tap again to turn the guide off':'Turn the guide off',()=>{if(!guideSkipConfirm){guideSkipConfirm=true;renderSelection();return;}guideSkipConfirm=false;run('skipGuide');persist();select(null);});sk.classList.add('bye');actions.append(sk);}
     actions.append(cardButton('Start the lessons again',()=>{run('replayGuide');persist();select(null);}));
     note='You can turn the guide back on from the home page.';
+  }else if(selected.kind==='stamps'){
+    const {grid,active}=stampChoices(S,id=>{const result=run('chooseStamp',id);if(!result.ok)toast(result.reason);});
+    if(!active){select(null);return;}
+    title='Seaside stamp book · Page '+(S.stamps.pages+1);
+    text='Pick one stamp for today. You can change it until closing time.';
+    note=active.icon+' '+active.name+' · '+(active.ready?'Ready to collect at closing!':active.hint);
+    actions.append(grid);
   }else if(selected.kind==='rating'){
     const n=shellsFor(S.reputation),r=S.lastReport;title='🐚 '+n+(n===1?' shell':' shells')+' · '+S.reputation+' of 100';
     text=r?'Yesterday\'s shoppers gave the shop '+r.score+' out of 100. The rating moves a little towards that each day.':'Shoppers will rate the shop at closing time.';
     if(r){const parts=document.createElement('div');parts.className='rating-parts';
-      for(const [k,label] of [['found','Found what they wanted'],['wait','Didn\'t wait too long'],['price','Happy with the prices'],['service','Right first time']]){const row=document.createElement('div');row.className='rating-part';const a=document.createElement('span');a.textContent=label+' ('+REP_WEIGHTS[k]+')';const bar=document.createElement('i');const fill=document.createElement('b');fill.style.width=Math.round(r.part[k]*100)+'%';bar.append(fill);const pc=document.createElement('strong');pc.textContent=Math.round(r.part[k]*100)+'%';row.append(a,bar,pc);parts.append(row);}
+      for(const [k,label] of [['found','Found what they wanted'],['wait','Didn\'t wait too long'],['price','Happy with the prices'],['service','Checkout service']]){const row=document.createElement('div');row.className='rating-part';const a=document.createElement('span');a.textContent=label+' ('+REP_WEIGHTS[k]+')';const bar=document.createElement('i');const fill=document.createElement('b');fill.style.width=Math.round(r.part[k]*100)+'%';bar.append(fill);const pc=document.createElement('strong');pc.textContent=Math.round(r.part[k]*100)+'%';row.append(a,bar,pc);parts.append(row);}
       actions.append(parts);}
     const m=modifiers(S,decorCount(S.layout)),mods=[];
     if(m.patience>1)mods.push('Shoppers are '+Math.round((m.patience-1)*100)+'% more patient (bunting and decorations)');
@@ -1137,7 +1158,8 @@ function renderSelection(){
     actions.append(cardButton('Rename',()=>{renaming=renaming===worker.id?null:worker.id;renameDraft=null;renderSelection();}));
     const bye=cardButton(byeConfirm===worker.id?'Tap again to say goodbye':'Say goodbye',()=>{if(byeConfirm!==worker.id){byeConfirm=worker.id;renderSelection();return;}byeConfirm=null;run('dismiss',worker.id);select(null);});bye.classList.add('bye');actions.append(bye);
     if(renaming===worker.id){const f=document.createElement('form');f.className='rename';const i=document.createElement('input');i.value=renameDraft??worker.name;i.oninput=()=>{renameDraft=i.value;};i.maxLength=14;i.setAttribute('aria-label','New name for '+worker.name);const b=document.createElement('button');b.type='submit';b.textContent='Save';f.append(i,b);f.onsubmit=ev=>{ev.preventDefault();const r=run('renameWorker',worker.id,i.value);if(!r.ok)toast(r.reason);renaming=null;renameDraft=null;renderSelection();};actions.prepend(f);const fresh=renameDraft==null;if(fresh)renameDraft=worker.name;if(fresh||document.activeElement?.closest?.('#sel-actions')||document.activeElement===document.body)setTimeout(()=>{i.focus();if(!fresh)i.setSelectionRange(i.value.length,i.value.length);},0);}
-    note=worker.starter?'Pip is your free starter helper.':'Paid '+WAGE_PER_MINUTE[worker.role]+'¢ a minute in the shop · earned today '+money(Math.round(WAGE_PER_MINUTE[worker.role]*(worker.shift??0)/60))+' · payday is at closing time.';
+    const payday=worker.pay?'paid '+PAY[worker.pay].name.toLowerCase()+' · payday on Day '+nextPayday(worker,S.day):'payday at closing time';
+    note=worker.starter?worker.name+' is your free starter helper.':wageRate(worker)+'¢ a minute in the shop · earned today '+money(wageOf(worker))+' · '+payday+'.';
   }else if(selected.kind==='customer'){
     const sh=S.shoppers.find(x=>x.walker===selected.walker);
     if(!sh||sh.state==='leaving'){select(null);return;}
@@ -1214,7 +1236,7 @@ function returnToManager(){
 $('center-view').onclick=()=>{centerCamera();updateCutaway();};
 // One tap to turn Auto serve on or off. On Day 1 it appears when the guide reaches its Auto serve step
 // (Day 1 first teaches serving by hand); from Day 2 it is always there when there is a cashier.
-$('auto-serve').onclick=()=>{run('setAutoServe',!S.register.auto);persist();updateAutoButton();};
+$('auto-serve').onclick=()=>run('setAutoServe',!S.register.auto);
 function autoServeShown(){return S.day>1||!S.guide||S.guide.skipped||S.guide.done.includes('auto')||currentObjective(S)?.id==='auto'||S.register.auto;}
 function updateAutoButton(){const b=$('auto-serve');b.hidden=!S.staff?.some(w=>w.role==='cashier')||!autoServeShown();b.textContent='🧾 Auto serve: '+(S.register.auto?'On':'Off');b.setAttribute('aria-pressed',String(S.register.auto));b.classList.toggle('on',S.register.auto);}
 $('speed').onclick=()=>{simClock.speed=simClock.speed===1?2:1;const speed=simClock.speed+'×';$('speed').textContent=speed;$('speed').setAttribute('aria-label','Speed: '+speed);};
@@ -1380,6 +1402,9 @@ function tick(){
   // Customers, doors and decorations keep moving even while a panel is open.
   stepTween(realDt);
   if(document.hidden)return;
+  if(S.dayDone&&!S.closed&&performance.now()>=closingAt&&!modalOpen()&&!buildMode.building){
+    closingAt=Infinity;endDay();return;
+  }
 
   for(const [id,m] of people){animCustomer(m,dt,realDt);if(m.state==='gone'){disposeCustomer(m);people.delete(id);}}
   if(selected?.kind==='customer'){const m=people.get(selected.walker);if(m)selRing.position.set(m.x,.04,m.z);}
@@ -1441,7 +1466,7 @@ function tick(){
       else if(atStoreroom()){hint('Storeroom: interact to grab a box for the emptiest shelf',true);$('action-text').textContent='Grab box';}
       else if(!S.shoppers.length){hint(S.dayDone?'Shop closed! Great work today.':'Your next customer is on the way…');$('action-text').textContent='Interact';}
       else if(checking){hint('Checkout ready! Serve '+head().name+': interact to pay.',true);$('action-text').textContent='Checkout';}
-      else if(target){hint(target.p.name+' · '+money(target.p.price)+' · Interact to collect',true);$('action-text').textContent='Pick up';}
+      else if(target){hint(target.p.name+' · '+money(priceOf(S,target.slot.product))+' · Interact to collect',true);$('action-text').textContent='Pick up';}
       else if(validOrder()){hint(head().name+' is ready to pay! Head to the checkout near the front.');$('action-text').textContent='Interact';}
       else{const h=S.shoppers.find(isHelpable);hint(h?'Help '+h.name+': find '+h.todo.map(i=>products[i].emoji).join(' ')+' · drag to look':'Shoppers are busy shopping · drag to look');$('action-text').textContent='Interact';}
     }
@@ -1512,6 +1537,7 @@ $('manager-list').onclick=()=>{
   }));
   add('Register',{kind:'register'});
   add('Shop rating: '+shellsFor(S.reputation)+' of 5 shells',{kind:'rating'});
+  if(!$('stamp-btn').hidden)add('Seaside stamp book',{kind:'stamps'});
   add('Storeroom',{kind:'storeroom'});
   for(const f of S.layout.fixtures)if(f.product!=null)add(products[f.product].name,{kind:'shelf',fixture:f.id});
   for(const w of S.staff)if(w.status!=='leaving')add(w.name+' · '+ROLES[w.role].name+(w.station==='register'?' · At register':''),{kind:'staff',id:w.id});

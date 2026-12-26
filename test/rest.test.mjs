@@ -189,7 +189,9 @@ test('days off: validated, explained, the helper stays home, then comes back the
   assert.equal(s.staff.some(w => w.id === 's0'), false, 'Pip is not in the shop');
   assert.equal(s.walkers.length, s.staff.length, 'no phantom body');
   assert.equal(s.away[0].id, 's0');
-  assert.equal(registerWorker(s), undefined);
+  assert.equal(registerWorker(s)?.id, kai.id, 'the promised cashier covers the register');
+  assert.equal(progressOf(s).staff.find(w => w.id === kai.id).station, null, 'cover is temporary');
+  assert.equal(registerWorker(createState({ progress: progressOf(s) }))?.id, kai.id, 'cover survives a reload');
   assert.match(C.possess(s, 's0').reason, /gone home/);
   assert.match(C.cancelDayOff(s, 's0').reason, /already having today off/);
   assert.equal(progressOf(s).staff.length, 2, 'still on the team in the save');
@@ -392,4 +394,99 @@ test('accelerated time gives the same tiredness as normal time', () => {
   for (let i = 0; i < 100; i++) advanceClock(cb, 0.1, dt => C.tick(b, dt));
   assert.ok(Math.abs(pip(a).energy - pip(b).energy) < 1e-6);
   assert.ok(walkSpeedOf(a, pip(a)) > 0);
+});
+
+test('a second lane covers a day off at the main register and goes back after reload', () => {
+  const s = shop({ plots: ['annex'], autoServe: true });
+  C.beginBuild(s);
+  assert.ok(C.placeFixture(s, 'checkout', { x: 10.5, z: -2 }).ok);
+  C.endBuild(s);
+  const extra = hireAs(s, 'cashier');
+  const lane = extra.station;
+  assert.match(lane, /^checkout/);
+  assert.ok(C.scheduleDayOff(s, 's0').ok);
+  workDay(s, { seconds: 0 });
+  assert.equal(registerWorker(s).id, extra.id);
+  const saved = memory();
+  assert.ok(saveProgress(saved, progressOf(s)).ok);
+  const back = createState({ progress: loadProgress(saved).progress });
+  assert.equal(registerWorker(back).id, extra.id);
+  assert.equal(back.away[0].id, 's0');
+  assert.ok(run(back, 90).some(e => e.type === 'sale' && e.auto && e.worker === extra.name));
+  workDay(back, { seconds: 0 });
+  assert.equal(registerWorker(back).id, 's0');
+  assert.equal(back.staff.find(w => w.id === extra.id).station, lane);
+  assert.equal(back.staff.filter(w => w.station === 'register').length, 1);
+});
+
+test('a legacy double booking is repaired and manual reassignment survives a return', () => {
+  const saved = progressOf(shop());
+  saved.staff.push({ ...saved.staff[0], name: 'Marlo', id: 's1', starter: false, trait: 'friendly' });
+  const s = createState({ progress: saved });
+  assert.equal(s.staff.filter(w => w.station === 'register').length, 1);
+  assert.equal(s.staff[1].station, null);
+  C.scheduleDayOff(s, 's0');
+  workDay(s, { seconds: 0 });
+  assert.equal(registerWorker(s).id, 's1');
+  assert.ok(C.assignStation(s, 's1', null).ok);
+  assert.ok(C.assignStation(s, 's1', 'register').ok);
+  workDay(s, { seconds: 0 });
+  assert.equal(registerWorker(s).id, 's1');
+  assert.equal(pip(s).station, null);
+});
+
+test('a month of fast shifts with both schedules enabled keeps helpers happy', () => {
+  const s = shop({ rest: { autoBreaks: true, autoDaysOff: true } }, [
+    { id:'s0', name:'Pip', role:'cashier', trait:'starter', station:'register', starter:true, ...rested },
+    { id:'s1', name:'Marlo', role:'cashier', trait:'steady', station:null, ...rested },
+    { id:'s2', name:'Cleo', role:'clerk', trait:'strong', station:null, ...rested },
+    { id:'s3', name:'Juno', role:'clerk', trait:'speedy', station:null, ...rested },
+  ]);
+  for (let day = 0; day < 30; day++) {
+    const { quits, staffNotes } = summaryOf(workDay(s, { seconds: 85 + day % 5 * 7 }));
+    assert.deepEqual(quits, []);
+    assert.ok(!staffNotes.some(note => note.kind === 'leaving'));
+    assert.ok(registerWorker(s), 'the main register always has cover');
+    assert.ok([...s.staff, ...s.away].every(w => w.mood >= 70), 'happy team on shift ' + day);
+  }
+});
+
+test('Pip can be unhappy but never threatens to leave', () => {
+  const s = shop();
+  pip(s).mood = 15;
+  const { staffNotes } = summaryOf(workDay(s));
+  assert.ok(pip(s).mood < 15, 'a long shift without a break still costs happiness');
+  assert.ok(!staffNotes.some(note => note.kind === 'leaving'));
+});
+
+test('a covered break is temporary across both reload and closing, in either roster order', () => {
+  for (const swap of [false, true]) {
+    const s = shop();
+    const cover = hireAs(s, 'cashier');
+    if (swap) s.staff.reverse();
+    assert.ok(C.startBreak(s, 's0').ok);
+    assert.equal(registerWorker(s).id, cover.id);
+    const store = memory();
+    assert.ok(saveProgress(store, progressOf(s)).ok);
+    assert.equal(registerWorker(s).id, cover.id, 'saving leaves the current shift alone');
+    const reload = () => createState({ progress: loadProgress(store).progress });
+    assert.equal(registerWorker(reload()).id, 's0');
+    s.dayDone = true;
+    assert.ok(C.closeDay(s).ok);
+    assert.ok(saveProgress(store, progressOf(s)).ok);
+    assert.equal(registerWorker(reload()).id, 's0');
+    assert.ok(C.startDay(s).ok);
+    assert.equal(registerWorker(s).id, 's0');
+    assert.equal(s.staff.find(w => w.id === cover.id).station, null);
+  }
+});
+
+test('reassigning a break cover explicitly takes priority when saving', () => {
+  const s = shop(), cover = hireAs(s, 'cashier');
+  C.startBreak(s, 's0');
+  assert.ok(C.assignStation(s, cover.id, null).ok);
+  assert.ok(C.assignStation(s, cover.id, 'register').ok);
+  const again = createState({ progress: progressOf(s) });
+  assert.equal(registerWorker(again).id, cover.id);
+  assert.equal(pip(again).station, null);
 });

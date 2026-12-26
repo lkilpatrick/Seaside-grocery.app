@@ -4,7 +4,7 @@ import { PRODUCTS } from './catalog.js';
 import { STOREROOM_CAP, storeroomCap, productKey, toStoreroom, fixturesForProduct } from './stock.js';
 import { PLOTS } from './layout.js';
 import { UPGRADES } from './catalog.js';
-import { addToPool } from './economy.js';
+import { addToPool, priceOf } from './economy.js';
 // What unlocks a product, in words: an upgrade or a plot.
 export const unlockName = id => (PLOTS[id]?.name ?? UPGRADES.find(u => u.id === id)?.name ?? id).toLowerCase();
 
@@ -20,7 +20,7 @@ export const AUTO_CHECK = 5, AUTO_RESERVE = 2000, AUTO_DEFAULT = { threshold: 12
 export const unitCost = p => PRODUCTS[p].cost;
 export const caseUnits = p => PRODUCTS[p].caseSize;
 export const caseCost = p => PRODUCTS[p].cost * PRODUCTS[p].caseSize;
-export const marginOf = p => PRODUCTS[p].price - PRODUCTS[p].cost;
+export const marginOf = (p, s = {}) => priceOf(s, p) - PRODUCTS[p].cost;
 export const isFinal = o => o.status === 'delivered' || o.status === 'cancelled';
 export const openOrders = s => s.orders.filter(o => !isFinal(o));
 const unlocked = (s, p) => !PRODUCTS[p].unlockedBy || s.owned.includes(PRODUCTS[p].unlockedBy) || !!s.layout?.plots?.includes(PRODUCTS[p].unlockedBy);

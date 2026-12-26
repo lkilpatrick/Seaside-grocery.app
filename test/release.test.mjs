@@ -132,3 +132,44 @@ test('Mia Kingtide nod: the Book corner waits for a new room, then brings storyb
   C.beginBuild(s);
   assert.ok(C.placeFixture(s, 'shelf', { x: 11, z: 2, rot: 0, product: book }).ok, 'a Storybook shelf can be built');
 });
+
+// The 30-day browser playtest hired a second cashier and two clerks, then
+// enabled auto breaks and days off. Exercise the actual roster past monthly payday.
+test('a month with two checkouts survives nightly reloads, rest days and both pay schedules', () => {
+  const store = memory();
+  let progress = JSON.parse(readFileSync(new URL('./fixtures/playtest-day-9.json', import.meta.url)));
+  const roster = progress.staff.map(w => w.id).sort();
+  const paydays = [];
+  for (let day = 9; day <= 38; day++) {
+    const s = createState({ progress });
+    assert.equal(s.day, day);
+    const stations = s.staff.map(w => w.station).filter(Boolean);
+    assert.ok(stations.includes('register'), 'register covered on Day ' + day);
+    assert.equal(new Set(stations).size, stations.length, 'one cashier per checkout');
+    for (let t = 0; t < 7000 && !s.dayDone; t++) C.tick(s, 0.1);
+    assert.ok(s.dayDone, 'finished service on Day ' + day);
+    for (let t = 0; t < 60; t++) C.tick(s, 0.1);
+    const r = C.closeDay(s);
+    assert.ok(r.ok, r.reason);
+    const summary = r.events[0].summary;
+    assert.ok(summary.reconciles && s.cash >= 0, 'balanced on Day ' + day);
+    assert.deepEqual(summary.quits, []);
+    for (const w of summary.payday) if (w.amount > 0) paydays.push([day, w.name]);
+    const stock = stockTotals(s);
+    assert.equal(stock.delivered, stock.shelves + stock.storeroom + stock.inTransit + stock.sold);
+    assert.ok(saveProgress(store, progressOf(s)).ok);
+    progress = loadProgress(store).progress;
+    assert.equal(progress.cash, s.cash);
+    assert.deepEqual(progress.staff.map(w => w.id).sort(), roster);
+  }
+  assert.deepEqual(paydays, [[15,'Juno'], [22,'Juno'], [29,'Juno'], [34,'Marlo'], [36,'Juno'], [37,'Cleo']]);
+});
+
+test('the release marker, home page, game and update card use the same version', async () => {
+  const { RELEASE } = await import('../public/whats-new.js');
+  const home = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const game = readFileSync(new URL('../public/game.html', import.meta.url), 'utf8');
+  assert.ok(home.includes('<!-- Release: seaside-v' + RELEASE + ' -->'));
+  assert.ok(home.includes('Version ' + RELEASE + ' ·'));
+  assert.ok(game.includes('GROCERIES · v' + RELEASE + '<'));
+});

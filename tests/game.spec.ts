@@ -8,7 +8,7 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   expect(response?.ok()).toBeTruthy();
   await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.35.0 · Breaks and days off')).toBeVisible();
+  await expect(page.getByText('Version 0.36.0 · Seaside stamp book')).toBeVisible();
   await page.getByRole('link', {name:'Play game', exact:false}).first().click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
@@ -514,7 +514,8 @@ test('Day 1 can be finished from the manager view without walking, using auto se
     await helpTutorial();
     expect(await page.locator('#day-panel').isVisible()).toBe(true);
   }).toPass({timeout:240000, intervals:[2000]});
-  await expect(page.locator('#day-stats')).toContainText('by Pip');
+  await expect(page.locator('#day-stats')).toContainText('Your team served quickly');
+  await expect(page.locator('#day-stats')).not.toContainText('right first time');
   // Closing time sends everyone home: anyone still inside is on their way out.
   expect(await page.evaluate(() => (window as any).seaside.state().walkers.filter((w: any) => w.role !== 'staff').every((w: any) => w.state === 'leave'))).toBe(true);
   await page.locator('.shop-item',{hasText:'Shop bell'}).getByRole('button').click();
@@ -805,7 +806,7 @@ async function orderMilk(page: Page) {
   await expect(page.getByRole('dialog',{name:'Order stock'})).toBeVisible();
   const milkRow = page.locator('.supply-row').filter({hasText:'Milk · box of 6'});
   await expect(milkRow).toContainText('$11.40 a box ($1.90 each)');
-  await expect(milkRow).toContainText('You sell for $3.50: you keep $1.60 each');
+  await expect(milkRow).toContainText('You sell for $3.50 · you keep $1.60 each');
   await page.getByRole('button',{name:'More Milk boxes'}).click();
   await expect(page.locator('#cart-summary')).toContainText('1 box · $11.40');
   const place = page.locator('#order-place');
@@ -1029,6 +1030,9 @@ test('set a price, hire a helper, close the day: payday, the money story, then b
   await expect(page.locator('.price-row small')).toContainText('You keep $2.10 each · suggested $3.50');
   expect((await S(page)).prices.milk).toBe(400);
   await page.getByRole('button',{name:'Close'}).click();
+  await page.locator('#order-btn').click();
+  await expect(page.locator('.supply-row').filter({hasText:'Milk · box of 6'})).toContainText('You sell for $4.00 · you keep $2.10 each');
+  await page.locator('#order-close').click();
   await page.getByRole('button',{name:/Staff/}).click();
   const cand = await page.evaluate(() => (window as any).seaside.state().candidates[0]);
   await interviewAndHire(page, cand);
@@ -1065,7 +1069,7 @@ test('seashell rating: reviews at closing, buy the fast scanner and see its effe
   await expect(page.locator('#select-card')).toContainText("Today's goal: 7 customers");
   await page.getByRole('button',{name:'Close'}).click();
   // Close the day after one happy visit.
-  await page.evaluate(() => (window as any).seaside.addVisit({ paid: true, found: true, missing: [], waited: false, priceOk: true, bargain: false, dept: 'Bakery' }));
+  await page.evaluate(() => (window as any).seaside.addVisit({ paid: true, found: true, missing: [], waited: false, priceOk: true, bargain: false, items: [1] }));
   await page.evaluate(() => (window as any).seaside.finishDay());
   await expect(page.locator('.reviews')).toContainText('Found everything! The bread smelled amazing.');
   await expect(page.locator('.rep-change')).toContainText('🐚🐚🐚🐚');
@@ -1407,11 +1411,12 @@ test('a damaged save with a good backup opens the backup, and Settings shows whe
 test("What's new appears once after an update, for a returning player", async ({page}) => {
   const fixture = JSON.parse(readFileSync('test/fixtures/save-v0.18.0.json', 'utf8')).save;
   await page.goto('/');
-  await page.evaluate(s => { localStorage.clear(); localStorage.setItem('seaside-groceries-save-v2', JSON.stringify(s)); localStorage.setItem('seaside-groceries-seen-release', '0.19.0'); }, fixture);
+  await page.evaluate(s => { localStorage.clear(); localStorage.setItem('seaside-groceries-save-v2', JSON.stringify(s)); localStorage.setItem('seaside-groceries-seen-release', '0.35.0'); }, fixture);
   await page.goto('/game.html?news');
   await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
   const card = page.getByRole('dialog', { name: /What's new/ });
   await expect(card).toBeVisible();
+  await expect(card).toContainText('Seaside stamp book');
   await expect(card).toContainText('Pip now remembers Auto serve');
   await card.getByRole('button', { name: "Let's go!" }).click();
   await expect(card).toBeHidden();
@@ -1618,6 +1623,22 @@ test('Auto serve is one tap from the HUD on a touch screen, and stays on after a
   await page.reload();
   await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
   await expect(page.locator('#auto-serve')).toHaveText(/Auto serve: On/);
+});
+
+test('the register card saves Auto serve both ways before any other action @mobile', async ({page},info) => {
+  await seedStock(page, 18);
+  const errors = await ready(page, 'manager');
+  for (const on of [true, false]) {
+    await openRegister(page, info);
+    const card = page.locator('#sel-actions');
+    await card.getByRole('button', { name: /^Auto serve:/ }).click();
+    await expect(page.locator('#auto-serve')).toHaveAttribute('aria-pressed', String(on));
+    await page.reload();
+    await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
+    await expect(page.locator('#auto-serve')).toHaveAttribute('aria-pressed', String(on));
+    await expect(page.locator('#sales')).toHaveText('0');
+  }
+  expect(errors).toEqual([]);
 });
 
 test('the register card holds still while a finger is on it, so a tap is never lost to a rebuild', async ({page}) => {
@@ -1837,5 +1858,213 @@ test('an unhappy helper warns you, and after sustained neglect leaves with their
   await page.getByRole('button', { name: /Open Day 10/ }).click();
   const s = await page.evaluate(() => (window as any).seaside.state());
   expect(s.staff.map((w: any) => w.id)).toEqual(['s0']);
+  expect(errors).toEqual([]);
+});
+
+for (const soldOut of [false, true]) {
+  test('the last visitor leaves empty-handed and the next day opens after ' + (soldOut ? 'selling out' : 'high prices'), async ({page}) => {
+    test.setTimeout(120000);
+    const empty = [];
+    for (let shelf = 0; shelf < 6; shelf++) for (const level of [0,1,2])
+      for (const side of ['w','e']) for (const j of [0,1,2]) empty.push(`shelf${shelf}-l${level}-${side}${j}`);
+    const extra = soldOut ? { stock: { empty, storeroom: {}, sold: empty.length } }
+      : { prices: { apples: 250, bread: 500, milk: 700, bananas: 350, peas: 300, tshirt: 2000 } };
+    await seedStock(page, 18, false, 0, extra);
+    const errors = await ready(page, 'manager');
+    await page.locator('#speed').click();
+    await expect(page.locator('#day-title')).toHaveText('Day 2 complete!', { timeout: 80000 });
+    await expect(page.locator('#next-day')).toBeVisible();
+    expect((await S(page)).today.visits).toHaveLength(10);
+    expect((await S(page)).today.sales).toBe(0);
+    await expect(page.locator('.money-check')).toContainText('It all adds up');
+    await page.locator('#next-day').click();
+    await page.reload();
+    await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
+    await expect(page.locator('#day')).toHaveText('3');
+    await expect(page.locator('#money')).toHaveText('$120.00');
+    expect(errors).toEqual([]);
+  });
+}
+
+test('a changed basket after Back and Undo accepts the total on the new receipt', async ({page},info) => {
+  // The Day 2 opening save from the playtest, with Shelly asking for bread and bananas.
+  const fixtures = [2,1,3].map((product, i) => ({
+    id: 'shelf' + i, kind: 'shelf', product, x: i === 2 ? -1 : -5, z: i === 1 ? 3.6 : 0, rot: 0, day: 0
+  }));
+  await seedStock(page, 18, false, 36, {
+    shopSeed: 1916298011, rng: 2420251287, reputation: 60, layout: { nextId: 6, fixtures }
+  });
+  const errors = await ready(page, 'manager');
+  await page.locator('#pause').click();
+  for (const name of ['Bread', 'Bananas']) {
+    await chooseFromShopList(page, name);
+    await page.getByRole('button', { name: /^Pick 1 for/ }).click();
+  }
+  await page.evaluate(() => (window as any).seaside.forcePayment('card'));
+  await openRegister(page, info);
+  await page.getByRole('button', { name: 'Serve customer' }).click();
+  await expect(page.locator('#receipt')).toContainText('$1.75');
+  await page.locator('#close').click();
+  await page.locator('#undo').click();
+  await chooseFromShopList(page, 'Bananas');
+  await page.getByRole('button', { name: 'Raise the price of Bananas' }).click();
+  await page.getByRole('button', { name: /^Pick 1 for/ }).click();
+  await openRegister(page, info);
+  await page.getByRole('button', { name: 'Serve customer' }).click();
+  await expect(page.locator('#receipt')).toContainText('$2.00');
+  await page.locator('#answer').fill('4.50');
+  await page.locator('#submit').click();
+  await expect(page.locator('#money')).toHaveText('$124.50');
+  expect((await S(page)).today.firstTry).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('a relief cashier serves on a day off, survives reload and gives the register back', async ({ page }) => {
+  test.setTimeout(100000);
+  await seedStock(page, 18, false, 30, { day: 6, autoServe: true, staff: [
+    { id:'s0', name:'Pip', role:'cashier', trait:'starter', station:'register', starter:true, mood:80, dayOff:6 },
+    { id:'s1', name:'Marlo', role:'cashier', trait:'friendly', station:null, pay:'monthly', hiredDay:5, owed:100 },
+  ] });
+  const errors = await ready(page, 'manager');
+  expect((await worker(page, 's1')).station).toBe('register');
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  expect((await worker(page, 's1')).station).toBe('register');
+  await page.locator('#staff-btn').click();
+  const rows = page.locator('#staff-roster .shop-item');
+  await expect(rows.filter({ has: page.getByText('Pip', {exact:true}) })).not.toContainText('on the register');
+  await expect(rows.filter({ has: page.getByText('Marlo', {exact:true}) })).toContainText('on the register');
+  await expect(rows.filter({ has: page.getByText('Marlo', {exact:true}) })).toContainText('payday on Day 34');
+  await page.locator('#staff-close').click();
+  await chooseFromShopList(page, /^Marlo ·/);
+  await expect(page.locator('#sel-note')).toContainText('paid every month · payday on Day 34');
+  await page.keyboard.press('Escape');
+  await page.locator('#speed').click();
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().today.auto), {timeout:45000}).toBeGreaterThan(0);
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await page.getByRole('button', { name: /Open Day 7/ }).click();
+  expect((await worker(page, 's0')).station).toBe('register');
+  expect((await worker(page, 's1')).station).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('price labels repaint in place, including the freezer, and orders show losses after reload', async ({ page }) => {
+  await seedStock(page, 18, false, 30, { owned:['freezer'], prices:{ milk:200 } });
+  const errors = await ready(page, 'manager');
+  const labels = () => page.evaluate(() => {
+    const scene = (window as any).BABYLON.EngineStore.LastCreatedScene;
+    return ['label Milk A', 'label Milk B', 'end label Milk', 'freezer sign'].map(name => {
+      const tex = scene.textures.find((t:any) => t.name === name);
+      const pixels = tex.getContext().getImageData(0, 110, 768, 72).data;
+      return [tex.uniqueId, pixels.reduce((n:number, x:number, i:number) => (n + x * i) >>> 0, 0)];
+    });
+  });
+  const before = await labels();
+  for (const name of ['Milk', 'Ice cream']) {
+    await chooseFromShopList(page, name);
+    await page.getByRole('button', { name:'Lower the price of ' + name }).click();
+    await page.keyboard.press('Escape');
+  }
+  const updated = await labels();
+  for (const [i, [id, pixels]] of updated.entries()) {
+    expect(id).toBe(before[i][0]);
+    expect(pixels).not.toBe(before[i][1]);
+  }
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  expect((await labels()).map(row => row[1])).toEqual(updated.map(row => row[1]));
+  await page.locator('#order-btn').click();
+  await expect(page.locator('.supply-row').filter({hasText:'Milk · box of 6'})).toContainText('You sell for $1.75 · you lose $0.15 each');
+  expect(errors).toEqual([]);
+});
+
+test('a new report starts with its title even after scrolling the upgrade shop @mobile', async ({ page }) => {
+  await seedStock(page, 18, false, 30, { day:6, cash:60000, plots:['annex'] });
+  const errors = await ready(page, 'manager');
+  const report = page.locator('#day-panel article');
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await page.locator('#shop-list .shop-item', {hasText:'Book corner'}).getByRole('button').click();
+  await expect(page.locator('#shop-list .shop-item', {hasText:'Book corner'})).toContainText('Owned');
+  expect(await report.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await page.locator('#next-day').click();
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await expect(page.locator('#day-title')).toHaveText('Day 7 complete!');
+  await expect(page.locator('#day-title')).toBeInViewport();
+  expect(await report.evaluate(el => el.scrollTop)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('stamp book offers six optional goals and keeps a choice through reload @mobile', async ({ page }) => {
+  test.setTimeout(120000);
+  await seedStock(page, 18, false, 30, { day:5, autoServe:true });
+  const errors = await ready(page, 'manager');
+  const button = page.locator('#stamp-btn');
+  await expect(button).toContainText('Full baskets');
+  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.locator('#pause').click();
+  await button.click();
+  await expect(page.locator('.stamp-grid button')).toHaveCount(6);
+  const turtle = page.getByRole('button', {name:/^Turtle stamp/});
+  expect((await turtle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await turtle.click();
+  await expect(turtle).toHaveAttribute('aria-pressed', 'true');
+  await expect(button).toContainText('Different goods sold');
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({ timeout:30000 });
+  await expect(button).toContainText('Different goods sold');
+  await page.locator('#speed').click();
+  await expect(button).toContainText('Stamp ready!', { timeout:65000 });
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await expect(page.locator('.stamp-report')).toContainText('Turtle stamp earned!');
+  await page.locator('#next-day').click();
+  await button.click();
+  await expect(turtle).toBeDisabled();
+  await expect(turtle).toContainText('Collected');
+  expect(errors).toEqual([]);
+});
+
+test('buying the fish tank and reloading preserves custom shelves and a second checkout', async ({page}) => {
+  const layout = { nextId:9, fixtures:[
+    {id:'shelf0',kind:'shelf',x:-5,z:0,rot:0,day:0,product:2},
+    {id:'shelf1',kind:'shelf',x:-5,z:3.6,rot:0,day:0,product:1},
+    {id:'shelf2',kind:'shelf',x:-1,z:0,rot:0,day:0,product:3},
+    {id:'decor6',kind:'plant',x:5.5,z:4.5,rot:0,day:3},
+    {id:'shelf7',kind:'shelf',x:10.5,z:2,rot:0,day:4,product:7},
+    {id:'checkout8',kind:'checkout',x:10.5,z:-2,rot:0,day:7},
+  ] };
+  await seedStock(page, 18, false, 30, { day:18, cash:30000, plots:['annex'], layout });
+  const errors = await ready(page,'manager');
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await page.locator('#shop-list .shop-item', {hasText:'Fish tank'}).getByRole('button').click();
+  await expect(page.locator('#shop-list .shop-item', {hasText:'Fish tank'})).toContainText('Owned');
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  const after = await S(page);
+  expect(after.owned).toContain('aquarium');
+  expect(after.layout.fixtures.filter((f:any) => !f.fixed)).toEqual(layout.fixtures);
+  expect(errors).toEqual([]);
+});
+
+test('the day goal stays visible and Auto serve leaves room for Undo on narrow phones @mobile', async ({page}) => {
+  await page.setViewportSize({ width:320, height:568 });
+  await seedStock(page, 18, true, 30, { day:15, autoServe:true });
+  const errors = await ready(page,'manager');
+  await page.locator('#pause').click();
+  const auto = page.locator('#auto-serve');
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height:740 });
+    await expect(page.locator('#goal')).toBeVisible();
+    await expect(page.locator('#day')).toHaveText('15');
+    await expect(page.locator('#stamp-btn')).toBeVisible();
+    expect((await page.locator('#undo').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    for (const on of [true, false]) {
+      await expect(auto).toHaveAttribute('aria-pressed', String(on));
+      const card = (await page.locator('#order-card').boundingBox())!;
+      const button = (await auto.boundingBox())!;
+      expect(card.x + card.width).toBeLessThan(button.x);
+      expect(button.x + button.width).toBeLessThanOrEqual(width);
+      await auto.click();
+    }
+  }
   expect(errors).toEqual([]);
 });

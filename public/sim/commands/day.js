@@ -1,15 +1,16 @@
 // The shop day: each simulation step, closing time, the next morning, upgrades, prices
 // and the helping hand.
 import { PRODUCTS, TUTORIAL_ORDERS, UPGRADES, money } from '../catalog.js';
-import { PRICE_STEP, RESCUE, addToPool, priceRange, reactionTo, wageOf, wagesSoFar } from '../economy.js';
+import { PRICE_STEP, RESCUE, addToPool, priceRange, reactionTo, reconcileCash, wageOf, wagesSoFar } from '../economy.js';
 import { DOOR, FIXTURE_KINDS, fixedFixtures, fixtureRect } from '../layout.js';
 import { gridFor, routeTo, stepWalker } from '../nav.js';
 import { REP_START, dayScore, nextReputation, reviewsFor, shellsFor, suggestionsFor } from '../reputation.js';
 import { DAYS_IN_A_ROW, TIRED_AT, addWarning, closeDayOff, closeWorkday, drain, onBreak, willQuit } from '../rest.js';
 import { addTask, candidatesFor, finishTask, isPayday, isPossessed, pruneTasks, workerById } from '../staff.js';
-import { activeShoppers, dayGoal, owns, placeStaff, shopperById, shopperCap, spawnGap, stars, teamOf } from '../state.js';
+import { activeShoppers, dayGoal, newDayStats, owns, placeRoster, shopperById, shopperCap, spawnGap, stars, stationsAfterBreaks, teamOf } from '../state.js';
 import { fixtureById, fixtures, isLow, stockOf, stockSnapshot, toStoreroom, transfer } from '../stock.js';
 import { stepSupply } from '../supply.js';
+import { settleStamp } from '../stamps.js';
 import { autoBreak } from './breaks.js';
 import { overlaps } from './build.js';
 import { finalizeSale, stepLanes } from './checkout.js';
@@ -34,7 +35,10 @@ export function tick(s, dt, { people = [], possessed = null } = {}) {
   if (!s.dayDone && !s.closed && s.time >= s.nextSpawnAt) {
     const active = activeShoppers(s);
     const tutorialBusy = s.day === 1 && s.orderCount < TUTORIAL_ORDERS.length && active.length > 0;
-    if (!tutorialBusy && s.today.sales + active.length < dayGoal(s) && active.length < shopperCap(s)) {
+    // Count shoppers already inside against both limits. Everyone gets to finish
+    // shopping before closing, even on a day when the shelves are bare.
+    if (!tutorialBusy && s.today.sales + active.length < dayGoal(s) &&
+        s.today.visits.length + active.length < 2 * dayGoal(s) && active.length < shopperCap(s)) {
       const r = newCustomer(s);
       events.push(...r.events);
       s.nextSpawnAt = s.time + spawnGap(s);
@@ -105,10 +109,11 @@ export function closeDay(s) {
   s.cash += tips; s.tipJar = 0;
   // Rest and happiness (issue #31), once per day: before payday, so a helper who decides to leave is
   // paid everything they earned at this closing (nothing is lost, nothing is paid twice).
-  const staffNotes = [], quitting = new Set();
+  const staffNotes = [], quitting = new Set(), stations = stationsAfterBreaks(s);
   for (const w of s.staff) {
     if (w.status === 'leaving') continue;
-    if (onBreak(w)) { w.status = 'idle'; if (w.breakFrom && !s.staff.some(o => o !== w && o.status !== 'leaving' && o.station === w.breakFrom)) w.station = w.breakFrom; w.breakFrom = null; w.breakLeft = 0; }
+    w.station = stations.get(w.id); w.coveringFor = null;
+    if (onBreak(w)) { w.status = 'idle'; w.breakFrom = null; w.breakLeft = 0; }
     for (const kind of closeWorkday(w, s.day)) staffNotes.push({ id: w.id, name: w.name, kind });
     if (willQuit(w, s.day)) quitting.add(w.id);
   }
@@ -141,23 +146,21 @@ export function closeDay(s) {
   const gross = t.earn - t.cogs;
   const summary = {
     day: s.day, sales: t.sales, earn: t.earn, tips, firstTry: t.firstTry,
-    best: t.best, auto: t.auto, stars: stars(s), cashAfter: s.cash, supplies: t.supplies ?? 0, building: t.building ?? 0,
+    best: t.best, auto: t.auto, autoGood: t.autoGood, stars: stars(s), supplies: t.supplies ?? 0, building: t.building ?? 0,
     upgrades: t.upgrades ?? 0, cogs: t.cogs, wages: paid, wagesOwed: owed, wagesDue: s.wagesDue, gross,
-    startCash: s.dayStartCash, endCash: s.cash, payslips, payday, owedLater,
+    startCash: s.dayStartCash, payslips, payday, owedLater,
   };
   // Operating profit counts today's wages, whether or not they could all be paid yet.
   summary.todayWages = todayWages;
   summary.operating = gross + tips - todayWages;
-  // Closing reconciliation: start + money in - money out = end, to the cent.
-  summary.guide = t.guide ?? 0;
-  summary.reconciles = s.dayStartCash + t.earn + tips + summary.guide - (t.supplies ?? 0) - (t.building ?? 0) - (t.upgrades ?? 0) - paid === s.cash;
+  reconcileCash(s, summary);
   // Reputation: today's score from what really happened, then a gentle step towards it.
   const firstRate = t.sales ? (t.firstTry + (t.autoGood || 0)) / t.sales : 1;
   const { score, part } = dayScore(t.visits, Math.min(1, firstRate));
   const repBefore = s.reputation ?? REP_START;
   s.reputation = t.visits.length ? nextReputation(repBefore, score) : repBefore;
   Object.assign(summary, { repBefore, repAfter: s.reputation, shellsBefore: shellsFor(repBefore), shellsAfter: shellsFor(s.reputation), score, part,
-    visits: t.visits.length, reviews: reviewsFor(t.visits, s.owned), advice: suggestionsFor(part) });
+    visits: t.visits.length, reviews: reviewsFor(t.visits, s.owned, s.day), advice: suggestionsFor(part, t) });
   s.lastReport = { day: summary.day, score, part, repAfter: s.reputation };
   // Someone who decided to leave waves goodbye and walks out. Their pay is settled above.
   const quits = [];
@@ -172,12 +175,19 @@ export function closeDay(s) {
     quits.push({ id: w.id, name: w.name, role: w.role });
   }
   summary.staffNotes = staffNotes; summary.quits = quits;
+  summary.stamp = settleStamp(s);
   s.closed = true; s.day++;
   // Plan days off for me: the helper who has worked the longest gets tomorrow off (one at a time).
   if (s.rest.autoDaysOff && !teamOf(s).some(w => w.dayOff === s.day)) {
-    const tired = teamOf(s).filter(w => w.dayOff == null && w.daysWorked >= DAYS_IN_A_ROW - 1)
-      .sort((a, b) => b.daysWorked - a.daysWorked || a.mood - b.mood || String(a.id).localeCompare(String(b.id)))[0];
-    if (tired) { tired.dayOff = s.day; summary.autoDayOff = { id: tired.id, name: tired.name, day: s.day }; }
+    const line = teamOf(s).filter(w => w.dayOff == null && w.daysWorked > 0)
+      .sort((a, b) => b.daysWorked - a.daysWorked || a.mood - b.mood || String(a.id).localeCompare(String(b.id)));
+    // Stagger days off when several people started together. If we wait
+    // another day, the last person in line may have to work a seventh day.
+    const tired = line[0];
+    if (tired && (tired.daysWorked >= DAYS_IN_A_ROW - 1 || line.some((w, i) => w.daysWorked + i >= DAYS_IN_A_ROW))) {
+      tired.dayOff = s.day;
+      summary.autoDayOff = { id: tired.id, name: tired.name, day: s.day };
+    }
   }
   s.banked = s.cash;
   // Boxes still being carried go back to the storeroom, then stock is banked like money.
@@ -191,12 +201,12 @@ export function startDay(s) {
   putAwayBoxes(s);
   s.closed = false; s.dayDone = false; s.checkout = null; s.walkers = []; s.possessed = null; s.shoppers = []; s.queue = []; s.assisted = [];
   s.register.serving = null; s.lanes = {};
-  s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, guide: 0, units: {}, visits: [] };
+  s.today = newDayStats();
   // Everyone on the staff starts the new day at their station; jobs from yesterday are gone.
   // A helper with a day off today stays home (issue #31); yesterday's day off is over.
   const roster = teamOf(s);
   s.staff = []; s.away = []; s.tasks = [];
-  for (const r of roster) placeStaff(s, r);
+  placeRoster(s, roster);
   s.banked = s.cash;
   s.dayStartCash = s.cash;
   // Helping hand: a shop with almost no money and almost nothing to sell gets a free box (see economy.js).

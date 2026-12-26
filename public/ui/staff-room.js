@@ -14,7 +14,7 @@ function renderStaffPanel(){
   for(const w of [...working,...S.away]){
     const row=document.createElement('div');row.className='shop-item';
     const icon=document.createElement('span');icon.className='shop-icon';icon.textContent=ROLES[w.role].emoji;
-    const text=document.createElement('div');const t=document.createElement('strong');t.textContent=w.name;const d=document.createElement('small');d.textContent=ROLES[w.role].name+' · '+TRAITS[w.trait].name+(w.station==='register'?' · on the register':'')+(w.pay?' · paid '+PAY[w.pay].name.toLowerCase()+': '+money(w.owed??0)+' earned so far, payday on Day '+nextPayday(w,S.day):'');text.append(t,d);
+    const text=document.createElement('div');const t=document.createElement('strong');t.textContent=w.name;const d=document.createElement('small');d.textContent=ROLES[w.role].name+' · '+TRAITS[w.trait].name+(!S.away.includes(w)&&w.station==='register'?' · on the register':'')+(w.pay?' · paid '+PAY[w.pay].name.toLowerCase()+': '+money(w.owed??0)+' earned so far, payday on Day '+nextPayday(w,S.day):'');text.append(t,d);
     const b=document.createElement('button');b.type='button';b.textContent='Find';b.setAttribute('aria-label','Find '+w.name);b.onclick=()=>{closeStaff();select({kind:'staff',id:w.id});const m=people.get(w.walker);if(m){deps.mgr.target.x=m.x;deps.mgr.target.z=m.z;clampTarget();updateCutaway();}};
     if(S.away.includes(w))b.hidden=true;
     row.append(icon,text,b);roster.append(row);

@@ -5,7 +5,7 @@ import { DOOR, checkoutsOf, laneSpots } from '../layout.js';
 import { COLS, ROWS, cellCenter, gridFor, routeTo, toCell, walkable } from '../nav.js';
 import { onBreak, rest, restOf } from '../rest.js';
 import { CASHIER_SPOT, CHEER_COOLDOWN, CHEER_TIME, IDLE_SPOTS, QUESTIONS, REQUIRED_QUESTIONS, ROLES, answerOf, claimTask, finishTask, isPossessed, laneCashier, nextTaskFor, registerWorker, releaseTask, serveSpeedOf, staffLimit, startTask, taskById, walkSpeedOf, workerById } from '../staff.js';
-import { itemPrice, shopperById, teamOf } from '../state.js';
+import { basketTotal, shopperById, teamOf } from '../state.js';
 import { endBreak, onBreakText } from './breaks.js';
 import { releaseLane } from './checkout.js';
 import { dropBox, returnBox, stepClerk } from './restock.js';
@@ -74,7 +74,7 @@ export function stepWorker(s, worker, dt, events) {
   if (!head || !head.atCounter || head.state !== 'queued') { finishTask(s, task, 'cancelled'); return; }
   // If the manager opened this customer's checkout and went Back, the worker takes over the same sale.
   const pending = s.checkout?.shopper === head.id ? s.checkout : null;
-  const total = pending ? pending.total : head.basket.reduce((sum, id) => sum + itemPrice(s, head, id), 0);
+  const total = basketTotal(s, head);
   const duration = AUTO_SERVE_TIME / serveSpeedOf(s, worker);
   reg.serving = { txId: pending ? pending.txId : 'tx' + s.nextTx++, shopper: head.id, total, remaining: duration, duration, worker: worker.id, task: task.id };
   s.checkout = null;
@@ -136,7 +136,7 @@ export function assignStation(s, id, station) {
   }
   const events = [];
   interrupt(s, worker, events);
-  worker.station = station; worker.coveringFor = null;
+  worker.station = station; worker.coveringFor = null; worker.dayCover = null;
   walkTo(s, worker, spotFor(s, worker), events);
   events.push({ type: 'staffAssigned', worker, station });
   return ok(events);
@@ -171,7 +171,7 @@ export function dropWorker(s, id, x, z) {
   }
   const events = [];
   interrupt(s, worker, events);
-  worker.station = station;
+  worker.station = station; worker.coveringFor = null; worker.dayCover = null;
   w.x = spot.x; w.z = spot.z; w.route = [];
   if (worker.status === 'arriving') worker.status = 'idle';
   events.push({ type: 'workerDropped', worker, station });

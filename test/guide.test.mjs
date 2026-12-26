@@ -84,3 +84,26 @@ test('practice questions: the math is right, answers are read kindly, stickers c
   assert.deepEqual(got, [false, false, false, false, true]);
   assert.deepEqual(stickers(p), ['⭐']);
 });
+
+test('the final shell reward is in the same report as the expansion gift, once', () => {
+  const doneBeforeExpansion = OBJECTIVES.slice(0, -2).map(o => o.id);
+  const s = createState({ seed: 123, progress: { day: 4, cash: 21185, reputation: 80, guide: { done: doneBeforeExpansion } } });
+  assert.ok(C.buyPlot(s, 'annex').ok);
+  assert.equal(s.today.guide, 1000);
+  s.dayDone = true;
+  const report = C.closeDay(s).events[0].summary;
+  assert.equal(report.guide, 2000);
+  assert.equal(report.endCash, 8185);
+  assert.equal(report.cashAfter, s.cash);
+  assert.equal(report.endCash, s.banked);
+  assert.equal(report.reconciles, true);
+  assert.equal(report.operating, 0);
+  const shop = createState({ progress: progressOf(s) });
+  assert.equal(shop.cash, report.endCash);
+  C.replayGuide(shop);
+  shop.guide.done = OBJECTIVES.slice(0, -1).map(o => o.id);
+  shop.dayDone = true;
+  const again = C.closeDay(shop).events[0].summary;
+  assert.equal(again.guide, 0);
+  assert.equal(again.endCash, report.endCash);
+});

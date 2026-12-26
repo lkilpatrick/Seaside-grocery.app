@@ -1,6 +1,17 @@
 // End of day: stars, the tip jar, the money story and the upgrade shop.
-import { UPGRADES, money, dayGoal, workerById, WARNINGS } from '../sim/index.js';
+import { UPGRADES, money, dayGoal, workerById, WARNINGS, currentObjective } from '../sim/index.js';
 import { el } from './dom.js';
+import { stampReport } from './stamps.js';
+
+// Accuracy applies only to questions the player answered. Team service is
+// measured by how many customers paid before half their patience ran out.
+export function checkoutRows(s){
+  const manual=s.sales-s.auto;
+  const rows=[['Customers served',String(s.sales)]];
+  if(manual)rows.push(['You got it right first time',s.firstTry+' of '+manual],['Your best streak',String(s.best)]);
+  if(s.auto)rows.push(['Your team served quickly',s.autoGood+' of '+s.auto]);
+  return rows;
+}
 
 export function createDayEnd(deps){
 const {$,canvas,cam,EYE,say,disposeCustomer,touchMode,S,simClock,people,owned,persist,run,chime,refresh,toast,confetti,clearInput}=deps;
@@ -11,12 +22,17 @@ function endDay(){
   const s=r.events[0].summary;simClock.paused=true;clearInput();
   $('day-title').textContent='Day '+s.day+' complete!';
   $('day-stars').textContent='★'.repeat(s.stars)+'☆'.repeat(3-s.stars);$('day-stars').setAttribute('aria-label',s.stars+' out of 3 stars');
-  $('day-stats').replaceChildren();renderMoneyStory(s);
+  $('day-stats').replaceChildren();
+  if(s.stamp)$('day-stats').append(stampReport(s.stamp));
+  else if(S.day>=5&&!currentObjective(S))$('day-stats').append(el('p','stamp-report','🐬 Tomorrow you can collect sea stamps! Tap Stamp book under the shopping list to choose your first one.'));
+  renderMoneyStory(s);
   // Payday: every helper gets their coins.
   for(const ps of s.payslips||[]){const w=workerById(S,ps.id);const m=w&&people.get(w.walker);if(m)say(m,'💰 Payday!');}
-  for(const [k,v] of [['Customers served',String(s.sales)+(s.auto?' ('+s.auto+' by Pip)':'')],['Right first time',s.firstTry+' of '+s.sales],['Best streak',String(s.best)]]){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}
+  for(const [k,v] of checkoutRows(s)){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}
   persist();renderShop();$('next-day').textContent='Open Day '+S.day+' ▶';
-  $('day-panel').hidden=false;chime([523,659,784,659,1047],'triangle',.16);confetti(80);refresh();
+  $('day-panel').hidden=false;
+  $('day-panel').querySelector('article').scrollTop=0;
+  chime([523,659,784,659,1047],'triangle',.16);confetti(80);refresh();
 }
 // The day's money story: three big rows for kids, the full report for grown-ups.
 function renderMoneyStory(s){
@@ -31,13 +47,19 @@ function renderMoneyStory(s){
   const msg=document.createElement('p');msg.className='money-msg';
   // One number for kids: "Left over" above. Profit (which also counts what the groceries cost) lives
   // in Grown-up details, so the card never shows two different "how much did we make" numbers.
-  msg.textContent=left>0?'Great work! 🎉':"Let's try to sell more tomorrow.";
+  if(left<=0&&s.operating>0){
+    const spent=s.building+s.upgrades>0?'growing the shop':s.supplies>0?'buying stock':'paying the team';
+    msg.textContent='Sales made a profit! You also spent money '+spent+'.';
+  }else msg.textContent=left>0?'Great work! 🎉':"Let's try to sell more tomorrow.";
   if(s.wagesDue>0)msg.textContent+=' There wasn\'t enough to pay everyone: '+money(s.wagesDue)+' is waiting for the next payday.';
   for(const p of s.payday||[])msg.textContent+=' 💰 Payday for '+p.name+': '+money(p.amount)+'!';
   if(s.owedLater>0)msg.textContent+=' The team has earned '+money(s.owedLater)+' that will be paid on their paydays.';
   story.append(msg);
   // How the team feels (issue #31): warnings with what to do, and anyone who decided to leave.
-  for(const n of s.staffNotes||[]){const d=el('p','advice team-note',WARNINGS[n.kind].icon+' '+n.name+': “'+WARNINGS[n.kind].say+'” '+WARNINGS[n.kind].fix);story.append(d);}
+  for(const n of s.staffNotes||[]){
+    if(n.kind==='dayOff'&&s.autoDayOff?.id===n.id)continue;
+    const d=el('p','advice team-note',WARNINGS[n.kind].icon+' '+n.name+': “'+WARNINGS[n.kind].say+'” '+WARNINGS[n.kind].fix);story.append(d);
+  }
   for(const q of s.quits||[])story.append(el('p','advice team-note quit','👋 '+q.name+' decided to leave: they worked too many tiring days without breaks or a day off. Their pay is all settled. Next time, give helpers a break each day and a day off every week, and they will stay happy.'));
   if(s.autoDayOff)story.append(el('p','advice team-note','🏖️ '+s.autoDayOff.name+' has tomorrow off to rest.'));
   const det=document.createElement('details');det.className='money-details';const sum=document.createElement('summary');sum.textContent='Grown-up details';det.append(sum);

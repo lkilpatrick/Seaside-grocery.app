@@ -2,8 +2,9 @@
 // browser, a plain object in tests). A save is never silently overwritten
 // when it cannot be read: the player is asked first.
 import { STATE_VERSION } from './state.js';
+import { stampBook } from './stamps.js';
 import { UPGRADES, PRODUCTS } from './catalog.js';
-import { FIXTURE_KINDS, PLOTS } from './layout.js';
+import { BUILD_GRID, FIXTURE_KINDS, PLOTS, WORLD } from './layout.js';
 import { SAVE_MAX } from './stock.js';
 import { validateOrders } from './supply.js';
 import { ROLES, TRAITS, MAX_STAFF, PAY, QUESTIONS } from './staff.js';
@@ -12,6 +13,10 @@ export const KEY_V1 = 'seaside-groceries-save-v1';
 export const KEY = 'seaside-groceries-save-v2';
 export const KEY_BACKUP = 'seaside-groceries-save-v2-backup';
 
+// One entry per build cell is a conservative bound for both records.
+// Even a shelf's 18 slots occupy more than 18 cells. A flat 200-slot
+// cap created free stock on the twelfth empty shelf after reloading.
+const FLOOR_CELLS = (WORLD.maxX - WORLD.minX) * (WORLD.maxZ - WORLD.minZ) / (BUILD_GRID ** 2);
 const UPGRADE_IDS = new Set(UPGRADES.map(u => u.id));
 const PRODUCT_IDS = new Set(PRODUCTS.map(p => p.id));
 const isInt = (v, min = 0) => Number.isInteger(v) && v >= min;
@@ -22,7 +27,7 @@ export function validateProgress(p) {
   if (!isInt(p.day, 1) || !isInt(p.cash, 0)) return null;
   const owned = Array.isArray(p.owned) ? [...new Set(p.owned.filter(id => UPGRADE_IDS.has(id)))] : [];
   return {
-    day: p.day, cash: p.cash, owned,
+    day: p.day, cash: p.cash, owned, stamps: stampBook(p.stamps),
     served: isInt(p.served) ? p.served : 0,
     best: isInt(p.best) ? p.best : 0,
     rng: isInt(p.rng, 1) && p.rng <= 0xffffffff ? p.rng : undefined,
@@ -46,7 +51,7 @@ export function validateProgress(p) {
     nextStaffId: isInt(p.nextStaffId, 1) ? p.nextStaffId : undefined,
     // Stock (v0.8): older saves have none and start with full shelves. Counts must be whole and not negative.
     stock: p.stock && typeof p.stock === 'object' ? {
-      empty: Array.isArray(p.stock.empty) ? [...new Set(p.stock.empty.filter(id => typeof id === 'string'))].slice(0, 200) : [],
+      empty: Array.isArray(p.stock.empty) ? [...new Set(p.stock.empty.filter(id => typeof id === 'string'))].slice(0, FLOOR_CELLS) : [],
       storeroom: Object.fromEntries(Object.entries(p.stock.storeroom ?? {}).filter(([k, v]) => PRODUCT_IDS.has(k) && isInt(v)).map(([k, v]) => [k, Math.min(v, SAVE_MAX)])),
       sold: isInt(p.stock.sold) ? p.stock.sold : 0,
     } : undefined,
@@ -64,7 +69,7 @@ export function validateProgress(p) {
     // Layout (v0.10): only buildable fixtures, with sensible numbers. Overlaps are checked when the shop loads.
     layout: p.layout && Array.isArray(p.layout.fixtures) ? {
       nextId: isInt(p.layout.nextId) ? p.layout.nextId : 0,
-      fixtures: p.layout.fixtures.slice(0, 60).filter(f => f && typeof f.id === 'string' && /^[a-z]+[0-9]+$/.test(f.id) && FIXTURE_KINDS[f.kind] && !FIXTURE_KINDS[f.kind].fixed
+      fixtures: p.layout.fixtures.slice(0, FLOOR_CELLS).filter(f => f && typeof f.id === 'string' && /^[a-z]+[0-9]+$/.test(f.id) && FIXTURE_KINDS[f.kind] && !FIXTURE_KINDS[f.kind].fixed
         && Number.isFinite(f.x) && Number.isFinite(f.z) && (f.rot === 0 || f.rot === 90)
         && (!FIXTURE_KINDS[f.kind].needsProduct || (isInt(f.product) && f.product < PRODUCTS.length)))
         .map(f => ({ id: f.id, kind: f.kind, x: f.x, z: f.z, rot: f.rot, ...(FIXTURE_KINDS[f.kind].needsProduct ? { product: f.product } : {}), day: isInt(f.day) ? f.day : 0 })),

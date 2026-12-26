@@ -71,6 +71,16 @@ export function newCustomer(s) {
   return ok(events);
 }
 
+// A sale or a shopper leaving empty-handed can be the last visit of the day.
+export function recordVisit(s, sh, paid, events) {
+  s.today.visits.push(visitOf(sh, paid));
+  const goal = dayGoal(s), closingTime = s.today.sales < goal;
+  if (!s.dayDone && (!closingTime || s.today.visits.length >= 2 * goal)) {
+    s.dayDone = true;
+    events.push({ type: 'dayComplete', closingTime });
+  }
+}
+
 function enqueue(s, sh, events) {
   sh.state = 'queued'; sh.target = null; sh.browse = 0;
   if (!s.queue.includes(sh.id)) s.queue.push(sh.id);
@@ -101,11 +111,13 @@ export function collect(s, slotId) {
   const sh = helpable.find(x => x.todo.includes(slot.product));
   if (!sh) return no((helpable.length === 1 ? helpable[0].name : 'This customer') + ' does not need more ' + p.name + '.');
   if (sh.basket.length >= BASKET_LIMIT) return no('That basket is full.');
+  if (reactionTo(s, slot.product) === 'tooPricey') return no(p.name + ' is too pricey for ' + sh.name + '. Try lowering the price.');
   sh.todo.splice(sh.todo.indexOf(slot.product), 1);
   if (sh.target?.product === slot.product) { sh.target = null; sh.browse = 0; }
   sh.basket.push(slotId); (sh.prices ??= {})[slotId] = priceOf(s, slot.product);
   s.assisted.push({ shopper: sh.id, slotId, product: slot.product });
   const events = [{ type: 'collected', slotId, product: slot.product, shopper: sh }];
+  reactToPrice(s, sh, slot.product, events);
   if (!sh.todo.length) enqueue(s, sh, events);
   return ok(events);
 }
@@ -118,6 +130,9 @@ export function undo(s) {
   if (!last) return no('Nothing to put back.');
   s.assisted = s.assisted.filter(a => a !== last && usable(a));
   const sh = shopperById(s, last.shopper);
+  // Back preserves a receipt only while its basket is unchanged. Once a pick
+  // is undone, another shopper may be first or the next pick may cost more.
+  if (s.checkout?.shopper === sh.id) s.checkout = null;
   sh.basket.splice(sh.basket.indexOf(last.slotId), 1);
   sh.todo.push(last.product); sh.todo.sort((a, b) => a - b);
   if (sh.state === 'queued') {
@@ -148,6 +163,22 @@ function skip(sh, product, reason, events) {
   events.push({ type: 'skipped', shopper: sh, product, reason });
 }
 
+// A reaction is shared across identical units, but a refusal must apply to
+// every unit, even when the price changed on the walk to the shelf.
+function reactToPrice(s, sh, product, events) {
+  const feel = reactionTo(s, product);
+  const seen = sh.priceReactions ??= {};
+  if (seen[product] !== feel) {
+    const first = !seen[product];
+    seen[product] = feel;
+    (sh.feels ??= []).push(feel);
+    events.push({ type: 'priceReaction', shopper: sh, product, feel });
+    if (first && feel === 'bargain') sh.patience = Math.min(sh.maxPatience, sh.patience + 5);
+    if (first && feel === 'pricey') sh.patience = Math.max(1, sh.patience - 5);
+  }
+  return feel;
+}
+
 // One shopper's next move. Called every simulation step.
 export function stepShopper(s, sh, dt, grid, events) {
   const w = s.walkers.find(x => x.id === sh.walker);
@@ -164,25 +195,14 @@ export function stepShopper(s, sh, dt, grid, events) {
       if (!sh.todo.length) {
         if (sh.basket.length) enqueue(s, sh, events);
         else {
-          sh.state = 'leaving'; w.state = 'leave'; routeTo(grid, w, DOOR); s.today.visits.push(visitOf(sh, false)); events.push({ type: 'leftEmpty', shopper: sh });
-          // Closing time (issue #20): when the shelves are bare, the day still ends after twice the
-          // usual number of visits, instead of shoppers coming and leaving for ever.
-          if (!s.dayDone && s.today.visits.length >= 2 * dayGoal(s)) { s.dayDone = true; events.push({ type: 'dayComplete', closingTime: true }); }
+          sh.state = 'leaving'; w.state = 'leave'; routeTo(grid, w, DOOR); events.push({ type: 'leftEmpty', shopper: sh });
+          recordVisit(s, sh, false, events);
         }
         return;
       }
       const product = sh.todo[0], slot = freeSlotFor(s, product, takenSlots(s)), port = nearestPort(s, product, w);
       if (!port) { skip(sh, product, 'unavailable', events); return; }
-      // How do they feel about the price? (Once per product.) Far too pricey and they leave it.
-      if (!(sh.seen ??= []).includes(product)) {
-        sh.seen.push(product);
-        const feel = reactionTo(s, product);
-        (sh.feels ??= []).push(feel);
-        events.push({ type: 'priceReaction', shopper: sh, product, feel });
-        if (feel === 'bargain') sh.patience = Math.min(sh.maxPatience, sh.patience + 5);
-        if (feel === 'pricey') sh.patience = Math.max(1, sh.patience - 5);
-        if (feel === 'tooPricey') { skip(sh, product, 'tooPricey', events); return; }
-      }
+      if (reactToPrice(s, sh, product, events) === 'tooPricey') { skip(sh, product, 'tooPricey', events); return; }
       if (!slot) {
         // Out of stock: wait a moment (longer if a box is on its way), then skip it.
         const f = fixtureForProduct(s, product), coming = fixturesForProduct(s, product).some(g => stockOf(s, g.id).incoming > 0);
@@ -202,6 +222,11 @@ export function stepShopper(s, sh, dt, grid, events) {
       sh.browse += dt;
       if (sh.browse >= BROWSE_TIME) {
         const { product, slotId } = sh.target;
+        if (reactToPrice(s, sh, product, events) === 'tooPricey') {
+          sh.browse = 0;
+          skip(sh, product, 'tooPricey', events);
+          return;
+        }
         sh.basket.push(slotId); (sh.prices ??= {})[slotId] = priceOf(s, product); sh.todo.splice(sh.todo.indexOf(product), 1);
         sh.target = null; sh.browse = 0;
         events.push({ type: 'picked', shopper: sh, slotId, product });

@@ -18,8 +18,8 @@ export function priceRange(p) {
 export const priceOf = (s, p) => s.prices?.[PRODUCTS[p].id] ?? PRODUCTS[p].price;
 // How a shopper feels about a price, compared with the suggested price.
 // Too pricey (more than 1.5×) and they leave it on the shelf, and say so.
-export function reactionTo(s, p) {
-  const r = priceOf(s, p) / PRODUCTS[p].price;
+export function reactionTo(s, p, price = priceOf(s, p)) {
+  const r = price / PRODUCTS[p].price;
   return r <= 0.9 ? 'bargain' : r <= 1.15 ? 'fair' : r <= 1.5 ? 'pricey' : 'tooPricey';
 }
 export const REACTION = { bargain: '😍', fair: '🙂', pricey: '😬', tooPricey: '🙅' };
@@ -32,6 +32,16 @@ export const wageOf = w => Math.round(wageRate(w) * (w.shift ?? 0) / 60);
 export const dailyWage = role => Math.round(WAGE_PER_MINUTE[role] * DAY_MINUTES);
 // Wages earned so far today (shown live; paid at closing time).
 export const wagesSoFar = s => s.staff.reduce((n, w) => n + (w.status === 'leaving' ? 0 : wageOf(w)), 0) + (s.today.departedWages ?? 0);
+
+// A guide reward can arrive as part of closing. Keep the report, the banked
+// balance and the check in sync without counting gifts as operating profit.
+export function reconcileCash(s, summary) {
+  summary.guide = s.today.guide ?? 0;
+  summary.endCash = summary.cashAfter = s.cash;
+  const moneyIn = summary.earn + summary.tips + summary.guide;
+  const moneyOut = summary.supplies + summary.building + summary.upgrades + summary.wages;
+  summary.reconciles = summary.startCash + moneyIn - moneyOut === summary.endCash;
+}
 
 // ---- Cost of goods sold: weighted average cost per product ----
 // Each product keeps a pool of units and their total cost. Buying adds to it; selling takes

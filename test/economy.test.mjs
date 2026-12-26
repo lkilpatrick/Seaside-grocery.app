@@ -175,3 +175,37 @@ test('balance: with Pip and a stock clerk, a careful shop can afford a new shelf
   console.log('balance', cashAt.map(c => (c / 100).toFixed(2)).join(' → '));
   assert.ok(twoDay.every(g => g >= 3000), 'two-day gains ' + twoDay.map(g => '$' + (g / 100).toFixed(2)).join(', ') + ' (cash at day starts ' + cashAt.map(c => (c / 100).toFixed(2)).join(', ') + ')');
 });
+
+test('a shopper rejects every overpriced duplicate but reacts only once', () => {
+  const s = shop(2);
+  C.setPrice(s, MILK, 550);
+  C.newCustomer(s);
+  const sh = s.shoppers[0];
+  sh.items = [MILK, MILK, MILK];
+  sh.todo = [...sh.items];
+  sh.state = 'shopping';
+  const events = run(s, 1);
+  assert.deepEqual(sh.skipped, [MILK, MILK, MILK]);
+  assert.equal(events.filter(e => e.shopper === sh && e.type === 'priceReaction').length, 1);
+  assert.deepEqual(sh.basket, []);
+  assert.equal(s.today.visits[0].paid, false);
+});
+
+test('a changed price is checked on arrival and on handoff, without repricing earlier picks', () => {
+  const s = shop(3);
+  C.newCustomer(s);
+  const sh = s.shoppers[0];
+  sh.items = [MILK, MILK, MILK];
+  sh.todo = [...sh.items]; sh.state = 'shopping';
+  assert.ok(C.collect(s, free(s, MILK)).ok);
+  run(s, 0.1);
+  assert.equal(sh.target.product, MILK);
+  C.setPrice(s, MILK, 550);
+  assert.match(C.collect(s, free(s, MILK)).reason, /too pricey/);
+  assert.equal(sh.todo.length, 2);
+  for (let i = 0; i < 300 && !sh.skipped.length; i++) C.tick(s, 0.1);
+  assert.deepEqual(sh.skipped, [MILK]);
+  C.setPrice(s, MILK, 325);
+  assert.ok(C.collect(s, free(s, MILK)).ok);
+  assert.deepEqual(sh.basket.map(id => sh.prices[id]), [350,325]);
+});

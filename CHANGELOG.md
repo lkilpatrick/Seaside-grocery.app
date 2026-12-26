@@ -2,7 +2,14 @@
 
 Every version of Seaside Groceries, newest first. The game shows a short "What's new" card after an update (`public/whats-new.js`).
 
-## Unreleased
+## 0.36.0 · Seaside stamp book
+
+- **Seaside stamp book.** After the lessons, try a new challenge each day from Day 5. Pick orders, make bargains, solve checkout questions or let the team help. Collect six sea creatures to fill a page.
+- **Safer saves.** The fish tank no longer resets a custom layout. Large shops keep empty shelf spaces, and both Auto serve buttons remember your choice.
+- **Fair checkouts.** Undo updates the receipt, shoppers skip every overpriced item and the day ends even if the last visitor leaves empty-handed.
+- **Helpful reports.** See your own math results and the team’s speed separately. Prices, customer reviews, guide prizes and paydays now reflect what happened in the shop.
+- **Small screens.** On narrow phones the day and goal stay visible, and Auto serve leaves room for Undo.
+- **Happier helpers.** Short shifts no longer count as missed breaks. Cashiers cover days off and give back the checkout when a teammate returns.
 
 - **A new anime look:** the shop is drawn like an anime now, with clean light and shade, soft coloured lines and bright seaside colours instead of comic-book dots.
   - **New people:** six shoppers and two helpers made for this game in Blender, with big painted eyes, shiny hair and their own outfits.
