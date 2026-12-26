@@ -34,7 +34,10 @@ export function tick(s, dt, { people = [], possessed = null } = {}) {
   if (!s.dayDone && !s.closed && s.time >= s.nextSpawnAt) {
     const active = activeShoppers(s);
     const tutorialBusy = s.day === 1 && s.orderCount < TUTORIAL_ORDERS.length && active.length > 0;
-    if (!tutorialBusy && s.today.sales + active.length < dayGoal(s) && active.length < shopperCap(s)) {
+    // Count shoppers already inside against both limits. Everyone gets to finish
+    // shopping before closing, even on a day when the shelves are bare.
+    if (!tutorialBusy && s.today.sales + active.length < dayGoal(s) &&
+        s.today.visits.length + active.length < 2 * dayGoal(s) && active.length < shopperCap(s)) {
       const r = newCustomer(s);
       events.push(...r.events);
       s.nextSpawnAt = s.time + spawnGap(s);

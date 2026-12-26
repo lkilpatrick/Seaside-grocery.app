@@ -704,7 +704,7 @@ document.querySelectorAll('[data-digit]').forEach(b=>b.addEventListener('click',
   if(!S.checkout?.open)return;const digit=b.dataset.digit,a=$('answer');if(digit==='back')a.value=a.value.slice(0,-1);else if(a.value.length<7&&(digit!=='.'||!/[.,]/.test(a.value)))a.value+=digit;
 }));
 function orderBubble(o){return o.items.length>3?'🛒 '+o.items.length+' things, please!':o.items.map(i=>products[i].emoji).join(' ')+' please!';}
-let sleepy=false;
+let sleepy=false,closingAt=Infinity;
 // Everything the view does in response to the simulation.
 function onEvent(e){
   trackSim(e);
@@ -764,12 +764,16 @@ function onEvent(e){
     case 'checkoutOpened':showCheckout(e.checkout);break;
     case 'wrongAnswer':$('feedback').textContent=e.hint||'Not quite! Check the prices and try again.';$('feedback').classList.remove('good');tone(false);break;
     case 'patienceOut':say(meshOf(e.shopper),'😴 I can wait…');break;
+    case 'dayComplete':
+      // Let a manual receipt show its success message before the report.
+      closingAt=performance.now()+(successTimer?3100:1600);
+      if(!successTimer)toast(e.closingTime?'Closing time! Let’s see how the shop did.':'That was the last customer today!',2200);
+      break;
     case 'sale':
       if(e.auto){
         // Pip finished a sale: no checkout panel, a smaller celebration.
         monitor('SALE COMPLETE',money(e.total));chime([659,880],'triangle',.1);floatText('+'+money(e.total),'money');if(e.tip)setTimeout(()=>floatText('+'+money(e.tip)+' tip','tips'),350);
         {const m=meshOf(e.shopper);if(m){m.wave=1.2;say(m,'Thanks, '+(e.worker||'friend')+'! 💛');}}
-        if(S.dayDone){refresh();toast('That was the last customer today!',2200);setTimeout(endDay,1600);}
         break;
       }
       clearHeld();clearBelt();
@@ -778,7 +782,7 @@ function onEvent(e){
       monitor('SALE COMPLETE',money(e.total));chime([523,659,784,1047]);confetti();floatText('+'+money(e.total),'money');if(e.tip)setTimeout(()=>floatText('+'+money(e.tip)+' tip','tips'),350);
       {const m=meshOf(e.shopper);if(m){m.wave=1.2;say(m,(e.streak>=3?'🔥 ':'')+'Thanks! 💛');}}
       successTimer=setTimeout(()=>{successTimer=null;close();
-        if(S.dayDone){refresh();toast('That was the last customer today!',2200);setTimeout(endDay,1600);}
+        if(S.dayDone)toast('That was the last customer today!',2200);
         else{refresh();toast(S.today.streak>=3?'🔥 '+S.today.streak+' in a row! Next customer coming.':'Next customer! Find their order.');}
       },1500);
       break;
@@ -1380,6 +1384,9 @@ function tick(){
   // Customers, doors and decorations keep moving even while a panel is open.
   stepTween(realDt);
   if(document.hidden)return;
+  if(S.dayDone&&!S.closed&&performance.now()>=closingAt&&!modalOpen()&&!buildMode.building){
+    closingAt=Infinity;endDay();return;
+  }
 
   for(const [id,m] of people){animCustomer(m,dt,realDt);if(m.state==='gone'){disposeCustomer(m);people.delete(id);}}
   if(selected?.kind==='customer'){const m=people.get(selected.walker);if(m)selRing.position.set(m.x,.04,m.z);}

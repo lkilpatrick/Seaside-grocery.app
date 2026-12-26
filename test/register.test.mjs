@@ -116,3 +116,36 @@ test('cash payments always need some change, and wrong or empty answers are reje
   assert.equal(r.events[0].type, 'sale');
   assert.equal(C.submitAnswer(s, '1').ok, false, 'a second confirm does nothing');
 });
+
+test('the last empty basket closes the day exactly once and skips no checkout', () => {
+  const s = day2(123), goal = dayGoal(s);
+  s.stock.empty = allSlots(s.layout).map(x => x.id);
+  s.stock.storeroom = {};
+  const events = run(s, 250);
+  assert.equal(s.today.sales, 0);
+  assert.equal(s.today.visits.length, 2 * goal);
+  assert.equal(s.spawnedToday, 2 * goal);
+  assert.deepEqual(events.filter(e => e.type === 'dayComplete'), [{ type: 'dayComplete', closingTime: true }]);
+  assert.equal(s.shoppers.length, 0);
+  const cash = s.cash;
+  assert.equal(C.closeDay(s).events[0].summary.reconciles, true);
+  assert.equal(C.closeDay(s).ok, false);
+  assert.equal(s.cash, cash);
+  assert.ok(C.startDay(s).ok);
+  assert.equal(s.day, 3);
+});
+
+test('a shopper paying at the visit limit finishes before the day closes', () => {
+  const s = day2(92);
+  s.today.visits = Array.from({ length: 2 * dayGoal(s) - 1 }, () => ({ paid: false, found: false, missing: [] }));
+  assert.ok(untilAtCounter(s));
+  assert.ok(C.openCheckout(s, { payment: 'card' }).ok);
+  run(s, 35);
+  assert.equal(s.spawnedToday, 1);
+  assert.equal(s.dayDone, false);
+  const result = C.submitAnswer(s, String(s.checkout.total / 100));
+  assert.deepEqual(result.events.map(e => e.type), ['sale', 'dayComplete']);
+  assert.equal(s.today.sales, 1);
+  assert.equal(s.dayDone, true);
+  assert.ok(C.closeDay(s).events[0].summary.reconciles);
+});

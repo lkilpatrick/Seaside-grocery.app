@@ -71,6 +71,16 @@ export function newCustomer(s) {
   return ok(events);
 }
 
+// A sale or a shopper leaving empty-handed can be the last visit of the day.
+export function recordVisit(s, sh, paid, events) {
+  s.today.visits.push(visitOf(sh, paid));
+  const goal = dayGoal(s), closingTime = s.today.sales < goal;
+  if (!s.dayDone && (!closingTime || s.today.visits.length >= 2 * goal)) {
+    s.dayDone = true;
+    events.push({ type: 'dayComplete', closingTime });
+  }
+}
+
 function enqueue(s, sh, events) {
   sh.state = 'queued'; sh.target = null; sh.browse = 0;
   if (!s.queue.includes(sh.id)) s.queue.push(sh.id);
@@ -164,10 +174,8 @@ export function stepShopper(s, sh, dt, grid, events) {
       if (!sh.todo.length) {
         if (sh.basket.length) enqueue(s, sh, events);
         else {
-          sh.state = 'leaving'; w.state = 'leave'; routeTo(grid, w, DOOR); s.today.visits.push(visitOf(sh, false)); events.push({ type: 'leftEmpty', shopper: sh });
-          // Closing time (issue #20): when the shelves are bare, the day still ends after twice the
-          // usual number of visits, instead of shoppers coming and leaving for ever.
-          if (!s.dayDone && s.today.visits.length >= 2 * dayGoal(s)) { s.dayDone = true; events.push({ type: 'dayComplete', closingTime: true }); }
+          sh.state = 'leaving'; w.state = 'leave'; routeTo(grid, w, DOOR); events.push({ type: 'leftEmpty', shopper: sh });
+          recordVisit(s, sh, false, events);
         }
         return;
       }

@@ -1855,3 +1855,28 @@ test('an unhappy helper warns you, and after sustained neglect leaves with their
   expect(s.staff.map((w: any) => w.id)).toEqual(['s0']);
   expect(errors).toEqual([]);
 });
+
+for (const soldOut of [false, true]) {
+  test('the last visitor leaves empty-handed and the next day opens after ' + (soldOut ? 'selling out' : 'high prices'), async ({page}) => {
+    test.setTimeout(120000);
+    const empty = [];
+    for (let shelf = 0; shelf < 6; shelf++) for (const level of [0,1,2])
+      for (const side of ['w','e']) for (const j of [0,1,2]) empty.push(`shelf${shelf}-l${level}-${side}${j}`);
+    const extra = soldOut ? { stock: { empty, storeroom: {}, sold: empty.length } }
+      : { prices: { apples: 250, bread: 500, milk: 700, bananas: 350, peas: 300, tshirt: 2000 } };
+    await seedStock(page, 18, false, 0, extra);
+    const errors = await ready(page, 'manager');
+    await page.locator('#speed').click();
+    await expect(page.locator('#day-title')).toHaveText('Day 2 complete!', { timeout: 80000 });
+    await expect(page.locator('#next-day')).toBeVisible();
+    expect((await S(page)).today.visits).toHaveLength(10);
+    expect((await S(page)).today.sales).toBe(0);
+    await expect(page.locator('.money-check')).toContainText('It all adds up');
+    await page.locator('#next-day').click();
+    await page.reload();
+    await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
+    await expect(page.locator('#day')).toHaveText('3');
+    await expect(page.locator('#money')).toHaveText('$120.00');
+    expect(errors).toEqual([]);
+  });
+}

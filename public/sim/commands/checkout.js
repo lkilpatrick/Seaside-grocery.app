@@ -3,12 +3,11 @@ import { PRODUCTS, money } from '../catalog.js';
 import { takeFromPool } from '../economy.js';
 import { DOOR, checkoutsOf, laneSpots } from '../layout.js';
 import { gridFor, routeTo } from '../nav.js';
-import { visitOf } from '../reputation.js';
 import { nextRandom } from '../rng.js';
 import { TRAITS, finishTask, isPossessed, laneCashier, serveSpeedOf, taskById, workerById } from '../staff.js';
-import { dayGoal, isHelpable, itemPrice, owns, shopperById, slotById } from '../state.js';
+import { isHelpable, itemPrice, owns, shopperById, slotById } from '../state.js';
 import { AUTO_SERVE_TIME, HELPER_NAME, no, ok } from './shared.js';
-import { routeQueue } from './shoppers.js';
+import { recordVisit, routeQueue } from './shoppers.js';
 import { sendHome } from './workers.js';
 
 // Opens the register for the first shopper in line. Reopening after Back keeps the
@@ -103,7 +102,6 @@ export function finalizeSale(s, laneId = null) {
     if (worker) { worker.status = 'idle'; if (worker.dismissPending) sendHome(s, worker); }
   }
   // The shopper takes their shopping home: those units are sold, and their slots are empty until restocked.
-  t.visits.push(visitOf(sh, true));
   s.stock.empty.push(...sh.basket); s.stock.sold += sh.basket.length;
   for (const id of sh.basket) { const p = slotById(s, id).product, k = PRODUCTS[p].id; t.units[k] = (t.units[k] ?? 0) + 1; t.cogs += takeFromPool(s, p, 1); }
   sh.basket = []; sh.state = 'leaving'; sh.atCounter = false; sh.lane = null;
@@ -116,7 +114,7 @@ export function finalizeSale(s, laneId = null) {
   // On Day 1 the tutorial shoppers come one at a time: the next walks in straight away.
   if (sh.tutorial) s.nextSpawnAt = s.time;
   const events = [sale];
-  if (t.sales >= dayGoal(s)) { s.dayDone = true; events.push({ type: 'dayComplete' }); }
+  recordVisit(s, sh, true, events);
   return ok(events);
 }
 
