@@ -1069,7 +1069,7 @@ test('seashell rating: reviews at closing, buy the fast scanner and see its effe
   await expect(page.locator('#select-card')).toContainText("Today's goal: 7 customers");
   await page.getByRole('button',{name:'Close'}).click();
   // Close the day after one happy visit.
-  await page.evaluate(() => (window as any).seaside.addVisit({ paid: true, found: true, missing: [], waited: false, priceOk: true, bargain: false, dept: 'Bakery' }));
+  await page.evaluate(() => (window as any).seaside.addVisit({ paid: true, found: true, missing: [], waited: false, priceOk: true, bargain: false, items: [1] }));
   await page.evaluate(() => (window as any).seaside.finishDay());
   await expect(page.locator('.reviews')).toContainText('Found everything! The bread smelled amazing.');
   await expect(page.locator('.rep-change')).toContainText('🐚🐚🐚🐚');

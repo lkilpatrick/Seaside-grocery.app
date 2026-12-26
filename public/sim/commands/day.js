@@ -159,7 +159,7 @@ export function closeDay(s) {
   const repBefore = s.reputation ?? REP_START;
   s.reputation = t.visits.length ? nextReputation(repBefore, score) : repBefore;
   Object.assign(summary, { repBefore, repAfter: s.reputation, shellsBefore: shellsFor(repBefore), shellsAfter: shellsFor(s.reputation), score, part,
-    visits: t.visits.length, reviews: reviewsFor(t.visits, s.owned), advice: suggestionsFor(part, t) });
+    visits: t.visits.length, reviews: reviewsFor(t.visits, s.owned, s.day), advice: suggestionsFor(part, t) });
   s.lastReport = { day: summary.day, score, part, repAfter: s.reputation };
   // Someone who decided to leave waves goodbye and walks out. Their pay is settled above.
   const quits = [];
