@@ -125,7 +125,9 @@ export function loadLayout(progress, starter = null) {
   const layout = { rev: 0, nextId: saved.nextId ?? 0, plots, fixtures: [...movable, ...fixedFixtures(owned)] };
   layout.nextId = Math.max(layout.nextId, ...movable.map(f => (+String(f.id).replace(/\D/g, '') || 0) + 1), 6);
   const rects = layout.fixtures.map(fixtureRect);
-  const inside = r => [[r.minX, r.minZ], [r.maxX, r.minZ], [r.minX, r.maxZ], [r.maxX, r.maxZ], [(r.minX + r.maxX) / 2, r.minZ], [(r.minX + r.maxX) / 2, r.maxZ], [r.minX, (r.minZ + r.maxZ) / 2], [r.maxX, (r.minZ + r.maxZ) / 2]].every(([x, z]) => onFloor(x, z, 0.29, layout));
+  // Player-built fixtures need walking clearance. A fixed upgrade may be
+  // closer to a wall (the fish tank is 20 cm away), but must still fit.
+  const inside = r => [[r.minX, r.minZ], [r.maxX, r.minZ], [r.minX, r.maxZ], [r.maxX, r.maxZ], [(r.minX + r.maxX) / 2, r.minZ], [(r.minX + r.maxX) / 2, r.maxZ], [r.minX, (r.minZ + r.maxZ) / 2], [r.maxX, (r.minZ + r.maxZ) / 2]].every(([x, z]) => onFloor(x, z, FIXTURE_KINDS[r.kind].fixed ? 0 : 0.29, layout));
   const overlap = (a, b) => a.minX < b.maxX - 0.01 && b.minX < a.maxX - 0.01 && a.minZ < b.maxZ - 0.01 && b.minZ < a.maxZ - 0.01;
   const ids = new Set(layout.fixtures.map(f => f.id));
   if (ids.size !== layout.fixtures.length || !rects.every(inside) || rects.some((a, i) => rects.some((b, j) => j > i && overlap(a, b)))) return { ...defaultLayout(owned), plots };
