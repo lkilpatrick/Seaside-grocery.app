@@ -1929,7 +1929,11 @@ test('a relief cashier serves on a day off, survives reload and gives the regist
   const rows = page.locator('#staff-roster .shop-item');
   await expect(rows.filter({ has: page.getByText('Pip', {exact:true}) })).not.toContainText('on the register');
   await expect(rows.filter({ has: page.getByText('Marlo', {exact:true}) })).toContainText('on the register');
+  await expect(rows.filter({ has: page.getByText('Marlo', {exact:true}) })).toContainText('payday on Day 34');
   await page.locator('#staff-close').click();
+  await chooseFromShopList(page, /^Marlo ·/);
+  await expect(page.locator('#sel-note')).toContainText('paid every month · payday on Day 34');
+  await page.keyboard.press('Escape');
   await page.locator('#speed').click();
   await expect.poll(() => page.evaluate(() => (window as any).seaside.state().today.auto), {timeout:45000}).toBeGreaterThan(0);
   await page.evaluate(() => (window as any).seaside.finishDay());
