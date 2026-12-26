@@ -2021,3 +2021,25 @@ test('stamp book offers six optional goals and keeps a choice through reload @mo
   await expect(turtle).toContainText('Collected');
   expect(errors).toEqual([]);
 });
+
+test('buying the fish tank and reloading preserves custom shelves and a second checkout', async ({page}) => {
+  const layout = { nextId:9, fixtures:[
+    {id:'shelf0',kind:'shelf',x:-5,z:0,rot:0,day:0,product:2},
+    {id:'shelf1',kind:'shelf',x:-5,z:3.6,rot:0,day:0,product:1},
+    {id:'shelf2',kind:'shelf',x:-1,z:0,rot:0,day:0,product:3},
+    {id:'decor6',kind:'plant',x:5.5,z:4.5,rot:0,day:3},
+    {id:'shelf7',kind:'shelf',x:10.5,z:2,rot:0,day:4,product:7},
+    {id:'checkout8',kind:'checkout',x:10.5,z:-2,rot:0,day:7},
+  ] };
+  await seedStock(page, 18, false, 30, { day:18, cash:30000, plots:['annex'], layout });
+  const errors = await ready(page,'manager');
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await page.locator('#shop-list .shop-item', {hasText:'Fish tank'}).getByRole('button').click();
+  await expect(page.locator('#shop-list .shop-item', {hasText:'Fish tank'})).toContainText('Owned');
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  const after = await S(page);
+  expect(after.owned).toContain('aquarium');
+  expect(after.layout.fixtures.filter((f:any) => !f.fixed)).toEqual(layout.fixtures);
+  expect(errors).toEqual([]);
+});
