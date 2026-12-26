@@ -254,11 +254,11 @@
       ],
       "tris": 650
     },
-    "character.casual-female": {
-      "url": "characters/casual-female.glb",
-      "pack": "ultimate-animated-characters",
-      "file": "FBX/Casual_Female.fbx",
-      "scale": 0.0056,
+    "character.sundress": {
+      "url": "characters/sundress.glb",
+      "pack": "seaside-originals",
+      "file": "tools/blender/people.py",
+      "scale": 1,
       "rotationY": 0,
       "offset": [
         0,
@@ -266,50 +266,59 @@
         0
       ],
       "bounds": [
-        0.75,
-        1.85,
-        0.65
+        0.91,
+        1.73,
+        0.48
       ],
-      "tris": 6614,
+      "tris": 7512,
       "palette": [
         [
           "Skin",
-          "#E0A982"
+          "#F1C7A3"
         ],
         [
           "Shirt",
-          "#4a5b77"
+          "#FF8FB4"
         ],
         [
           "Pants",
-          "#493f35"
-        ],
-        [
-          "Belt",
-          "#493629"
-        ],
-        [
-          "Face",
-          "#2B211C"
+          "#3F6FA8"
         ],
         [
           "Hair",
-          "#5c3e2a"
+          "#7A4A38"
+        ],
+        [
+          "Face",
+          "#4A2C36"
+        ],
+        [
+          "White",
+          "#FFFDF6"
+        ],
+        [
+          "Shoes",
+          "#FF7F6B"
         ]
       ],
+      "art": {
+        "face": "sweet",
+        "print": "hem"
+      },
       "animations": {
         "idle": "Idle",
         "walk": "Walk",
         "carryWalk": "Walk_Carry",
-        "serve": "PickUp",
-        "wave": "Victory"
+        "carry": "Carry",
+        "serve": "Serve",
+        "wave": "Wave"
       }
     },
-    "character.casual-male": {
-      "url": "characters/casual-male.glb",
-      "pack": "ultimate-animated-characters",
-      "file": "FBX/Casual_Male.fbx",
-      "scale": 0.0056,
+    "character.twintails": {
+      "url": "characters/twintails.glb",
+      "pack": "seaside-originals",
+      "file": "tools/blender/people.py",
+      "scale": 1,
       "rotationY": 0,
       "offset": [
         0,
@@ -317,50 +326,63 @@
         0
       ],
       "bounds": [
-        0.75,
-        1.85,
-        0.65
+        0.91,
+        1.73,
+        0.43
       ],
-      "tris": 6492,
+      "tris": 8868,
       "palette": [
         [
           "Skin",
-          "#E0A982"
+          "#F1C7A3"
         ],
         [
           "Shirt",
-          "#4a5b77"
+          "#FF8FB4"
         ],
         [
           "Pants",
-          "#493f35"
-        ],
-        [
-          "Belt",
-          "#493629"
-        ],
-        [
-          "Face",
-          "#2B211C"
+          "#3F6FA8"
         ],
         [
           "Hair",
-          "#5c3e2a"
+          "#7A4A38"
+        ],
+        [
+          "Face",
+          "#4A2C36"
+        ],
+        [
+          "White",
+          "#FFFDF6"
+        ],
+        [
+          "Shoes",
+          "#7A4A38"
+        ],
+        [
+          "Accent",
+          "#FFD24A"
         ]
       ],
+      "art": {
+        "face": "bright",
+        "print": "plain"
+      },
       "animations": {
         "idle": "Idle",
         "walk": "Walk",
         "carryWalk": "Walk_Carry",
-        "serve": "PickUp",
-        "wave": "Victory"
+        "carry": "Carry",
+        "serve": "Serve",
+        "wave": "Wave"
       }
     },
-    "character.casual2-female": {
-      "url": "characters/casual2-female.glb",
-      "pack": "ultimate-animated-characters",
-      "file": "FBX/Casual2_Female.fbx",
-      "scale": 0.0056,
+    "character.bob": {
+      "url": "characters/bob.glb",
+      "pack": "seaside-originals",
+      "file": "tools/blender/people.py",
+      "scale": 1,
       "rotationY": 0,
       "offset": [
         0,
@@ -368,50 +390,59 @@
         0
       ],
       "bounds": [
-        0.75,
-        1.85,
-        0.65
+        0.91,
+        1.74,
+        0.48
       ],
-      "tris": 6748,
+      "tris": 8728,
       "palette": [
         [
           "Skin",
-          "#E0A982"
+          "#F1C7A3"
         ],
         [
           "Shirt",
-          "#5e5777"
+          "#FF8FB4"
         ],
         [
           "Pants",
-          "#2a2e49"
-        ],
-        [
-          "Belt",
-          "#493629"
-        ],
-        [
-          "Face",
-          "#2B211C"
+          "#3F6FA8"
         ],
         [
           "Hair",
-          "#7f403d"
+          "#7A4A38"
+        ],
+        [
+          "Face",
+          "#4A2C36"
+        ],
+        [
+          "White",
+          "#FFFDF6"
+        ],
+        [
+          "Shoes",
+          "#2BB3A8"
         ]
       ],
+      "art": {
+        "face": "bright",
+        "print": "wave"
+      },
       "animations": {
         "idle": "Idle",
         "walk": "Walk",
         "carryWalk": "Walk_Carry",
-        "serve": "PickUp",
-        "wave": "Victory"
+        "carry": "Carry",
+        "serve": "Serve",
+        "wave": "Wave"
       }
     },
-    "character.casual2-male": {
-      "url": "characters/casual2-male.glb",
-      "pack": "ultimate-animated-characters",
-      "file": "FBX/Casual2_Male.fbx",
-      "scale": 0.0056,
+    "character.spiky": {
+      "url": "characters/spiky.glb",
+      "pack": "seaside-originals",
+      "file": "tools/blender/people.py",
+      "scale": 1,
       "rotationY": 0,
       "offset": [
         0,
@@ -419,50 +450,60 @@
         0
       ],
       "bounds": [
-        0.75,
-        1.85,
-        0.65
+        0.91,
+        1.83,
+        0.55
       ],
-      "tris": 3216,
+      "tris": 9772,
       "palette": [
         [
           "Skin",
-          "#E0A982"
+          "#F1C7A3"
         ],
         [
           "Shirt",
-          "#5e5777"
+          "#FF8FB4"
         ],
         [
           "Pants",
-          "#2a2e49"
-        ],
-        [
-          "Belt",
-          "#493629"
-        ],
-        [
-          "Face",
-          "#2B211C"
+          "#3F6FA8"
         ],
         [
           "Hair",
-          "#8b7643"
+          "#7A4A38"
+        ],
+        [
+          "Face",
+          "#4A2C36"
+        ],
+        [
+          "White",
+          "#FFFDF6"
+        ],
+        [
+          "Shoes",
+          "#3F6FA8"
         ]
       ],
+      "art": {
+        "face": "cool",
+        "print": "leaves",
+        "hats": false
+      },
       "animations": {
         "idle": "Idle",
         "walk": "Walk",
         "carryWalk": "Walk_Carry",
-        "serve": "PickUp",
-        "wave": "Victory"
+        "carry": "Carry",
+        "serve": "Serve",
+        "wave": "Wave"
       }
     },
-    "character.casual3-female": {
-      "url": "characters/casual3-female.glb",
-      "pack": "ultimate-animated-characters",
-      "file": "FBX/Casual3_Female.fbx",
-      "scale": 0.0056,
+    "character.fluffy": {
+      "url": "characters/fluffy.glb",
+      "pack": "seaside-originals",
+      "file": "tools/blender/people.py",
+      "scale": 1,
       "rotationY": 0,
       "offset": [
         0,
@@ -470,50 +511,59 @@
         0
       ],
       "bounds": [
-        0.75,
-        1.85,
-        0.65
+        0.91,
+        1.74,
+        0.5
       ],
-      "tris": 8430,
+      "tris": 8136,
       "palette": [
         [
           "Skin",
-          "#E0A982"
+          "#F1C7A3"
         ],
         [
           "Shirt",
-          "#777673"
+          "#FF8FB4"
         ],
         [
           "Pants",
-          "#4b4e2f"
-        ],
-        [
-          "Belt",
-          "#493629"
-        ],
-        [
-          "Face",
-          "#2B211C"
+          "#3F6FA8"
         ],
         [
           "Hair",
-          "#49433a"
+          "#7A4A38"
+        ],
+        [
+          "Face",
+          "#4A2C36"
+        ],
+        [
+          "White",
+          "#FFFDF6"
+        ],
+        [
+          "Shoes",
+          "#7A4A38"
         ]
       ],
+      "art": {
+        "face": "gentle",
+        "print": "stripes"
+      },
       "animations": {
         "idle": "Idle",
         "walk": "Walk",
         "carryWalk": "Walk_Carry",
-        "serve": "PickUp",
-        "wave": "Victory"
+        "carry": "Carry",
+        "serve": "Serve",
+        "wave": "Wave"
       }
     },
-    "character.oldclassy-male": {
-      "url": "characters/oldclassy-male.glb",
-      "pack": "ultimate-animated-characters",
-      "file": "FBX/OldClassy_Male.fbx",
-      "scale": 0.0054,
+    "character.grandpa": {
+      "url": "characters/grandpa.glb",
+      "pack": "seaside-originals",
+      "file": "tools/blender/people.py",
+      "scale": 1,
       "rotationY": 0,
       "offset": [
         0,
@@ -521,58 +571,67 @@
         0
       ],
       "bounds": [
-        0.75,
-        1.85,
-        0.65
+        0.91,
+        1.76,
+        0.46
       ],
-      "tris": 5432,
+      "tris": 9390,
       "palette": [
         [
           "Skin",
-          "#E0A982"
-        ],
-        [
-          "Pants",
-          "#7e7d5e"
+          "#F1C7A3"
         ],
         [
           "Shirt",
-          "#d1d1d1"
+          "#FFF6E3"
         ],
         [
-          "Detail",
-          "#8f5c36"
-        ],
-        [
-          "Belt",
-          "#52341f"
-        ],
-        [
-          "Face",
-          "#2B211C"
-        ],
-        [
-          "Hat",
-          "#14140f"
+          "Pants",
+          "#8A6B52"
         ],
         [
           "Hair",
-          "#9c9c9c"
+          "#E4E2E8"
+        ],
+        [
+          "Face",
+          "#4A2C36"
+        ],
+        [
+          "White",
+          "#FFFDF6"
+        ],
+        [
+          "Shoes",
+          "#7A4A38"
+        ],
+        [
+          "Vest",
+          "#3E8E8A"
         ]
       ],
+      "art": {
+        "face": "kind",
+        "print": "plain",
+        "keep": [
+          "Hair",
+          "Shirt"
+        ]
+      },
       "animations": {
         "idle": "Idle",
         "walk": "Walk",
         "carryWalk": "Walk_Carry",
-        "serve": "PickUp",
-        "wave": "Victory"
+        "carry": "Carry",
+        "serve": "Serve",
+        "wave": "Wave"
       }
     },
     "character.worker-female": {
       "url": "characters/worker-female.glb",
-      "pack": "ultimate-animated-characters",
-      "file": "FBX/Worker_Female.fbx",
-      "scale": 0.0056,
+      "pack": "seaside-originals",
+      "file": "tools/blender/people.py",
+      "scale": 1,
       "rotationY": 0,
       "offset": [
         0,
@@ -580,54 +639,63 @@
         0
       ],
       "bounds": [
-        0.75,
-        1.85,
-        0.65
+        0.91,
+        1.73,
+        0.72
       ],
-      "tris": 5852,
+      "tris": 9032,
       "palette": [
         [
           "Skin",
-          "#E0A982"
+          "#F1C7A3"
         ],
         [
           "Shirt",
-          "#aab2aa"
-        ],
-        [
-          "Vest",
-          "#795538"
+          "#FFF6E3"
         ],
         [
           "Pants",
-          "#3d5870"
-        ],
-        [
-          "Hat",
-          "#a39940"
-        ],
-        [
-          "Face",
-          "#2B211C"
+          "#3F5E8C"
         ],
         [
           "Hair",
-          "#7f6132"
+          "#7A4A38"
+        ],
+        [
+          "Face",
+          "#4A2C36"
+        ],
+        [
+          "White",
+          "#FFFDF6"
+        ],
+        [
+          "Vest",
+          "#2BB3A8"
+        ],
+        [
+          "Hat",
+          "#2BB3A8"
         ]
       ],
+      "art": {
+        "face": "bright",
+        "print": "plain"
+      },
       "animations": {
         "idle": "Idle",
         "walk": "Walk",
         "carryWalk": "Walk_Carry",
-        "serve": "PickUp",
-        "wave": "Victory"
+        "carry": "Carry",
+        "serve": "Serve",
+        "wave": "Wave"
       }
     },
     "character.worker-male": {
       "url": "characters/worker-male.glb",
-      "pack": "ultimate-animated-characters",
-      "file": "FBX/Worker_Male.fbx",
-      "scale": 0.0056,
+      "pack": "seaside-originals",
+      "file": "tools/blender/people.py",
+      "scale": 1,
       "rotationY": 0,
       "offset": [
         0,
@@ -635,43 +703,56 @@
         0
       ],
       "bounds": [
-        0.75,
-        1.85,
-        0.65
+        0.91,
+        1.78,
+        0.58
       ],
-      "tris": 2524,
+      "tris": 9172,
       "palette": [
         [
           "Skin",
-          "#E0A982"
+          "#F1C7A3"
         ],
         [
           "Shirt",
-          "#aab2aa"
-        ],
-        [
-          "Vest",
-          "#795538"
+          "#FFF6E3"
         ],
         [
           "Pants",
-          "#3d5870"
+          "#3F5E8C"
         ],
         [
-          "Hat",
-          "#a39940"
+          "Hair",
+          "#7A4A38"
         ],
         [
           "Face",
-          "#2B211C"
+          "#4A2C36"
+        ],
+        [
+          "White",
+          "#FFFDF6"
+        ],
+        [
+          "Vest",
+          "#2BB3A8"
+        ],
+        [
+          "Hat",
+          "#2BB3A8"
         ]
       ],
+      "art": {
+        "face": "gentle",
+        "print": "plain"
+      },
       "animations": {
         "idle": "Idle",
         "walk": "Walk",
         "carryWalk": "Walk_Carry",
-        "serve": "PickUp",
-        "wave": "Victory"
+        "carry": "Carry",
+        "serve": "Serve",
+        "wave": "Wave"
       }
     },
     "decor.crate-tomatoes": {
@@ -686,9 +767,9 @@
         0
       ],
       "bounds": [
-        0.54,
-        0.25,
-        0.54
+        17694.18,
+        8167.5,
+        17694.18
       ],
       "tris": 2072
     },
@@ -704,9 +785,9 @@
         0
       ],
       "bounds": [
-        0.54,
-        0.26,
-        0.54
+        17694.18,
+        8344.62,
+        17694.18
       ],
       "tris": 1752
     },
@@ -722,9 +803,9 @@
         0
       ],
       "bounds": [
-        0.54,
-        0.25,
-        0.54
+        17694.18,
+        8169.66,
+        17694.18
       ],
       "tris": 1652
     },
@@ -740,9 +821,9 @@
         0
       ],
       "bounds": [
-        0.54,
-        0.26,
-        0.54
+        17694.18,
+        8545.5,
+        17694.18
       ],
       "tris": 1068
     },
@@ -758,9 +839,9 @@
         0
       ],
       "bounds": [
-        0.54,
-        0.27,
-        0.54
+        17694.18,
+        8830.62,
+        17694.18
       ],
       "tris": 1980
     },
@@ -776,9 +857,9 @@
         0
       ],
       "bounds": [
-        0.54,
-        0.22,
-        0.54
+        17694.18,
+        7076.7,
+        17694.18
       ],
       "tris": 132
     },
@@ -794,9 +875,9 @@
         0
       ],
       "bounds": [
-        0.15,
-        0.2,
-        0.15
+        15124.2,
+        19660.2,
+        15124.2
       ],
       "tris": 188
     },
@@ -812,9 +893,9 @@
         0
       ],
       "bounds": [
-        0.17,
-        0.17,
-        0.17
+        19660.2,
+        19103.4,
+        19660.2
       ],
       "tris": 192
     },
@@ -830,9 +911,9 @@
         0
       ],
       "bounds": [
-        0.25,
-        0.28,
-        0.25
+        29703,
+        32767,
+        29703
       ],
       "tris": 252
     },
@@ -848,9 +929,9 @@
         0
       ],
       "bounds": [
-        0.81,
-        0.96,
-        0.16
+        44126.4,
+        52427.2,
+        8736
       ],
       "tris": 60
     },
@@ -866,9 +947,9 @@
         0
       ],
       "bounds": [
-        0.56,
-        0.72,
-        0.16
+        40779.2,
+        52427.2,
+        11648
       ],
       "tris": 60
     },
@@ -884,9 +965,9 @@
         0
       ],
       "bounds": [
-        0.4,
-        0.48,
-        0.16
+        43691.2,
+        52427.2,
+        17473.6
       ],
       "tris": 60
     },
@@ -902,9 +983,9 @@
         0
       ],
       "bounds": [
-        0.9,
-        0.36,
-        0.45
+        58980.6,
+        23589,
+        29494.8
       ],
       "tris": 212
     },
@@ -920,9 +1001,9 @@
         0
       ],
       "bounds": [
-        0.31,
-        0.2,
-        0.15
+        26213.6,
+        16804.8,
+        12266.4
       ],
       "tris": 196
     },
@@ -1028,9 +1109,9 @@
         0
       ],
       "bounds": [
-        0.25,
+        0.24,
         0.42,
-        0.25
+        0.24
       ],
       "tris": 1376
     },
@@ -1047,7 +1128,7 @@
       ],
       "bounds": [
         0.28,
-        0.15,
+        0.16,
         0.38
       ],
       "tris": 162
@@ -1064,8 +1145,8 @@
         0
       ],
       "bounds": [
-        0.26,
-        0.11,
+        0.27,
+        0.1,
         0.31
       ],
       "tris": 180
@@ -1101,7 +1182,7 @@
       ],
       "bounds": [
         0.19,
-        0.11,
+        0.1,
         0.22
       ],
       "tris": 136
@@ -1146,7 +1227,7 @@
       "url": "products/soda-can.glb",
       "pack": "food-kit",
       "file": "Models/GLB format/soda-can.glb",
-      "scale": 1.0,
+      "scale": 1,
       "rotationY": 0,
       "offset": [
         0,
@@ -1164,7 +1245,7 @@
       "url": "products/honey.glb",
       "pack": "food-kit",
       "file": "Models/GLB format/honey.glb",
-      "scale": 1.0,
+      "scale": 1,
       "rotationY": 0,
       "offset": [
         0,
@@ -1190,9 +1271,9 @@
         0
       ],
       "bounds": [
-        0.33,
+        0.32,
         0.16,
-        0.33
+        0.32
       ],
       "tris": 92
     },
@@ -1208,7 +1289,7 @@
         0
       ],
       "bounds": [
-        0.17,
+        0.16,
         0.19,
         0.26
       ],
@@ -1250,12 +1331,12 @@
   },
   "characters": {
     "shoppers": [
-      "character.casual-female",
-      "character.casual-male",
-      "character.casual2-female",
-      "character.casual2-male",
-      "character.casual3-female",
-      "character.oldclassy-male"
+      "character.sundress",
+      "character.twintails",
+      "character.bob",
+      "character.spiky",
+      "character.fluffy",
+      "character.grandpa"
     ],
     "cashier": "character.worker-female",
     "clerk": "character.worker-male"
@@ -1278,12 +1359,6 @@
       "url": "https://kenney.nl/assets/mini-market",
       "license": "CC0 1.0"
     },
-    "ultimate-animated-characters": {
-      "name": "Quaternius Ultimate Animated Character Pack",
-      "version": "Nov 2019",
-      "url": "https://quaternius.com/packs/ultimatedanimatedcharacter.html",
-      "license": "CC0 1.0"
-    },
     "kaykit-restaurant-bits": {
       "name": "KayKit Restaurant Bits",
       "version": "1.0",
@@ -1295,6 +1370,13 @@
       "version": "1.0",
       "url": "https://kaylousberg.itch.io/furniture-bits",
       "license": "CC0 1.0"
+    },
+    "seaside-originals": {
+      "name": "Seaside Originals",
+      "version": "1",
+      "url": "https://github.com/lkilpatrick/Seaside-grocery.app",
+      "license": "Made for this game",
+      "original": true
     }
   },
   "budget": {

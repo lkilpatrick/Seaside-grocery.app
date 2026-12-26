@@ -342,9 +342,9 @@ const {SKINS,HAIRS,PANTS,makeCustomer,say,disposeCustomer,updateKid}=peopleKit;
 const lookFor=o=>peopleKit.lookFor(o,assets.manifest.characters?.shoppers||[]);
 // ---- Staff in the shop (issue #8) ----
 function staffLook(worker){
-  if(worker.starter)return {skin:M.skin,hair:M.hair,shirt:M.teal,pants:M.pants,hat:'captain'};
+  if(worker.starter)return {skin:M.skin,hair:M.hair,shirt:M.teal,pants:M.pants,hat:'captain',eyes:5};
   const n=worker.look>>>0,at=(list,shift)=>list[(n>>>shift)%list.length];
-  return {skin:at(SKINS,0),hair:at(HAIRS,4),shirt:M.teal,pants:at(PANTS,12),hat:worker.role==='cashier'?'captain':'bucket'};
+  return {skin:at(SKINS,0),hair:at(HAIRS,4),shirt:M.teal,pants:at(PANTS,12),hat:worker.role==='cashier'?'captain':'bucket',eyes:n%7};
 }
 function staffTag(worker){
   const sv=S.register.serving;
@@ -365,7 +365,7 @@ function syncStaffMeshes(){
     }
     m.workPose=worker.carrying?'carry':S.register.serving?.worker===worker.id?'serve':'idle';
     const tag=staffTag(worker);if(m.tag!==tag){m.tag=tag;say(m,tag);}
-    if(!!worker.carrying!==!!m.box){if(m.box){m.box.dispose();m.box=null;}else m.box=cardboardBox(m.body,0,m.model ? .53 : 1.12,.38);}
+    if(!!worker.carrying!==!!m.box){if(m.box){m.box.dispose();m.box=null;}else m.box=cardboardBox(m.body,0,m.model?1.0:1.12,.36);}
     // Your own body is hidden while you are this worker (you see your hands and sneakers instead).
     const hide=mode==='walk'&&S.possessed===worker.id;if(m.root.isEnabled()===hide)m.root.setEnabled(!hide);
     // Tapping a cashier who stands at the register opens the register card (they are in front of it).
