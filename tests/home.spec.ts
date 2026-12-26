@@ -112,3 +112,37 @@ test('Pelly previews stay paused, cancel safely and can be reopened after lesson
   await expect(page.locator('.hello .pelican')).toHaveAttribute('data-hat', 'sun');
   await expect(page.locator('.hello .pelican')).toHaveAttribute('data-color', '#8fd3c7');
 });
+
+test('a menu tap during first load opens once, and Escape cancels a pending tap @smoke', async ({page}) => {
+  // Hold the module graph back until the first interaction, as on a slow connection.
+  let allowLoad: () => void;
+  let gate = new Promise<void>(resolve => { allowLoad = resolve; });
+  await page.route('**/home.js', async route => { await gate; await route.continue(); });
+  await page.goto('/', { waitUntil: 'commit' });
+  const how = page.getByRole('button', { name: 'How to play' });
+  const shop = page.getByRole('button', { name: 'My shop' });
+  try {
+    await how.locator('svg').click();
+    await expect(how).toHaveAttribute('aria-busy','true');
+    await shop.click();
+    await expect(how).not.toHaveAttribute('aria-busy','true');
+  } finally { allowLoad!(); }
+  await expect(page.getByRole('dialog', { name: 'My shop' })).toBeVisible();
+  await page.locator('#shop .close').click();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await how.click();
+  await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible();
+
+  gate = new Promise<void>(resolve => { allowLoad = resolve; });
+  await page.reload({ waitUntil: 'commit' });
+  try {
+    await page.locator('#settings-open').click();
+    await expect(page.locator('#settings-open')).toHaveAttribute('aria-busy','true');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#settings-open')).not.toHaveAttribute('aria-busy','true');
+  } finally { allowLoad!(); }
+  await page.waitForLoadState('load');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await page.locator('#settings-open').click();
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+});

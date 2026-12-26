@@ -19,6 +19,34 @@
 <link rel="prefetch" href="/vendor/babylonjs-7.54.3/babylon.js">
 <link rel="prefetch" href="/vendor/babylonjs-7.54.3/babylonjs.loaders.min.js">
 <script src="/sw-register.js" defer></script>
+<script>
+// The menu can paint before home.js has finished fetching the save reader.
+// Keep the last tap during that gap, including taps on the pictures inside buttons.
+(() => {
+  let pending;
+  function clear() {
+    pending?.removeAttribute('aria-busy');
+    pending = null;
+  }
+  function remember(e) {
+    clear();
+    const button = e.target.closest?.('button[data-panel], #settings-open');
+    if (!button || button.onclick) return;
+    pending = button;
+    button.setAttribute('aria-busy', 'true');
+  }
+  function cancel(e) { if (e.key === 'Escape') clear(); }
+  document.addEventListener('click', remember);
+  document.addEventListener('keydown', cancel);
+  document.addEventListener('DOMContentLoaded', () => {
+    document.removeEventListener('click', remember);
+    document.removeEventListener('keydown', cancel);
+    const button = pending;
+    clear();
+    if (button?.onclick) button.click();
+  }, { once: true });
+})();
+</script>
 <script type="module" src="/home.js"></script>
 </head>
 <body>

@@ -31,6 +31,7 @@ button, input { font: inherit; color: inherit; }
 button { border: 0; padding: 0; background: none; cursor: pointer; }
 button, a, summary { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 a { color: var(--teal); font-weight: 850; text-underline-offset: .18em; }
+button[aria-busy="true"] { cursor: progress; outline: 3px dashed var(--teal); outline-offset: 2px; }
 :focus-visible { outline: 3px solid #a82368; outline-offset: 4px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 [hidden] { display: none !important; }
