@@ -1,5 +1,5 @@
 // End of day: stars, the tip jar, the money story and the upgrade shop.
-import { UPGRADES, money, dayGoal, workerById, WARNINGS } from '../sim/index.js';
+import { UPGRADES, money, dayGoal, workerById, WARNINGS, currentObjective } from '../sim/index.js';
 import { el } from './dom.js';
 import { stampReport } from './stamps.js';
 
@@ -24,6 +24,7 @@ function endDay(){
   $('day-stars').textContent='★'.repeat(s.stars)+'☆'.repeat(3-s.stars);$('day-stars').setAttribute('aria-label',s.stars+' out of 3 stars');
   $('day-stats').replaceChildren();
   if(s.stamp)$('day-stats').append(stampReport(s.stamp));
+  else if(S.day>=5&&!currentObjective(S))$('day-stats').append(el('p','stamp-report','🐬 Tomorrow you can collect sea stamps! Tap Stamp book under the shopping list to choose your first one.'));
   renderMoneyStory(s);
   // Payday: every helper gets their coins.
   for(const ps of s.payslips||[]){const w=workerById(S,ps.id);const m=w&&people.get(w.walker);if(m)say(m,'💰 Payday!');}

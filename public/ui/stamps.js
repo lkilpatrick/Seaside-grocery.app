@@ -5,10 +5,14 @@ export function refreshStamp(s, button) {
   const g = todaysStamp(s);
   button.hidden = !g;
   if (!g) return;
-  const label = g.ready ? g.icon + ' Stamp ready! ✓' : g.icon + ' ' + g.goal + '  ' + g.value + '/' + g.target;
-  if (button.textContent !== label) {
+  const key = [g.id, g.value, g.target, s.stamps.earned.length].join('/');
+  if (button.dataset.progress !== key) {
+    button.dataset.progress = key;
     button.classList.toggle('ready', g.ready);
-    button.textContent = label;
+    const copy = el('span', 'stamp-copy');
+    copy.append(el('small', null, 'Stamp book · ' + s.stamps.earned.length + '/' + STAMPS.length),
+      document.createTextNode(g.ready ? 'Stamp ready! ✓' : g.goal + ' ' + g.value + '/' + g.target));
+    button.replaceChildren(el('span', 'stamp-icon', g.icon), copy);
     button.setAttribute('aria-label', 'Open stamp book. ' + g.name + '. ' + g.goal + ', ' + g.value + ' of ' + g.target);
   }
 }

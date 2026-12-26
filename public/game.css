@@ -330,6 +330,8 @@ body[data-placing] #build-catalog button>:last-child{display:none}
 
 /* Seaside stamp book. Keep the challenge inside the existing order card. */
 #stamp-btn{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;width:100%;margin-top:7px;padding:7px 10px;font-size:13px;line-height:1.2;text-align:left;color:var(--cream);background:#255f62;border:1px dashed #9fdfd5;pointer-events:auto}
+#stamp-btn .stamp-copy{flex:1}
+#stamp-btn small{display:block;font-size:10px;letter-spacing:.07em;text-transform:uppercase;margin-bottom:2px}
 #stamp-btn::after{content:'›';font-size:20px;line-height:1}
 #stamp-btn.ready{color:var(--ink);background:var(--gold);border-color:#805618}
 body[data-mode="walk"] #stamp-btn{display:none}
