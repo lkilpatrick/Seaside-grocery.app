@@ -327,3 +327,21 @@ body[data-placing] #build-catalog button>:last-child{display:none}
 .shop-item .schedule-cover{margin-top:4px}
 .shop-item .schedule-cover.warn{color:#8a4b12}
 .team-note.quit{font-weight:700}
+
+/* Seaside stamp book. Keep the challenge inside the existing order card. */
+#stamp-btn{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;width:100%;margin-top:7px;padding:7px 10px;font-size:13px;line-height:1.2;text-align:left;color:var(--cream);background:#255f62;border:1px dashed #9fdfd5;pointer-events:auto}
+#stamp-btn::after{content:'›';font-size:20px;line-height:1}
+#stamp-btn.ready{color:var(--ink);background:var(--gold);border-color:#805618}
+body[data-mode="walk"] #stamp-btn{display:none}
+.stamp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%}
+#sel-actions .stamp-grid button{display:flex;align-items:center;gap:7px;min-height:52px;text-align:left;font-size:13px;line-height:1.1;padding:6px 8px;border:2px solid transparent;border-radius:12px}
+#sel-actions .stamp-grid button[aria-pressed=true]{background:#ffdf91;border-color:#a16711}
+#sel-actions .stamp-grid button.collected{background:#d4f1dd;color:#23593a;opacity:1}
+.stamp-icon{font-size:22px}
+.stamp-label small,.stamp-result small{display:block;font-size:12px;line-height:1.25;margin-top:2px;font-weight:600}
+.stamp-report{background:#dff2e9;border:2px dashed #66a18d;border-radius:14px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:10px;margin-bottom:4px;color:#174841}
+.stamp-strip{display:flex;gap:3px}
+.stamp-strip span{display:grid;place-items:center;width:28px;height:30px;border:1px dashed #65988b;border-radius:6px;font-size:18px}
+.stamp-strip span.earned{background:var(--cream);border:1px solid #90b6a6}
+@media(max-height:480px){#stamp-btn{display:none}}
+@media(max-width:420px){#sel-actions .stamp-grid button{padding:5px;font-size:12px;gap:4px}.stamp-icon{font-size:18px}}

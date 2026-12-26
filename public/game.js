@@ -16,6 +16,7 @@ import { createBuildMode } from './ui/build-mode.js';
 import { createOrders } from './ui/orders.js';
 import { createStaffRoom } from './ui/staff-room.js';
 import { createDayEnd } from './ui/day-end.js';
+import { refreshStamp, stampChoices } from './ui/stamps.js';
 import { track, trackSim } from './analytics.js';
 (async () => {
 'use strict';
@@ -545,6 +546,7 @@ function barLabel(id,icon,text){const b=$(id);if(b.dataset.label===icon+text)ret
 function shellsHtml(n){const f=document.createDocumentFragment();for(let i=0;i<5;i++){const e=document.createElement('span');e.textContent='🐚';if(i>=n)e.className='dim';f.append(e);}return f;}
 function refreshRating(){const n=shellsFor(S.reputation),b=$('rating-btn');if(b.dataset.n!==String(n)){b.dataset.n=String(n);b.replaceChildren(shellsHtml(n));b.setAttribute('aria-label','Shop rating: '+n+' of 5 shells. Tap to see why.');}}
 $('rating-btn').onclick=()=>{if(mode==='manager'&&!buildMode.building)select({kind:'rating'});};
+$('stamp-btn').onclick=()=>{if(mode==='manager'&&!buildMode.building)select({kind:'stamps'});};
 // ---- The guide (issue #16) ----
 const HAT_EMOJI={none:'',captain:'🧢',sun:'👒',crown:'👑',bucket:'🎩'};
 // Buttons inside cards are found by their words, so the guide can point at them.
@@ -615,6 +617,7 @@ function refresh(){
   barLabel('staff-btn','👥','Staff ('+S.staff.filter(w=>w.status!=='leaving').length+')');
   {const n=openOrders(S).length;barLabel('order-btn','📦',n?'Order · 🚚'+n:'Order');$('order-btn').setAttribute('aria-label',n?'Order stock, '+n+' on the way':'Order stock');}
   $('undo').disabled=!canUndo()||!!S.checkout?.open;
+  refreshStamp(S,$('stamp-btn'));
   updateAutoButton();refreshRating();refreshGuide();updateOrder();updateMood();syncShelves();if(selected)renderSelection();monitor('IN LINE: '+waiting,validOrder()?'READY TO PAY':S.shoppers.length?'SHOPPING…':'NEXT CUSTOMER');
 }
 function clearBelt(){for(const child of beltRoot.getChildren())child.dispose();}
@@ -809,6 +812,7 @@ function onEvent(e){
     case 'restWarning':{const m=people.get(e.worker.walker);if(m)say(m,WARNINGS[e.kind].icon+' '+WARNINGS[e.kind].say);toast(e.worker.name+': “'+WARNINGS[e.kind].say+'” '+WARNINGS[e.kind].fix,3200);break;}
     case 'dayOffPlanned':toast('🏖️ '+e.worker.name+' has Day '+e.day+' off. '+e.advice,3200);persist();break;
     case 'dayOffCancelled':toast(e.worker.name+' will work on Day '+e.day+' after all.');persist();break;
+    case 'stampChosen':
     case 'restSettings':persist();break;
     case 'cheered':{const m=people.get(e.worker.walker);if(m)m.wave=.8;chime([988,1319,1568],'sine',.08);toast('Go, '+e.worker.name+'! ✨ Super speed for 10 seconds.');break;}
     case 'staffAlert':toast(e.reason,2600);tone(false);break;
@@ -1016,7 +1020,7 @@ function selectedPosition(sel){
   if(sel.kind==='customer'){const m=people.get(sel.walker);return m?{x:m.x,z:m.z,w:.9,d:.9}:null;}
   if(sel.kind==='staff'){const w=workerById(S,sel.id);const m=w&&people.get(w.walker);return m?{x:m.x,z:m.z,w:.9,d:.9}:null;}
   if(sel.kind==='storeroom')return {x:STAFF_DOOR.x+.5,z:STAFF_DOOR.z,w:1.1,d:1.6};
-  if(sel.kind==='rating'||sel.kind==='guide')return {x:checkout.x,z:checkout.z,w:0,d:0};
+  if(sel.kind==='rating'||sel.kind==='guide'||sel.kind==='stamps')return {x:checkout.x,z:checkout.z,w:0,d:0};
   if(sel.kind==='plot'){const r=PLOTS[sel.plot].rect;return {x:(r.minX+r.maxX)/2,z:(r.minZ+r.maxZ)/2,w:r.maxX-r.minX,d:r.maxZ-r.minZ};}
   const f=sel.fixture?S.layout.fixtures.find(x=>x.id===sel.fixture):S.layout.fixtures.find(x=>x.product===sel.product);
   if(!f)return null;const {w,d}=sizeOf(f);return {x:f.x,z:f.z,w:w+.5,d:d+.5};
@@ -1085,6 +1089,13 @@ function renderSelection(){
     if(!S.guide.skipped){const sk=cardButton(guideSkipConfirm?'Tap again to turn the guide off':'Turn the guide off',()=>{if(!guideSkipConfirm){guideSkipConfirm=true;renderSelection();return;}guideSkipConfirm=false;run('skipGuide');persist();select(null);});sk.classList.add('bye');actions.append(sk);}
     actions.append(cardButton('Start the lessons again',()=>{run('replayGuide');persist();select(null);}));
     note='You can turn the guide back on from the home page.';
+  }else if(selected.kind==='stamps'){
+    const {grid,active}=stampChoices(S,id=>{const result=run('chooseStamp',id);if(!result.ok)toast(result.reason);});
+    if(!active){select(null);return;}
+    title='Seaside stamp book · Page '+(S.stamps.pages+1);
+    text='Pick one stamp for today. You can change it until closing time.';
+    note=active.icon+' '+active.name+' · '+(active.ready?'Ready to collect at closing!':active.hint);
+    actions.append(grid);
   }else if(selected.kind==='rating'){
     const n=shellsFor(S.reputation),r=S.lastReport;title='🐚 '+n+(n===1?' shell':' shells')+' · '+S.reputation+' of 100';
     text=r?'Yesterday\'s shoppers gave the shop '+r.score+' out of 100. The rating moves a little towards that each day.':'Shoppers will rate the shop at closing time.';
@@ -1526,6 +1537,7 @@ $('manager-list').onclick=()=>{
   }));
   add('Register',{kind:'register'});
   add('Shop rating: '+shellsFor(S.reputation)+' of 5 shells',{kind:'rating'});
+  if(!$('stamp-btn').hidden)add('Seaside stamp book',{kind:'stamps'});
   add('Storeroom',{kind:'storeroom'});
   for(const f of S.layout.fixtures)if(f.product!=null)add(products[f.product].name,{kind:'shelf',fixture:f.id});
   for(const w of S.staff)if(w.status!=='leaving')add(w.name+' · '+ROLES[w.role].name+(w.station==='register'?' · At register':''),{kind:'staff',id:w.id});

@@ -1992,3 +1992,32 @@ test('a new report starts with its title even after scrolling the upgrade shop @
   expect(await report.evaluate(el => el.scrollTop)).toBe(0);
   expect(errors).toEqual([]);
 });
+
+test('stamp book offers six optional goals and keeps a choice through reload @mobile', async ({ page }) => {
+  test.setTimeout(120000);
+  await seedStock(page, 18, false, 30, { day:5, autoServe:true });
+  const errors = await ready(page, 'manager');
+  const button = page.locator('#stamp-btn');
+  await expect(button).toContainText('Full baskets');
+  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.locator('#pause').click();
+  await button.click();
+  await expect(page.locator('.stamp-grid button')).toHaveCount(6);
+  const turtle = page.getByRole('button', {name:/^Turtle stamp/});
+  expect((await turtle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await turtle.click();
+  await expect(turtle).toHaveAttribute('aria-pressed', 'true');
+  await expect(button).toContainText('Different goods sold');
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({ timeout:30000 });
+  await expect(button).toContainText('Different goods sold');
+  await page.locator('#speed').click();
+  await expect(button).toContainText('Stamp ready!', { timeout:65000 });
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await expect(page.locator('.stamp-report')).toContainText('Turtle stamp earned!');
+  await page.locator('#next-day').click();
+  await button.click();
+  await expect(turtle).toBeDisabled();
+  await expect(turtle).toContainText('Collected');
+  expect(errors).toEqual([]);
+});

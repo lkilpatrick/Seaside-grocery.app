@@ -2,6 +2,7 @@
 // browser, a plain object in tests). A save is never silently overwritten
 // when it cannot be read: the player is asked first.
 import { STATE_VERSION } from './state.js';
+import { stampBook } from './stamps.js';
 import { UPGRADES, PRODUCTS } from './catalog.js';
 import { FIXTURE_KINDS, PLOTS } from './layout.js';
 import { SAVE_MAX } from './stock.js';
@@ -22,7 +23,7 @@ export function validateProgress(p) {
   if (!isInt(p.day, 1) || !isInt(p.cash, 0)) return null;
   const owned = Array.isArray(p.owned) ? [...new Set(p.owned.filter(id => UPGRADE_IDS.has(id)))] : [];
   return {
-    day: p.day, cash: p.cash, owned,
+    day: p.day, cash: p.cash, owned, stamps: stampBook(p.stamps),
     served: isInt(p.served) ? p.served : 0,
     best: isInt(p.best) ? p.best : 0,
     rng: isInt(p.rng, 1) && p.rng <= 0xffffffff ? p.rng : undefined,

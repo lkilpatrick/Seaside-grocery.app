@@ -21,3 +21,4 @@ export * from './economy.js';
 export * from './reputation.js';
 export * from './guide.js';
 export * from './rest.js';
+export { STAMPS, stampGoals, todaysStamp } from './stamps.js';

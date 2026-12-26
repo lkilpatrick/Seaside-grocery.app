@@ -18,8 +18,8 @@ export function priceRange(p) {
 export const priceOf = (s, p) => s.prices?.[PRODUCTS[p].id] ?? PRODUCTS[p].price;
 // How a shopper feels about a price, compared with the suggested price.
 // Too pricey (more than 1.5×) and they leave it on the shelf, and say so.
-export function reactionTo(s, p) {
-  const r = priceOf(s, p) / PRODUCTS[p].price;
+export function reactionTo(s, p, price = priceOf(s, p)) {
+  const r = price / PRODUCTS[p].price;
   return r <= 0.9 ? 'bargain' : r <= 1.15 ? 'fair' : r <= 1.5 ? 'pricey' : 'tooPricey';
 }
 export const REACTION = { bargain: '😍', fair: '🙂', pricey: '😬', tooPricey: '🙅' };

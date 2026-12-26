@@ -1,11 +1,11 @@
 // The register and extra checkouts: the checkout math, booking a sale, and lanes.
 import { PRODUCTS, money } from '../catalog.js';
-import { takeFromPool } from '../economy.js';
+import { reactionTo, takeFromPool } from '../economy.js';
 import { DOOR, checkoutsOf, laneSpots } from '../layout.js';
 import { gridFor, routeTo } from '../nav.js';
 import { nextRandom } from '../rng.js';
 import { TRAITS, finishTask, isPossessed, laneCashier, serveSpeedOf, taskById, workerById } from '../staff.js';
-import { basketTotal, isHelpable, owns, shopperById, slotById } from '../state.js';
+import { basketTotal, itemPrice, isHelpable, owns, shopperById, slotById } from '../state.js';
 import { AUTO_SERVE_TIME, HELPER_NAME, no, ok } from './shared.js';
 import { recordVisit, routeQueue } from './shoppers.js';
 import { sendHome } from './workers.js';
@@ -106,7 +106,13 @@ export function finalizeSale(s, laneId = null) {
   }
   // The shopper takes their shopping home: those units are sold, and their slots are empty until restocked.
   s.stock.empty.push(...sh.basket); s.stock.sold += sh.basket.length;
-  for (const id of sh.basket) { const p = slotById(s, id).product, k = PRODUCTS[p].id; t.units[k] = (t.units[k] ?? 0) + 1; t.cogs += takeFromPool(s, p, 1); }
+  for (const id of sh.basket) {
+    const p = slotById(s, id).product, k = PRODUCTS[p].id;
+    t.units[k] = (t.units[k] ?? 0) + 1;
+    t.cogs += takeFromPool(s, p, 1);
+    if (s.assisted.some(a => a.shopper === sh.id && a.slotId === id)) t.helped++;
+    if (reactionTo(s, p, itemPrice(s, sh, id)) === 'bargain') t.bargains++;
+  }
   sh.basket = []; sh.state = 'leaving'; sh.atCounter = false; sh.lane = null;
   if (!lane) s.checkout = null;
   s.queue = s.queue.filter(id => id !== sh.id);

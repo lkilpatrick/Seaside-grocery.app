@@ -7,9 +7,10 @@ import { gridFor, routeTo, stepWalker } from '../nav.js';
 import { REP_START, dayScore, nextReputation, reviewsFor, shellsFor, suggestionsFor } from '../reputation.js';
 import { DAYS_IN_A_ROW, TIRED_AT, addWarning, closeDayOff, closeWorkday, drain, onBreak, willQuit } from '../rest.js';
 import { addTask, candidatesFor, finishTask, isPayday, isPossessed, pruneTasks, workerById } from '../staff.js';
-import { activeShoppers, dayGoal, owns, placeRoster, shopperById, shopperCap, spawnGap, stars, teamOf } from '../state.js';
+import { activeShoppers, dayGoal, newDayStats, owns, placeRoster, shopperById, shopperCap, spawnGap, stars, teamOf } from '../state.js';
 import { fixtureById, fixtures, isLow, stockOf, stockSnapshot, toStoreroom, transfer } from '../stock.js';
 import { stepSupply } from '../supply.js';
+import { settleStamp } from '../stamps.js';
 import { autoBreak } from './breaks.js';
 import { overlaps } from './build.js';
 import { finalizeSale, stepLanes } from './checkout.js';
@@ -173,6 +174,7 @@ export function closeDay(s) {
     quits.push({ id: w.id, name: w.name, role: w.role });
   }
   summary.staffNotes = staffNotes; summary.quits = quits;
+  summary.stamp = settleStamp(s);
   s.closed = true; s.day++;
   // Plan days off for me: the helper who has worked the longest gets tomorrow off (one at a time).
   if (s.rest.autoDaysOff && !teamOf(s).some(w => w.dayOff === s.day)) {
@@ -198,7 +200,7 @@ export function startDay(s) {
   putAwayBoxes(s);
   s.closed = false; s.dayDone = false; s.checkout = null; s.walkers = []; s.possessed = null; s.shoppers = []; s.queue = []; s.assisted = [];
   s.register.serving = null; s.lanes = {};
-  s.today = { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, guide: 0, units: {}, visits: [] };
+  s.today = newDayStats();
   // Everyone on the staff starts the new day at their station; jobs from yesterday are gone.
   // A helper with a day off today stays home (issue #31); yesterday's day off is over.
   const roster = teamOf(s);

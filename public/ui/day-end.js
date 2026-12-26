@@ -1,6 +1,7 @@
 // End of day: stars, the tip jar, the money story and the upgrade shop.
 import { UPGRADES, money, dayGoal, workerById, WARNINGS } from '../sim/index.js';
 import { el } from './dom.js';
+import { stampReport } from './stamps.js';
 
 // Accuracy applies only to questions the player answered. Team service is
 // measured by how many customers paid before half their patience ran out.
@@ -21,7 +22,9 @@ function endDay(){
   const s=r.events[0].summary;simClock.paused=true;clearInput();
   $('day-title').textContent='Day '+s.day+' complete!';
   $('day-stars').textContent='★'.repeat(s.stars)+'☆'.repeat(3-s.stars);$('day-stars').setAttribute('aria-label',s.stars+' out of 3 stars');
-  $('day-stats').replaceChildren();renderMoneyStory(s);
+  $('day-stats').replaceChildren();
+  if(s.stamp)$('day-stats').append(stampReport(s.stamp));
+  renderMoneyStory(s);
   // Payday: every helper gets their coins.
   for(const ps of s.payslips||[]){const w=workerById(S,ps.id);const m=w&&people.get(w.walker);if(m)say(m,'💰 Payday!');}
   for(const [k,v] of checkoutRows(s)){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}

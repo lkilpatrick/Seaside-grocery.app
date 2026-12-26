@@ -10,8 +10,15 @@ import { initPool, priceRange } from './economy.js';
 import { REP_START, demandFor, extraGoal, extraShoppers, modifiers } from './reputation.js';
 import { loadGuide, guideForSave } from './guide.js';
 import { restOf, restForSave } from './rest.js';
+import { stampBook } from './stamps.js';
 
 export const STATE_VERSION = 2;
+
+export const newDayStats = () => ({
+  sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0,
+  supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, guide: 0,
+  helped: 0, bargains: 0, units: {}, visits: [],
+});
 
 export function createState({ seed = Date.now(), progress = null, starter = null } = {}) {
   // The shop's own seed is saved (issue #30), so today's job seekers are the same people after a reload.
@@ -32,7 +39,8 @@ export function createState({ seed = Date.now(), progress = null, starter = null
     best: progress?.best ?? 0,
     // Today only.
     tipJar: 0,
-    today: { sales: 0, earn: 0, tips: 0, firstTry: 0, best: 0, streak: 0, auto: 0, autoGood: 0, supplies: 0, building: 0, upgrades: 0, cogs: 0, wages: 0, departedWages: 0, guide: 0, units: {}, visits: [] },
+    today: newDayStats(),
+    stamps: stampBook(progress?.stamps),
     // The register (issue #7): Auto serve uses the starter helper until you hire a cashier.
     // Auto serve is remembered across reloads (issue #20: Pip kept stopping after a reload).
     register: { auto: progress?.autoServe === true, serving: null },
@@ -264,7 +272,7 @@ export function progressOf(s) {
     staffGranted: s.staffGranted, nextStaffId: s.nextStaffId,
     autoServe: s.register.auto,
     stock: s.bankedStock,
-    reputation: s.reputation, lastReport: s.lastReport, guide: guideForSave(s.guide),
+    reputation: s.reputation, lastReport: s.lastReport, guide: guideForSave(s.guide), stamps: stampBook(s.stamps),
     prices: { ...s.prices }, wagesDue: s.wagesDue, paidDays: [...s.paidDays], lastRescueDay: s.lastRescueDay,
     layout: layoutForSave(s.layout),
     plots: (s.layout.plots ?? []).filter(id => id !== 'base'),
