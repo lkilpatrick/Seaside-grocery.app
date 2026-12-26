@@ -36,9 +36,24 @@ async function closeMenu(menu: Locator) {
   await expect(menu).toBeHidden();
 }
 
-test('phone controls and menu exits work after scrolling and rotation @smoke', async ({page}) => {
+test('phone controls and menu exits work after scrolling and rotation @smoke', async ({page,browserName}) => {
   await openShop(page);
   const before=await state(page);
+  if(browserName==='chromium'){
+    const cdp=await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{top:59,bottom:34}});
+    await expect.poll(()=>page.evaluate(()=>{
+      const bounds=(id:string)=>document.getElementById(id)!.getBoundingClientRect();
+      return bounds('hud').top>=59 && bounds('hud').bottom<=bounds('order-card').top &&
+        bounds('mgr-bar').bottom<=innerHeight-34;
+    })).toBe(true);
+    await page.locator('#manager-list').tap();
+    const list=page.locator('#shop-dialog');
+    await expect.poll(()=>list.evaluate(e=>e.getBoundingClientRect().top)).toBeGreaterThanOrEqual(59);
+    await closeMenu(list);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{}});
+    await cdp.detach();
+  }
   for (const id of ['home-link','settings-open','sound','speed','auto-serve','paused-chip','center-view','pause','manager-list','staff-btn','order-btn','build-btn']) {
     await reachable(page.locator('#'+id));
   }

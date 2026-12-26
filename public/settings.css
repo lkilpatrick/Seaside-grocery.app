@@ -55,10 +55,17 @@ body[data-setting-large] .play{white-space:normal!important}
   touch-action:manipulation;
 }
 :is(dialog,article,section) .menu-head .menu-close:is(:hover,:active) { background:#c6e2d6; }
+/* Centre native dialogs between the camera cutout and the home indicator. */
+dialog {
+  --menu-width:calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 16px);
+  --menu-height-safe:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);
+  inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
 :is(.shop-dialog,.settings-dialog) {
   --gutter:clamp(14px,4vw,20px);
   padding:0 var(--gutter) var(--gutter);
-  max-height:min(90dvh,calc(100dvh - 24px));
+  max-width:var(--menu-width);
+  max-height:min(90dvh,var(--menu-height-safe));
   overscroll-behavior:contain;
   scroll-padding:72px 0 12px;
 }
