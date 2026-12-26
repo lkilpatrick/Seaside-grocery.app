@@ -1976,3 +1976,19 @@ test('price labels repaint in place, including the freezer, and orders show loss
   await expect(page.locator('.supply-row').filter({hasText:'Milk · box of 6'})).toContainText('You sell for $1.75 · you lose $0.15 each');
   expect(errors).toEqual([]);
 });
+
+test('a new report starts with its title even after scrolling the upgrade shop @mobile', async ({ page }) => {
+  await seedStock(page, 18, false, 30, { day:6, cash:60000, plots:['annex'] });
+  const errors = await ready(page, 'manager');
+  const report = page.locator('#day-panel article');
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await page.locator('#shop-list .shop-item', {hasText:'Book corner'}).getByRole('button').click();
+  await expect(page.locator('#shop-list .shop-item', {hasText:'Book corner'})).toContainText('Owned');
+  expect(await report.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await page.locator('#next-day').click();
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await expect(page.locator('#day-title')).toHaveText('Day 7 complete!');
+  await expect(page.locator('#day-title')).toBeInViewport();
+  expect(await report.evaluate(el => el.scrollTop)).toBe(0);
+  expect(errors).toEqual([]);
+});

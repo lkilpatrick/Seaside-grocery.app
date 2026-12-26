@@ -26,7 +26,9 @@ function endDay(){
   for(const ps of s.payslips||[]){const w=workerById(S,ps.id);const m=w&&people.get(w.walker);if(m)say(m,'💰 Payday!');}
   for(const [k,v] of checkoutRows(s)){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}
   persist();renderShop();$('next-day').textContent='Open Day '+S.day+' ▶';
-  $('day-panel').hidden=false;chime([523,659,784,659,1047],'triangle',.16);confetti(80);refresh();
+  $('day-panel').hidden=false;
+  $('day-panel').querySelector('article').scrollTop=0;
+  chime([523,659,784,659,1047],'triangle',.16);confetti(80);refresh();
 }
 // The day's money story: three big rows for kids, the full report for grown-ups.
 function renderMoneyStory(s){
