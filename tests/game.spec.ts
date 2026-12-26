@@ -514,7 +514,8 @@ test('Day 1 can be finished from the manager view without walking, using auto se
     await helpTutorial();
     expect(await page.locator('#day-panel').isVisible()).toBe(true);
   }).toPass({timeout:240000, intervals:[2000]});
-  await expect(page.locator('#day-stats')).toContainText('by Pip');
+  await expect(page.locator('#day-stats')).toContainText('Your team served quickly');
+  await expect(page.locator('#day-stats')).not.toContainText('right first time');
   // Closing time sends everyone home: anyone still inside is on their way out.
   expect(await page.evaluate(() => (window as any).seaside.state().walkers.filter((w: any) => w.role !== 'staff').every((w: any) => w.state === 'leave'))).toBe(true);
   await page.locator('.shop-item',{hasText:'Shop bell'}).getByRole('button').click();

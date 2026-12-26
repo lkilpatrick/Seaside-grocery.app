@@ -144,7 +144,7 @@ export function closeDay(s) {
   const gross = t.earn - t.cogs;
   const summary = {
     day: s.day, sales: t.sales, earn: t.earn, tips, firstTry: t.firstTry,
-    best: t.best, auto: t.auto, stars: stars(s), supplies: t.supplies ?? 0, building: t.building ?? 0,
+    best: t.best, auto: t.auto, autoGood: t.autoGood, stars: stars(s), supplies: t.supplies ?? 0, building: t.building ?? 0,
     upgrades: t.upgrades ?? 0, cogs: t.cogs, wages: paid, wagesOwed: owed, wagesDue: s.wagesDue, gross,
     startCash: s.dayStartCash, payslips, payday, owedLater,
   };
@@ -158,7 +158,7 @@ export function closeDay(s) {
   const repBefore = s.reputation ?? REP_START;
   s.reputation = t.visits.length ? nextReputation(repBefore, score) : repBefore;
   Object.assign(summary, { repBefore, repAfter: s.reputation, shellsBefore: shellsFor(repBefore), shellsAfter: shellsFor(s.reputation), score, part,
-    visits: t.visits.length, reviews: reviewsFor(t.visits, s.owned), advice: suggestionsFor(part) });
+    visits: t.visits.length, reviews: reviewsFor(t.visits, s.owned), advice: suggestionsFor(part, t) });
   s.lastReport = { day: summary.day, score, part, repAfter: s.reputation };
   // Someone who decided to leave waves goodbye and walks out. Their pay is settled above.
   const quits = [];

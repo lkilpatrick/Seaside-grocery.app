@@ -2,6 +2,16 @@
 import { UPGRADES, money, dayGoal, workerById, WARNINGS } from '../sim/index.js';
 import { el } from './dom.js';
 
+// Accuracy applies only to questions the player answered. Team service is
+// measured by how many customers paid before half their patience ran out.
+export function checkoutRows(s){
+  const manual=s.sales-s.auto;
+  const rows=[['Customers served',String(s.sales)]];
+  if(manual)rows.push(['You got it right first time',s.firstTry+' of '+manual],['Your best streak',String(s.best)]);
+  if(s.auto)rows.push(['Your team served quickly',s.autoGood+' of '+s.auto]);
+  return rows;
+}
+
 export function createDayEnd(deps){
 const {$,canvas,cam,EYE,say,disposeCustomer,touchMode,S,simClock,people,owned,persist,run,chime,refresh,toast,confetti,clearInput}=deps;
 // ---- End of day: stars, the tip jar and the upgrade shop ----
@@ -14,7 +24,7 @@ function endDay(){
   $('day-stats').replaceChildren();renderMoneyStory(s);
   // Payday: every helper gets their coins.
   for(const ps of s.payslips||[]){const w=workerById(S,ps.id);const m=w&&people.get(w.walker);if(m)say(m,'💰 Payday!');}
-  for(const [k,v] of [['Customers served',String(s.sales)+(s.auto?' ('+s.auto+' by Pip)':'')],['Right first time',s.firstTry+' of '+s.sales],['Best streak',String(s.best)]]){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}
+  for(const [k,v] of checkoutRows(s)){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}
   persist();renderShop();$('next-day').textContent='Open Day '+S.day+' ▶';
   $('day-panel').hidden=false;chime([523,659,784,659,1047],'triangle',.16);confetti(80);refresh();
 }

@@ -79,8 +79,12 @@ const TIPS = {
   price: 'Some prices feel too high. Try lowering them a little.',
   service: 'Take your time with the checkout math: right first time earns more.',
 };
-export function suggestionsFor(part) {
-  return Object.entries(part).filter(([, v]) => v < 0.85).sort((a, b) => a[1] * REP_WEIGHTS[a[0]] - b[1] * REP_WEIGHTS[b[0]] + (REP_WEIGHTS[b[0]] - REP_WEIGHTS[a[0]]) * 0.01).slice(0, 2).map(([k]) => TIPS[k]);
+export function suggestionsFor(part, today) {
+  const missedMath = !today || today.firstTry < today.sales - today.auto;
+  const tips = Object.entries(part).filter(([, v]) => v < 0.85)
+    .sort((a, b) => (1 - b[1]) * REP_WEIGHTS[b[0]] - (1 - a[1]) * REP_WEIGHTS[a[0]])
+    .map(([k]) => TIPS[k === 'service' && !missedMath ? 'wait' : k]);
+  return [...new Set(tips)].slice(0, 2);
 }
 
 // ---- Upgrade effects, all in one place and all capped ----
