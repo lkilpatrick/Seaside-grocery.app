@@ -4,10 +4,10 @@
 const KEYS = [
   // hour, sun direction, sun colour, sun strength, sky light, sky colour, light off the floor, sky/haze, window tint
   // ...plus warm: how much the whole picture is tinted towards sunset orange (0 to 1).
-  { h: 9, dir: [-0.65, -1, 0.45], sun: [1, 0.9, 0.74], sunI: 0.52, skyI: 0.84, sky: [1, 0.98, 0.94], ground: [0.66, 0.6, 0.52], clear: [0.73, 0.87, 0.89], view: [1, 1, 1], warm: 0.08 },
-  { h: 12.5, dir: [-0.2, -1, 0.15], sun: [1, 0.97, 0.9], sunI: 0.6, skyI: 0.9, sky: [1, 1, 0.98], ground: [0.68, 0.63, 0.55], clear: [0.69, 0.87, 0.93], view: [1, 1, 1], warm: 0 },
-  { h: 15, dir: [0.45, -0.85, -0.25], sun: [1, 0.84, 0.62], sunI: 0.55, skyI: 0.86, sky: [1, 0.93, 0.84], ground: [0.67, 0.56, 0.46], clear: [0.8, 0.84, 0.82], view: [1, 0.92, 0.82], warm: 0.35 },
-  { h: 17, dir: [0.7, -0.62, -0.35], sun: [1, 0.55, 0.3], sunI: 0.62, skyI: 0.86, sky: [1, 0.8, 0.64], ground: [0.6, 0.42, 0.36], clear: [0.98, 0.68, 0.52], view: [1, 0.68, 0.52], warm: 1 },
+  { h: 9, dir: [-0.65, -1, 0.45], sun: [1, 0.9, 0.74], sunI: 0.52, skyI: 0.84, sky: [1, 0.98, 0.94], ground: [0.66, 0.6, 0.52], clear: [0.66, 0.87, 0.95], view: [1, 1, 1], warm: 0.08 },
+  { h: 12.5, dir: [-0.2, -1, 0.15], sun: [1, 0.97, 0.9], sunI: 0.6, skyI: 0.9, sky: [1, 1, 0.98], ground: [0.68, 0.63, 0.55], clear: [0.56, 0.84, 0.96], view: [1, 1, 1], warm: 0 },
+  { h: 15, dir: [0.45, -0.85, -0.25], sun: [1, 0.84, 0.62], sunI: 0.55, skyI: 0.86, sky: [1, 0.93, 0.84], ground: [0.67, 0.56, 0.46], clear: [0.76, 0.86, 0.9], view: [1, 0.92, 0.82], warm: 0.35 },
+  { h: 17, dir: [0.7, -0.62, -0.35], sun: [1, 0.55, 0.3], sunI: 0.62, skyI: 0.86, sky: [1, 0.8, 0.64], ground: [0.6, 0.42, 0.36], clear: [1, 0.7, 0.56], view: [1, 0.76, 0.64], warm: 1 },
 ];
 const mix = (a, b, t) => a + (b - a) * t;
 const mix3 = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
@@ -26,6 +26,8 @@ export function createSky({ B, scene, sun, sky, views = [] }) {
   const ip = scene.imageProcessingConfiguration, curves = new B.ColorCurves();
   ip.colorCurvesEnabled = true; ip.colorCurves = curves;
   curves.globalHue = 30;
+  // A window view shows its painting times the tint below, so sunset really colours the sea.
+  for (const m of views) m.emissiveTexture = null;
   let last = -1, forced = null;
   return {
     // For tests and screenshots: show a given hour (null goes back to the clock).

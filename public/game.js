@@ -1,13 +1,16 @@
 import { objectiveText, checkoutsOf, laneSpots, laneCashier, WALK_SPEED, BUILD_GRID, PRODUCTS, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, pickStarter, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress, walkSpeedOf, POSSESS_BOOST, priceOf, priceRange, reactionTo, REACTION, PRICE_STEP, WAGE_PER_MINUTE, itemPrice, currentObjective, toolShown, GUIDE_COLORS, GUIDE_HATS, shellsFor, modifiers, REP_WEIGHTS, decorCount, STAFF_DOOR, STORE_SPOT, STORE_REACH, ALERT_AT, fixtures, fixtureById, fixtureForProduct, stockOf, shelfPorts, slotsOfFixture, fixtureRect, sizeOf, FIXTURE_KINDS, FLOOR, PLOTS, PLOT_IDS, WORLD, onFloor, DECOR, decorShown, wallSegments, SUPPLIER, DELIVERY_TIME, openOrders, moodOf, energyOf, onBreak, WARNINGS, BREAK_TIME } from './sim/index.js';
-import { setupSettings } from './settings.js';
+import { setupSettings, readSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
 import { setupLook } from './render/look.js';
 import { createKit } from './render/kit.js';
 import { buildShell } from './render/shell.js';
+import { PAINT, cloud, paintSky, paintSea } from './render/scenery.js';
 import { buildOutside } from './render/outside.js';
 import { createDecor } from './render/decor.js';
 import { createPeople } from './render/people.js';
 import { createSky } from './render/sky.js';
+import { createQuality } from './render/quality.js';
+import { cheaperShaders, createGroundLight } from './render/fast.js';
 import { shouldShow, showWhatsNew } from './whats-new.js';
 import { createBuildMode } from './ui/build-mode.js';
 import { createOrders } from './ui/orders.js';
@@ -22,10 +25,13 @@ function fail(message) { $('loading').hidden = true; $('error').hidden = false; 
 if (!window.BABYLON) { fail('The 3D engine could not load. Check your internet connection and refresh.'); return; }
 const B = BABYLON, V = B.Vector3, C = B.Color3;
 let engine;
-try { engine = new B.Engine(canvas, true, { preserveDrawingBuffer:false, stencil:true, adaptToDeviceRatio:false }); }
+// The anime look draws its own lines, so smooth edges on the canvas itself would only cost time.
+const wantsClassic=()=>new URLSearchParams(location.search).get('look')==='classic'||readSettings({getItem:key=>{try{return localStorage.getItem(key);}catch{return null;}}}).classic;
+try { engine = new B.Engine(canvas, wantsClassic(), { preserveDrawingBuffer:false, stencil:true, adaptToDeviceRatio:false }); }
 catch (e) { fail('This browser could not start 3D graphics. Try a newer browser or another device.'); return; }
+const shaders = cheaperShaders(B);
 const scene = new B.Scene(engine);
-scene.clearColor = new B.Color4(.73,.87,.89,1);
+scene.clearColor = new B.Color4(.66,.87,.95,1);
 scene.ambientColor = new C(.55,.58,.60);
 // The drawn look (issue #53) must be set up before any material is made (see render/look.js).
 const drawnLook=setupLook(B,scene,()=>[cam,mgr]);
@@ -46,14 +52,15 @@ ip.toneMappingEnabled=true;ip.toneMappingType=B.ImageProcessingConfiguration.TON
 ip.exposure=1.18;ip.contrast=1.12;ip.vignetteEnabled=true;ip.vignetteWeight=1.6;ip.vignetteColor=new B.Color4(.06,.18,.22,0);
 const EYE=1.62;
 const kit=createKit(B,scene);
-const {material,materials,M,mesh,box,sphere,cylinder,node,obstacle,shadow,texMaterial,artMaterial,fitText,panel,sign,plant}=kit;
+kit.groundLight=createGroundLight(B,scene,{sun,sky,drawn:drawnLook.isOn});
+const {material,materials,M,mesh,box,wallBox,sphere,cylinder,node,obstacle,shadow,texMaterial,artMaterial,fitText,panel,sign,plant}=kit;
 const {rnd,drawTiles,floor,wallpaper,PAPERS,seaPaper,creamPaper,view}=buildShell({B,...kit});
 const backCornerPlant=plant(-7,6.5);plant(7,6.5);plant(-7,-6.6);
 box('entry mat',0,.02,-6.7,3.3,.04,1.0,M.deep);sign('entry sign','WELCOME','FRESH FOOD & FRIENDLY FACES',0,2.58,-7.35,4.4,.75,Math.PI);
 const products=PRODUCTS;
 // Mia Kingtide art (Luke's own books): Book 1's cover on storybooks, the series logo on T-shirts.
 const KINGTIDE={book:artMaterial('kingtide book','/art/kingtide/book1-cover.webp'),tee:artMaterial('kingtide tee','/art/kingtide/tee-print.webp')};
-// Curated Kenney models replace the drawn shapes when they load (see docs/assets.md).
+// Modelled products replace the drawn shapes when they load (see docs/assets.md).
 let assets={has:()=>false,instantiate:()=>null,stats:()=>({off:true}),manifest:{products:{}}};
 function productModel(p,parent,scale=1){
   const o=node(p.name+' model',0,0,0,parent);o.scaling.setAll(scale);
@@ -111,6 +118,8 @@ function syncStockMeshes(){
       for(const part of parts)part.computeWorldMatrix(true);
       const asset=parts[0].metadata?.asset;
       batch=B.Mesh.MergeMeshes(parts,true,true,undefined,false,true);
+      // Merging a loaded model (stored mirrored) turns its faces round but keeps the old direction mark.
+      if(asset)batch.sideOrientation=B.Material.CounterClockWiseSideOrientation;
       batch.metadata=asset?{asset}:null;
       model.dispose(false,false);
       batch.name=p.name+' shelf stock';batch.isPickable=false;
@@ -128,15 +137,20 @@ function fixtureModel(kind,parent){
 }
 // Front doors: customers come in from the boardwalk through sliding glass doors.
 const outside=texMaterial('boardwalk',512,512,(ctx,W,H)=>{
-  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#9fd6e6');g.addColorStop(.55,'#e4f3ee');g.addColorStop(.56,'#c9a979');g.addColorStop(1,'#a8845a');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  ctx.fillStyle='#8f6c45';for(let y=300;y<H;y+=26)ctx.fillRect(0,y,W,3);
-  ctx.fillStyle='#fff3c4';ctx.beginPath();ctx.arc(390,90,30,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#e96b5d';ctx.fillRect(40,170,10,116);ctx.fillStyle='#f9df94';ctx.beginPath();ctx.moveTo(45,140);ctx.lineTo(120,185);ctx.lineTo(-30,185);ctx.fill();
+  const horizon=H*.5;paintSky(ctx,W,horizon);cloud(ctx,W*.3,horizon-6,70);cloud(ctx,W*.86,horizon-40,44);
+  paintSea(ctx,W,horizon,H*.64,rnd);
+  ctx.fillStyle=PAINT.foam;ctx.fillRect(0,H*.635,W,6);ctx.fillStyle=PAINT.sand;ctx.fillRect(0,H*.645,W,H);
+  // The boardwalk runs away towards the water.
+  ctx.fillStyle='#DDA263';ctx.beginPath();ctx.moveTo(W*.08,H);ctx.lineTo(W*.4,H*.66);ctx.lineTo(W*.6,H*.66);ctx.lineTo(W*.92,H);ctx.fill();
+  ctx.fillStyle='#A8683C';for(let k=0;k<9;k++){const t=(k/9)**1.8,y=H*(.67+t*.33),w=W*(.1+t*.32);ctx.fillRect(W/2-w,y,w*2,2+t*4);}
+  // A beach umbrella.
+  ctx.fillStyle='#FFFDF6';ctx.fillRect(84,H*.5,7,H*.25);
+  for(let k=0;k<4;k++){ctx.fillStyle=k%2?'#FFFDF6':'#FF7F6B';ctx.beginPath();ctx.moveTo(87,H*.4);ctx.lineTo(17+k*35,H*.53);ctx.lineTo(52+k*35,H*.53);ctx.fill();}
 },true);
 panel('door opening',0,1.1,-7.39,2.2,2.2,outside.material,Math.PI);
 // Daylight follows the clock (morning to a golden sunset), including the painted views.
 const daylight=createSky({B,scene,sun,sky,views:[view.material,outside.material]});
-buildOutside({B,scene,rnd,...kit});
+const palms=buildOutside({B,scene,rnd,...kit});
 box('door frame top',0,2.26,-7.36,2.5,.14,.16,M.wood);
 for(const s of [-1,1])box('door frame side',s*1.18,1.1,-7.36,.14,2.2,.16,M.wood);
 const doors=[-1,1].map(s=>{const d=box('sliding door',s*.55,1.1,-7.3,1.08,2.16,.04,M.glass);d.material=material('door glass','#CBEFF0',{alpha:.32});box('door handle',-s*.42,0,-.03,.04,.5,.04,M.metal,d);return {mesh:d,side:s,open:0};});
@@ -149,7 +163,7 @@ function buildRegister(){
   const pos=node('checkout model',checkout.x,0,checkout.z);
   if(fixtureModel('register',pos)){
     pos.scaling.y=COUNTER_K;
-    const basket=node('checkout basket',6.44,1.19-DROP,-4.35);
+    const basket=node('checkout basket',6.44,1.10-DROP,-3.5);
     basket.scaling.setAll(.6);
     if(!fixtureModel('basket',basket))basket.dispose();
     return;
@@ -176,7 +190,7 @@ function monitor(line1,line2){const c=screen.texture.getContext();c.fillStyle='#
 // Seaside touches: life rings, animated waves in every window and a whale mobile.
 const lifeRing=material('life ring','#FFF6EC');
 for(const z of [-1.6,2.9]){
-  const ring=mesh('life ring','CreateTorus',{diameter:.62,thickness:.15,tessellation:24},-7.86,2.35,z,lifeRing);ring.rotation.z=Math.PI/2;
+  const ring=mesh('life ring','CreateTorus',{diameter:.62,thickness:.15,tessellation:18},-7.86,2.35,z,lifeRing);ring.rotation.z=Math.PI/2;
   for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4;box('life ring band',-7.84,2.35+Math.sin(a)*.31,z+Math.cos(a)*.31,.17,.13,.13,M.red).rotation.x=-a;}
 }
 // The storeroom (issue #10): a Staff only door on the left wall. Boxes come from behind it.
@@ -229,7 +243,7 @@ let plotParts=[];
 function plotSign(plot,id){
   const tm=texMaterial('for sale '+id,512,512,(ctx,W,H)=>{
     ctx.clearRect(0,0,W,H);ctx.strokeStyle='#f9d05d';ctx.lineWidth=12;ctx.setLineDash([36,24]);ctx.strokeRect(10,10,W-20,H-20);
-    ctx.fillStyle='rgba(22,61,70,.55)';ctx.fillRect(16,16,W-32,H-32);ctx.textAlign='center';ctx.fillStyle='#fff9e9';
+    ctx.fillStyle='rgba(20,108,120,.62)';ctx.fillRect(16,16,W-32,H-32);ctx.textAlign='center';ctx.fillStyle='#fff9e9';
     ctx.font='bold 96px sans-serif';ctx.fillText(plot.emoji,W/2,150);ctx.font='bold 50px sans-serif';ctx.fillText('FOR SALE',W/2,250);
     fitText(ctx,plot.name,W/2,320,W-60,50,40,24,{lines:1});ctx.fillStyle='#f9d05d';ctx.font='bold 40px sans-serif';ctx.fillText(money(plot.cost),W/2,385);
   },true);
@@ -246,10 +260,10 @@ function syncPlots(){
     const plot=PLOTS[id],r=plot.rect,w=r.maxX-r.minX,d=r.maxZ-r.minZ,cx=(r.minX+r.maxX)/2,cz=(r.minZ+r.maxZ)/2;
     if(owned.includes(id)){
       const tm=texMaterial('floor '+id,512,512,drawTiles);tm.texture.uScale=w/4;tm.texture.vScale=d/4;tm.texture.uOffset=(((r.minX%1)+1)%1)/4;tm.texture.vOffset=(((r.minZ%1)+1)%1)/4;tm.texture.wrapU=tm.texture.wrapV=B.Texture.WRAP_ADDRESSMODE;
-      const g=mesh('plot floor','CreateGround',{width:w,height:d},cx,0,cz,tm.material);g.isPickable=false;plotParts.push(g);
+      const g=mesh('plot floor','CreateGround',{width:w,height:d},cx,0,cz,kit.groundLight.add(tm.material));g.isPickable=false;plotParts.push(g);
       const c=box('plot ceiling',cx,3.75,cz,w,.16,d,materials['ceiling']);c.layerMask=WALK_ONLY;c.metadata={shared:true};plotParts.push(c);
     }else{
-      const tm=plotSign(plot,id),g=mesh('plot for sale','CreateGround',{width:w-.4,height:d-.4},cx,.02,cz,tm.material);g.isPickable=false;plotParts.push(g);
+      const tm=plotSign(plot,id),g=mesh('plot for sale','CreateGround',{width:w-.4,height:d-.4},cx,.02,cz,kit.groundLight.add(tm.material));g.isPickable=false;plotParts.push(g);
       const proxy=pickProxy('plot pick',cx,.3,cz,w,.6,d,{kind:'plot',plot:id});plotParts.push(proxy);
     }
   }
@@ -258,8 +272,8 @@ function syncPlots(){
     if(sg.plot==='base')continue;
     const len=sg.to-sg.from,mid=(sg.from+sg.to)/2,alongX=sg.side==='front'||sg.side==='back';
     const at=sg.at,inset=sg.side==='right'||sg.side==='back'?-.13:.13;
-    const parts=alongX?[box('plot wall',mid,1.82,at,len,3.65,.18,paperFor('sea',len)),box('plot skirting',mid,.12,at+inset,len,.24,.12,M.deep),box('plot dado',mid,.93,at+inset,len,.12,.1,M.wood)]
-      :[box('plot wall',at,1.82,mid,.18,3.65,len,paperFor('cream',len)),box('plot skirting',at+inset,.12,mid,.12,.24,len,M.deep),box('plot dado',at+inset,.93,mid,.1,.12,len,M.wood)];
+    const parts=alongX?[wallBox('plot wall',mid,1.82,at,len,3.65,.18,paperFor('sea',len)),box('plot skirting',mid,.12,at+inset,len,.24,.12,M.deep),box('plot dado',mid,.93,at+inset,len,.12,.1,M.wood)]
+      :[wallBox('plot wall',at,1.82,mid,.18,3.65,len,paperFor('cream',len)),box('plot skirting',at+inset,.12,mid,.12,.24,len,M.deep),box('plot dado',at+inset,.93,mid,.1,.12,len,M.wood)];
     const win=panel('plot sea view',alongX?mid:at+inset*.9,2.04,alongX?at+inset*.9:mid,2.15,1.3,view.material,alongX?(sg.side==='back'?0:Math.PI):(sg.side==='right'?Math.PI/2:-Math.PI/2));
     win.metadata={shared:true};parts.push(win);
     for(const m of parts){m.isPickable=false;m.metadata={...(m.metadata||{}),at,group:'wall-'+sg.side,shared:true};wallGroups[sg.side].push(m);plotParts.push(m);}
@@ -299,9 +313,9 @@ function drawDecor(f,root){
   if(f.kind==='plant'){const p=plant(0,0);p.parent=root;}
   else if(f.kind==='bench'){box('bench seat',0,.45,0,1.4,.09,.5,M.wood,root);box('bench back',0,.75,.22,1.4,.4,.07,M.wood,root);for(const x of [-.6,.6])box('bench leg',x,.22,0,.08,.44,.44,M.deep,root);}
   else if(f.kind==='shells'){
-    if(!fixtureModel('shells',root)){box('shell table',0,.4,0,.8,.8,.8,M.teal,root);box('shell top',0,.82,0,.86,.05,.86,M.wood,root);}
+    if(!fixtureModel('shells',root)){box('shell table',0,.4,0,.8,.8,.8,M.teal,root);box('shell top',0,.82,0,.86,.05,.86,M.wood,root);
     const cols=[M.cream,M.pink,M.coral,M.white];for(let i=0;i<5;i++){const a=i*1.26;const sh=sphere('seashell',Math.cos(a)*.22,.9,Math.sin(a)*.22,.18,.09,.14,cols[i%cols.length],root);sh.rotation.y=a;}
-    sphere('conch',0,.95,0,.16,.14,.26,M.pink,root);}
+    sphere('conch',0,.95,0,.16,.14,.26,M.pink,root);}}
 }
 function buildFixture(f){
   const before=new Set(scene.materials);
@@ -329,7 +343,7 @@ function disposeFixture(id){
   const t=stockTags.get(id);if(t){t.plane.dispose();t.mat.dispose();t.tex.dispose();stockTags.delete(id);}
   built.delete(id);
 }
-const decorKit=createDecor({B,scene,...kit,wallGroups,baseWalls,get plotParts(){return plotParts;},BASE_WALL,DECOR,decorShown,fixtureRect,dayGoal,updateCutaway,syncPlots,seaPaper,creamPaper,PAPERS,wallpaper,lifeRing,get S(){return S;},get assets(){return assets;}});
+const decorKit=createDecor({B,scene,...kit,wallGroups,baseWalls,get plotParts(){return plotParts;},BASE_WALL,DECOR,decorShown,palms,fixtureRect,dayGoal,updateCutaway,syncPlots,seaPaper,creamPaper,PAPERS,wallpaper,lifeRing,get S(){return S;},get assets(){return assets;}});
 const {syncDecor,loadDecor,dressRooms,paperFor,updateClock,dayHour}=decorKit;
 function syncFixtures(){
   const want=new Map(S.layout.fixtures.filter(f=>!FIXTURE_KINDS[f.kind].fixed).map(f=>[f.id,f]));
@@ -342,9 +356,9 @@ const {SKINS,HAIRS,PANTS,makeCustomer,say,disposeCustomer,updateKid}=peopleKit;
 const lookFor=o=>peopleKit.lookFor(o,assets.manifest.characters?.shoppers||[]);
 // ---- Staff in the shop (issue #8) ----
 function staffLook(worker){
-  if(worker.starter)return {skin:M.skin,hair:M.hair,shirt:M.teal,pants:M.pants,hat:'captain'};
+  if(worker.starter)return {skin:M.skin,hair:M.hair,shirt:M.teal,pants:M.pants,hat:'captain',eyes:5};
   const n=worker.look>>>0,at=(list,shift)=>list[(n>>>shift)%list.length];
-  return {skin:at(SKINS,0),hair:at(HAIRS,4),shirt:M.teal,pants:at(PANTS,12),hat:worker.role==='cashier'?'captain':'bucket'};
+  return {skin:at(SKINS,0),hair:at(HAIRS,4),shirt:M.teal,pants:at(PANTS,12),hat:worker.role==='cashier'?'captain':'bucket',eyes:n%7};
 }
 function staffTag(worker){
   const sv=S.register.serving;
@@ -365,7 +379,7 @@ function syncStaffMeshes(){
     }
     m.workPose=worker.carrying?'carry':S.register.serving?.worker===worker.id?'serve':'idle';
     const tag=staffTag(worker);if(m.tag!==tag){m.tag=tag;say(m,tag);}
-    if(!!worker.carrying!==!!m.box){if(m.box){m.box.dispose();m.box=null;}else m.box=cardboardBox(m.body,0,m.model ? .53 : 1.12,.38);}
+    if(!!worker.carrying!==!!m.box){if(m.box){m.box.dispose();m.box=null;}else m.box=cardboardBox(m.body,0,m.model?1.0:1.12,.36);}
     // Your own body is hidden while you are this worker (you see your hands and sneakers instead).
     const hide=mode==='walk'&&S.possessed===worker.id;if(m.root.isEnabled()===hide)m.root.setEnabled(!hide);
     // Tapping a cashier who stands at the register opens the register card (they are in front of it).
@@ -845,6 +859,7 @@ if(navigator.webdriver||params.has('fixture')){
     unpossess:()=>returnToManager(),
     busy:()=>!!tween,
     leaks:()=>({characterGroups:scene.animationGroups.filter(g=>g.name.startsWith('person ')).length,characterSkeletons:scene.skeletons.length,observers:scene.onBeforeRenderObservable.observers.length,staffBodies:[...people.values()].filter(m=>m.staffId).length,hidden:[...people.values()].filter(m=>m.staffId&&!m.root.isEnabled()).length}),
+    drawing:()=>({...shaders,outlines:drawnLook.hasOutlines(),scale:quality?.scale??1,width:engine.getRenderWidth()}),
     camera:()=>({x:cam.position.x,z:cam.position.z,yaw:cam.rotation.y}),
     managerCamera:()=>({x:mgr.target.x,z:mgr.target.z,radius:mgr.radius,alpha:mgr.alpha,beta:mgr.beta}),
     // Screen position (CSS px) of a shelf, the register or the customer, for real taps in tests.
@@ -942,7 +957,7 @@ const mgr=new B.ArcRotateCamera('manager',-Math.PI/2,.95,17,new V(.4,0,-.6),scen
 mgr.inputs.clear();mgr.minZ=.1;mgr.maxZ=120;mgr.fov=.9;
 mgr.lowerBetaLimit=.55;mgr.upperBetaLimit=1.15;mgr.lowerRadiusLimit=8;mgr.upperRadiusLimit=32;
 mgr.layerMask=0x0FFFFFFF;
-// Speech bubbles and stock tags are drawn by overlay cameras after the comic ink pass, so they keep
+// Speech bubbles and stock tags are drawn by overlay cameras after the line pass, so they keep
 // only their own drawn border (the ink pass used to add a second thick outline around them).
 const overlayMgr=new B.ArcRotateCamera('bubble overlay',0,1,10,V.Zero(),scene);overlayMgr.inputs.clear();overlayMgr.layerMask=BUBBLE_LAYER;
 const overlayCam=new B.UniversalCamera('bubble overlay walk',V.Zero(),scene);overlayCam.inputs.clear();overlayCam.layerMask=BUBBLE_LAYER;
@@ -1432,7 +1447,9 @@ function tick(){
     }
   }
 }
-function resize(){const dpr=touchMode.matches?1:Math.max(1,Math.min(1.4,window.devicePixelRatio||1));engine.setHardwareScalingLevel(1/dpr);engine.resize();cam.fov=canvas.clientWidth<canvas.clientHeight?(touchMode.matches?1.48:1.24):1.12;const portrait=canvas.clientWidth<canvas.clientHeight;mgr.fovMode=portrait?B.Camera.FOVMODE_HORIZONTAL_FIXED:B.Camera.FOVMODE_VERTICAL_FIXED;mgr.fov=portrait?1.25:.9;}
+// Automated tests keep the full picture, so a slow frame cannot hide (?quality tries it there).
+const quality=navigator.webdriver&&!params.has('quality')?null:createQuality();
+function resize(){const dpr=(quality?.scale??1)*(touchMode.matches?1:Math.max(1,Math.min(1.4,window.devicePixelRatio||1)));engine.setHardwareScalingLevel(1/dpr);engine.resize();cam.fov=canvas.clientWidth<canvas.clientHeight?(touchMode.matches?1.48:1.24):1.12;const portrait=canvas.clientWidth<canvas.clientHeight;mgr.fovMode=portrait?B.Camera.FOVMODE_HORIZONTAL_FIXED:B.Camera.FOVMODE_VERTICAL_FIXED;mgr.fov=portrait?1.25:.9;}
 window.addEventListener('resize',()=>{clearInput();resize();});resize();
 // Automated tests run without the guide unless they ask for it (?guide=replay).
 if(params.get('guide')==='skip'||(navigator.webdriver&&!params.has('guide')&&!loaded.progress?.guide))Cmd.skipGuide(S);if(params.get('guide')==='replay')Cmd.replayGuide(S);
@@ -1526,6 +1543,7 @@ scene.executeWhenReady(()=>{$('loading').hidden=true;
   // Once after an update, a returning player sees what's new (automated tests only when they ask with ?news).
   try{if((!navigator.webdriver||params.has('news'))&&$('save-notice').hidden&&shouldShow(storage,{hasSave:!!loaded.progress}))showWhatsNew();}catch(_){}
 });
-engine.runRenderLoop(()=>scene.render());
+let lastFrame=0;
+engine.runRenderLoop(()=>{scene.render();const now=performance.now();if(lastFrame&&quality?.frame(now-lastFrame))resize();lastFrame=now;});
 canvas.addEventListener('webglcontextlost',()=>fail('Graphics paused. Reload the page to reopen the shop.'));
 })();

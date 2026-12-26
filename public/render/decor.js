@@ -1,9 +1,9 @@
-// Shop dressing: KayKit props, painted pictures, the produce stand, the wall clock and the
+// Shop dressing: modelled props, painted pictures, the produce stand, the wall clock and the
 // decor of each bought room. Scene-only: footprints that block walking live in sim/layout.js.
 // ctx.S and ctx.assets are read when used (the state and the model loader arrive later).
 export function createDecor(ctx) {
 const { B, M, mesh, box, sphere, cylinder, node, texMaterial, fitText, panel, plant, wallGroups, baseWalls, BASE_WALL, DECOR, decorShown, fixtureRect, dayGoal, updateCutaway, syncPlots, PAPERS, wallpaper, lifeRing } = ctx;
-// ---- Shop dressing (art pass): KayKit props, painted pictures, a clock and a surfboard ----
+// ---- Shop dressing (art pass): modelled props, painted pictures, a clock and a surfboard ----
 // Loaded after the shop opens, so it never delays play. Floor pieces follow DECOR in
 // sim/layout.js (they block walking and pack away when a fixture is built on them);
 // wall pieces join their wall's group, so the cutaway hides them with the wall.
@@ -80,6 +80,9 @@ function framed(root,side,size,along,y,art,at){
   panel('painting',q.x,q.y,q.z,wide*.78,tall*.8,painting(art,PAINTINGS[art]),w.face,root);
 }
 function placeDecor(){
+  // Palms on the beach: the modelled ones take the place of the simple drawn ones.
+  {const r=node('decor palms');const got=(ctx.palms||[]).map(p=>decorModel('palm',r,p.x,0,p.z,p.turn,p.h/4.6)).some(Boolean);
+   if(got){for(const m of [...ctx.scene.meshes])if(/^outside (palm|coconut)/.test(m.name))m.dispose();bakeDecor(r,null,{base:false});}else r.dispose();}
   // Produce stand: a low bench of fresh crates under a chalkboard by the front windows.
   {const d=DECOR.find(x=>x.id==='produce stand'),r=node('decor produce stand',d.x,0,d.z);
    box('produce bench',0,.16,0,d.w,.32,d.d-.06,M.wood,r);
@@ -170,7 +173,7 @@ function roomFloor(id,build){
   decorFloor.set(id,g);ctx.plotParts.push(g);
 }
 function lifeRingOn(root,side,along,y,at){
-  const q=wallSpot(side,along,y,.08,at),ring=mesh('life ring','CreateTorus',{diameter:.62,thickness:.15,tessellation:24},q.x,q.y,q.z,lifeRing,root);
+  const q=wallSpot(side,along,y,.08,at),ring=mesh('life ring','CreateTorus',{diameter:.62,thickness:.15,tessellation:18},q.x,q.y,q.z,lifeRing,root);
   const across=side==='left'||side==='right';if(across)ring.rotation.z=Math.PI/2;else ring.rotation.x=Math.PI/2;
   for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4,b=box('life ring band',q.x+(across?0:Math.cos(a)*.31),q.y+Math.sin(a)*.31,q.z+(across?Math.cos(a)*.31:0),.13,.13,.13,M.red,root);if(across)b.rotation.x=-a;else b.rotation.z=a;}
 }

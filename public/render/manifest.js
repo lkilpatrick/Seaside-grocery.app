@@ -33,7 +33,11 @@ export function validateManifest(m, files = null) {
     const ids = Array.isArray(id) ? id : [id];
     for (const i of ids) if (!m.assets[i]) errors.push(`${map}.${key} points at unknown asset ${i}`);
   }
-  for (const [p, info] of Object.entries(m.packs || {})) if (!/^https:\/\/(kenney\.nl|quaternius\.com|kaylousberg\.itch\.io)\//.test(info.url || '') || !/CC0/.test(info.license || '')) errors.push(`pack ${p} needs an official URL and CC0 license`);
+  // A pack is either an official CC0 download or our own work, made by the scripts in tools/blender.
+  const official = i => /^https:\/\/(kenney\.nl|quaternius\.com|kaylousberg\.itch\.io)\//.test(i.url || '') && /CC0/.test(i.license || '');
+  const ours = i => i.original === true && i.url === 'https://github.com/lkilpatrick/Seaside-grocery.app' && i.license === 'Made for this game';
+  for (const [p, info] of Object.entries(m.packs || {})) if (!official(info) && !ours(info)) errors.push(`pack ${p} needs an official URL and CC0 license, or to be marked as made for this game`);
+  for (const [id, a] of Object.entries(m.assets)) if (m.packs?.[a.pack]?.original && !/^tools\/blender\/[a-z_]+\.py$/.test(a.file || '')) errors.push(`${id}: name the script in tools/blender that makes it`);
   return errors;
 }
 // JSON.parse keeps the last of two equal keys, so look for repeats in the text itself.

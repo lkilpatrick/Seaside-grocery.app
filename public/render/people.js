@@ -1,5 +1,6 @@
-// People: one shared model per body shape, coloured by a tiny palette texture, with their
-// speech bubble. Shoppers and staff both come from makeCustomer.
+// People: one shared model per body shape, with a face, hair and clothes painted for each person
+// (render/paint.js), and their speech bubble. Shoppers and staff both come from makeCustomer.
+import { SIZE, paintPicture } from './paint.js';
 export function createPeople(ctx) {
 const { B, scene, material, M, mesh, box, sphere, cylinder, node, shadow, fitText, DOOR, BUBBLE_LAYER, pickProxy } = ctx;
 const C = B.Color3;
@@ -12,48 +13,67 @@ const SHIRTS=[M.coral,M.blue,M.green,M.gold,M.pink,M.mint,material('lilac','#B79
 const PANTS=[M.pants,material('khaki','#C9AE7C'),material('shorts teal','#2F7F7A'),material('plum','#6B4C6E'),material('white shorts','#E9E4D8'),material('light denim','#7E9DB4'),material('olive','#6E7748'),material('coral shorts','#E07A62')];
 const HATS=['none','sun','captain','bucket','none','sun','cap','none'];
 const CAPS=[M.coral,M.navy,M.teal,M.gold,material('cap red','#D84A3A')];
-// People share one model per body shape and get their own colours from a tiny palette
-// texture (one pixel per colour, issue: better people). Same look = same material, so a
-// busy shop still draws each person in one call.
-const paletteMaterials=new Map();
+// People share one model per body shape and get their own small painted texture (face, hair,
+// clothes). Same look = same material, so a busy shop still draws each person in one call.
+// Each picture is about 700 KB on the graphics card, so it is freed when its last wearer leaves.
+const painted=new Map(); // look -> {mat, tex, users}
 const hexOf=m=>(m?.diffuseColor||m)?.toHexString?.()??null;
-function paintPerson(model,assetId,colors){
-  const a=ctx.assets.manifest.assets[assetId],mesh=model.root.getChildMeshes().find(m=>m.material?.diffuseTexture);
+function paintPerson(model,assetId,colors,eyes=0){
+  const a=ctx.assets.manifest.assets[assetId],meshes=model.root.getChildMeshes(),mesh=meshes.find(m=>m.material?.diffuseTexture);
   if(!a?.palette||!mesh)return;
-  const slots=a.palette.map(([name,hex])=>colors[name]||hex),key=assetId+'|'+slots.join(',');
-  if(!paletteMaterials.has(key)){
-    const mat=mesh.material.clone(assetId+' look '+paletteMaterials.size);
-    const tex=new B.DynamicTexture('person palette',{width:8,height:1},scene,false,B.Texture.NEAREST_SAMPLINGMODE);
-    const ctx=tex.getContext();slots.forEach((hex,i)=>{ctx.fillStyle=hex;ctx.fillRect(i,0,1,1);});tex.update(false);
-    tex.wrapU=tex.wrapV=B.Texture.CLAMP_ADDRESSMODE;
-    mat.diffuseTexture=tex;paletteMaterials.set(key,mat);
+  const keep=a.art?.keep||[],slots=a.palette.map(([name,hex])=>[name,(!keep.includes(name)&&colors[name])||hex]),key=[assetId,eyes,...slots.map(([,hex])=>hex)].join('|');
+  let look=painted.get(key);
+  if(!look){
+    const mat=mesh.material.clone(assetId+' look '+key);
+    const tex=new B.DynamicTexture('person picture',{width:SIZE.w,height:SIZE.h},scene,true);
+    paintPicture(tex.getContext(),slots,{...a.art,eyes});tex.update(false);
+    tex.wrapU=tex.wrapV=B.Texture.CLAMP_ADDRESSMODE;tex.anisotropicFilteringLevel=4;
+    mat.diffuseTexture=tex;look={key,mat,tex,users:0};painted.set(key,look);
   }
-  for(const m of model.root.getChildMeshes())if(m.material===mesh.material)m.material=paletteMaterials.get(key);
+  look.users++;model.look=look;
+  const old=mesh.material;for(const m of meshes)if(m.material===old)m.material=look.mat;
+}
+function unpaint(model){
+  const look=model?.look;if(!look)return;
+  model.look=null;if(--look.users>0)return;
+  painted.delete(look.key);look.tex.dispose();look.mat.dispose();
 }
 function lookColors(look,role){
-  const c={Skin:hexOf(look.skin),Face:'#2B211C',Hair:hexOf(look.hair),Pants:hexOf(look.pants)};
+  const c={Skin:hexOf(look.skin),Hair:hexOf(look.hair),Pants:hexOf(look.pants)};
   if(role){const vest=role==='cashier'?hexOf(M.teal):hexOf(CLERK_APRON);c.Vest=vest;c.Hat=vest;}
-  else c.Shirt=hexOf(look.shirt);
+  else{c.Shirt=hexOf(look.shirt);c.Vest=c.Shirt;}
   for(const k in c)if(!c[k])delete c[k];
   return c;
 }
 // Hats and sunglasses: built on the person's root and moved to the Head bone's spot every frame
 // (followHead), so they bob with the head. (Parenting them to the bone itself put them in the wrong
-// place: the rig's bone space is mirrored.) Sizes are in metres for a full-size person.
+// place: the rig's bone space is mirrored.) Sizes are in metres for a full-size person, measured
+// from the Head bone (the bottom of the skull) of the people made by tools/blender/people.py.
 function headOf(model){return model.root.getChildTransformNodes(false).find(n=>/(^|[ .:_])Head$/.test(n.name))||null;}
+const HAT={y:.325,r:.232}; // where a hat sits, and the size of a head with its hair
+const lathe=(n,shape,m,p)=>mesh(n,'CreateLathe',{shape:shape.map(([r,y])=>new B.Vector3(r,y,0)),tessellation:28,closed:true,sideOrientation:B.Mesh.DOUBLESIDE},0,0,0,m,p);
 function accessorize(model,look,body){
-  const head=headOf(model);if(!head||(look.hat!=='sun'&&look.hat!=='cap'&&look.hat!=='bucket'&&!look.glasses))return null;
-  // A body shape that comes with its own hat (the classy gent's top hat) keeps it.
-  if(look.hasHat&&look.hat!=='none'&&!look.glasses)return null;
-  if(look.hasHat)look={...look,hat:'none'};
+  const art=ctx.assets.manifest.assets[model.assetId]?.art||{},hatKind=art.hats===false?'none':look.hat;
+  const head=headOf(model),wears=['sun','cap','bucket'].includes(hatKind);if(!head||(!wears&&!look.glasses))return null;
   const root=body.parent,acc=node('accessories',0,0,0,root),s=body.scaling.y;acc.scaling.setAll(s);
-  // Heights above the Head bone, measured on these models in the shop: the top of the hair
-  // and the eyes. (The rigs' bounding boxes were no help: unskinned they are too short.)
-  const hat=node('hat',0,.64,0,acc),eyes=node('eyes',0,.31,.27,acc);
-  if(look.hat==='sun'){cylinder('sun hat brim',0,0,0,.5,.5,.025,M.straw,hat,20);cylinder('sun hat top',0,.07,0,.27,.31,.14,M.straw,hat,16);cylinder('hat ribbon',0,.035,0,.315,.315,.045,look.capColor||M.coral,hat,16);}
-  else if(look.hat==='cap'){sphere('cap crown',0,.01,0,.38,.2,.38,look.capColor||M.navy,hat);const peak=box('cap peak',0,-.02,.2,.24,.022,.17,look.capColor||M.navy,hat);peak.rotation.x=.1;}
-  else if(look.hat==='bucket'){cylinder('bucket hat',0,.03,0,.3,.42,.15,look.capColor||M.gold,hat,16);}
-  if(look.glasses){for(const x of [-.085,.085])box('sunglass lens',x,0,0,.12,.07,.02,M.dark,eyes);box('sunglass bridge',0,.01,0,.06,.015,.015,M.dark,eyes);}
+  const hat=node('hat',0,HAT.y,-.012,acc),r=HAT.r,ribbon=look.capColor||M.coral;hat.scaling.z=1.04;
+  if(hatKind==='sun'){
+    lathe('sun hat',[[r-.01,-.005],[.31,-.028],[.4,-.03],[.405,-.018],[.31,-.008],[r+.004,.012],[r-.004,.09],[r-.025,.16],[r-.075,.2],[.07,.212],[0,.213]],M.straw,hat);
+    lathe('hat ribbon',[[r+.01,.006],[r+.012,.055],[r-.01,.06]],ribbon,hat);hat.rotation.x=-.08;
+  }else if(hatKind==='cap'){
+    lathe('cap crown',[[r-.02,-.03],[r+.006,-.028],[r+.006,.04],[r-.02,.115],[r-.075,.175],[r-.16,.207],[0,.214]],ribbon,hat);
+    sphere('cap button',0,.216,0,.035,.02,.035,M.white,hat);
+    const peak=sphere('cap peak',0,-.018,.24,.32,.024,.27,ribbon,hat);peak.rotation.x=.12;
+  }else if(hatKind==='bucket'){
+    lathe('bucket hat',[[r+.085,-.055],[r+.09,-.045],[r+.012,.035],[r-.012,.15],[r-.05,.185],[0,.192]],look.capColor||M.gold,hat);
+    lathe('bucket hat band',[[r+.012,.035],[r+.014,.06],[r,.064]],M.white,hat);
+  }
+  // Sunglasses rest on top of the hair (or the hat), so everyone's eyes stay in view.
+  if(look.glasses){
+    const g=node('sunglasses',0,wears?.41:.375,wears?.232:.205,acc);g.rotation.x=wears?-.12:-.5;
+    for(const x of [-.075,.075]){const l=cylinder('sunglass lens',x,0,0,.115,.115,.02,M.dark,g,18);l.rotation.x=Math.PI/2;const f=mesh('sunglass rim','CreateTorus',{diameter:.118,thickness:.018,tessellation:18},x,0,0,ribbon,g);f.rotation.x=Math.PI/2;}
+    box('sunglass bridge',0,.012,0,.04,.014,.016,ribbon,g);
+  }
   return {acc,head,root,s};
 }
 const tmpV=new B.Vector3();
@@ -83,7 +103,7 @@ function makeKid(look,assetId){
   const name='kid '+root.uniqueId,model=ctx.assets.instantiate(assetId,body,name);
   if(!model){root.dispose();return null;}
   const clips=setupClips(model,assetId,name);
-  paintPerson(model,assetId,lookColors(look.kidLook));
+  model.assetId=assetId;paintPerson(model,assetId,lookColors(look.kidLook),look.kidLook.eyes);
   const acc=look.kidLook.hat==='cap'?accessorize(model,look.kidLook,body):null;
   const ground=shadow(0,0,.45,.35);ground.parent=root;ground.position.y=.016;
   return {root,body,model,clips,clip:null,x:DOOR.x,z:-8.4,acc};
@@ -125,8 +145,8 @@ function makeCustomer(look,assetId,role){
       clips[role]=group;
     }
     model.animations=Object.values(clips);
-    paintPerson(model,assetId,lookColors(look,role));
-    if(!role){body.scaling.setAll(look.scale||1);acc=accessorize(model,{...look,hasHat:!!ctx.assets.manifest.assets[assetId].palette?.some(([k])=>k==='Hat')},body);}
+    model.assetId=assetId;paintPerson(model,assetId,lookColors(look,role),look.eyes);
+    if(!role){body.scaling.setAll(look.scale||1);acc=accessorize(model,look,body);}
   }
   const legs=[],armsList=[];
   if(!model){
@@ -167,6 +187,7 @@ function say(c,text){
 }
 function disposeCustomer(c){
   if(!c)return;
+  unpaint(c.model);unpaint(c.kid?.model);
   for(const group of c.model?.animations||[])group.dispose();
   c.bubbleTex.dispose();c.bubbleMat.dispose();c.root.dispose(false,false);
   for(const skeleton of c.model?.skeletons||[])skeleton.dispose();
@@ -176,13 +197,13 @@ function disposeCustomer(c){
 // Bits: skin 0-3, hair 4-7, shirt 8-11, pants 12-15, hat 16-18, glasses 19-21, height 22-24,
 // cap colour 25-27, kid 28-31 (about one shopper in four brings a kid).
 function lookFor(o,shoppers=[]){
-  if(o.tutorial&&o.name==='Alex')return {skin:M.skin2,hair:M.hair,shirt:M.coral,pants:M.pants,hat:'sun',scale:1};
+  if(o.tutorial&&o.name==='Alex')return {skin:M.skin2,hair:M.hair,shirt:M.coral,pants:M.pants,hat:'sun',scale:1,eyes:1};
   const n=o.look>>>0,at=(list,shift,bits=4)=>list[((n>>>shift)&((1<<bits)-1))%list.length];
   const look={skin:at(SKINS,0),hair:at(HAIRS,4),shirt:at(SHIRTS,8),pants:at(PANTS,12),hat:at(HATS,16,3),glasses:((n>>>19)&7)<2,
-    scale:.92+((n>>>22)&7)*.023,capColor:at(CAPS,25,3)};
+    scale:.92+((n>>>22)&7)*.023,capColor:at(CAPS,25,3),eyes:(Math.imul(n,40503)>>>7)%7};
   if(((n>>>28)&15)<4&&!o.tutorial){
     const k=Math.imul(n,2654435761)>>>0,kat=(list,shift)=>list[((k>>>shift)&15)%list.length];
-    look.kidLook={skin:look.skin,hair:(k&1)?look.hair:kat(HAIRS,4),shirt:kat(SHIRTS,8),pants:kat(PANTS,12),hat:(k>>>16)&1?'cap':'none',capColor:kat(CAPS,20)};
+    look.kidLook={skin:look.skin,hair:(k&1)?look.hair:kat(HAIRS,4),shirt:kat(SHIRTS,8),pants:kat(PANTS,12),hat:(k>>>16)&1?'cap':'none',capColor:kat(CAPS,20),eyes:(k>>>9)%7};
     if(shoppers.length)look.kidAsset=shoppers[(k>>>24)%shoppers.length];
   }
   return look;

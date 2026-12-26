@@ -1165,7 +1165,7 @@ test('practice math on the home page: a hint for a wrong answer, a sticker after
   await expect(page.locator('#practice-stickers')).toHaveText('⭐');
 });
 
-test('curated Kenney models dress shelves, belt and hand, and a missing one falls back', async ({page},info) => {
+test('modelled products dress shelves, belt and hand, and a missing one falls back', async ({page},info) => {
   const glbs: string[] = [];
   page.on('request', r => { if (r.url().endsWith('.glb')) glbs.push(new URL(r.url()).pathname); });
   // Pretend the apple model is gone: apples must still be on the shelf, drawn by the game.
@@ -1190,6 +1190,16 @@ test('curated Kenney models dress shelves, belt and hand, and a missing one fall
     return {asset: mesh?.metadata?.asset ?? null, count: mesh?.thinInstanceCount ?? 0};
   }, name);
   expect(await batch('Milk')).toEqual({asset: 'product.milk', count: 18});
+  // The stock faces outwards: stored faces and direction mark agree (a mismatch shows cartons inside out).
+  expect(await page.evaluate(() => {
+    const m = (window as any).BABYLON.EngineStore.LastCreatedScene.getMeshByName('Milk shelf stock');
+    const p = m.getVerticesData('position'), i = m.getIndices(); let v = 0;
+    for (let k = 0; k < i.length; k += 3) {
+      const [a, b, c] = [0, 1, 2].map(j => [0, 1, 2].map(x => p[i[k + j] * 3 + x]));
+      v += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    }
+    return (v < 0) === (m.sideOrientation === 1);
+  })).toBe(true);
   expect(await batch('Apples')).toEqual({asset: null, count: 18});
   // Helping Alex still picks milk from the shelf (the model is only looks).
   await page.waitForFunction(() => (window as any).seaside.state().shoppers[0]?.state === 'waiting-help', null, { timeout: 30000 });
@@ -1585,6 +1595,8 @@ test('drawn look is on by default and Classic 3D look turns it off', async ({pag
   await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
   expect(await page.evaluate(() => (window as any).seaside.look())).toEqual({drawn: true, outlines: true});
   await page.locator('#settings-open').click();
+  // The quicker shaders really took (a new Babylon could word its own another way), and tests see every dot.
+  expect(await page.evaluate(() => (window as any).seaside.drawing())).toMatchObject({shine: true, finish: true, scale: 1});
   await page.getByLabel(/Classic 3D look/).check();
   await expect.poll(() => page.evaluate(() => (window as any).seaside.look())).toEqual({drawn: false, outlines: false});
   await page.getByLabel(/Classic 3D look/).uncheck();

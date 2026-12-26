@@ -4,6 +4,14 @@ Every version of Seaside Groceries, newest first. The game shows a short "What's
 
 ## Unreleased
 
+- **A new anime look:** the shop is drawn like an anime now, with clean light and shade, soft coloured lines and bright seaside colours instead of comic-book dots.
+  - **New people:** six shoppers and two helpers made for this game in Blender, with big painted eyes, shiny hair and their own outfits.
+  - **New groceries:** all the modelled products have new shapes and hand-drawn labels, on new striped shelves, with a new checkout, freezer, seashell table, basket and fruit barrel.
+  - **New scenery:** painted clouds and a sparkling sea in the windows, a brighter beach with new palms, and sunlight falling through the windows onto the floor. The windows turn golden at sunset.
+  - **Fixed:** the wallpaper on the side walls was lying on its side.
+  - The **Classic 3D look** in Settings still works, with the new models.
+  - **Light to draw:** the new models are kept small and never draw their hidden insides, so slower tablets keep up. The shop also draws faster than before: the lines, colours, floor and beach take much less work, and a very slow device draws the 3D picture with slightly fewer dots.
+  - For builders: every model comes from a script in `tools/blender/`, so none of the downloaded packs are needed any more. See `docs/anime-look.md`.
 - **Google Analytics:** the live site (seaside-grocery.app only) now counts visits with Google Analytics 4 and a few game events: days finished, checkout math right or wrong, staff hired, stock ordered, things built, rooms and upgrades bought, Auto serve, Take control, Walk in and manager view, guide steps, practice answers and stickers, and shop postcards. No names or typed text are sent, Google signals and ad personalization are off, and nothing loads on localhost or in browser tests. The privacy notes on the home page now say so.
 - **Play offline:** Babylon.js now comes with the game (`public/vendor/`) instead of from another website, and after the first visit a service worker keeps the whole game on the device, so it opens without internet.
 - **Under the hood:** the README is now a short guide, and this changelog holds the release notes. `public/sim/commands.js` is split into one file per part of the shop in `public/sim/commands/`, and build mode, ordering, the staff room and the end of day moved out of `public/game.js` into `public/ui/`. Nothing changes in the game.

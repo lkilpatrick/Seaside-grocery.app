@@ -1,79 +1,72 @@
-# Curated art: sources and licences
+# Models: sources and licences
 
-All models here come from official Kenney, Quaternius and KayKit packs, released under **Creative Commons CC0 1.0** (public domain, https://creativecommons.org/publicdomain/zero/1.0/). Credit is optional; we credit Kenney (www.kenney.nl) Quaternius (quaternius.com) and Kay Lousberg (KayKit, kaylousberg.com) gladly. Each pack's own licence text is kept next to its files.
+Every 3D model in the game was **made for this game**. The shapes, colours, labels and animations come from the Python scripts in `tools/blender/`, run with headless Blender (`bpy` 5.3.1). Nothing was downloaded, traced or converted from another pack, and no character copies or imitates one from a show or studio. `tools/blender/README.md` says how to rebuild them.
 
-| Pack | Version | Official page | Downloaded | Licence text |
-|---|---|---|---|---|
-| Kenney Food Kit | 2.0 (26 June 2024) | https://kenney.nl/assets/food-kit | 4 December 2026, from Kenney's OpenGameArt upload (kenney_food-kit.zip) | products/Food-Kit-License.txt |
-| Kenney Mini Market | 1.0 | https://kenney.nl/assets/mini-market | 5 December 2026, from Kenney's OpenGameArt upload (kenney_mini-market.zip) | fixtures/License.txt |
-| Quaternius Ultimate Animated Character Pack | Nov 2019 | https://quaternius.com/packs/ultimatedanimatedcharacter.html | 5 December 2026, from Quaternius's OpenGameArt upload (ultimate_animated_character_pack_by_quaternius.zip, https://opengameart.org/content/animated-characters-pack) | characters/License.txt |
-| KayKit Restaurant Bits | 1.0 | https://kaylousberg.itch.io/restaurant-bits | 6 December 2026, from KayKit's official GitHub (KayKit-Game-Assets/KayKit-Restaurant-Bits-1.0) | decor/KayKit-Restaurant-License.txt |
-| KayKit Furniture Bits | 1.0 | https://kaylousberg.itch.io/furniture-bits | 6 December 2026, from KayKit's official GitHub (KayKit-Game-Assets/KayKit-Furniture-Bits-1.0) | decor/KayKit-Furniture-License.txt |
+| Pack | Version | Source | Licence |
+|---|---|---|---|
+| Seaside Originals | 1 | https://github.com/lkilpatrick/Seaside-grocery.app (`tools/blender/`) | Made for this game |
 
-kenney.nl itself was not reachable from the build machine, so the same zips were taken from Kenney's own OpenGameArt account (uploader: Kenney), which lists them as CC0.
+- `tools/blender/people.py` makes the eight people. Their faces, hair and clothes are painted by the game (`public/render/paint.js`).
+- `tools/blender/things.py` makes the products, fixtures and decor, and paints the one colour sheet they share (`Textures/anime.png`, the same picture in each folder). The words on the labels (MILK, PEAS, FIZZ, HONEY) are drawn with the font that comes with Pillow.
+- Blender itself is GPL software, but the files made with it belong to whoever made them (https://www.blender.org/about/license/).
 
-## Modifications
-- People (Quaternius): FBX/Casual_Female.fbx, FBX/Casual_Male.fbx, FBX/Casual2_Female.fbx, FBX/Casual2_Male.fbx, FBX/Casual3_Female.fbx, FBX/OldClassy_Male.fbx, FBX/Worker_Female.fbx and FBX/Worker_Male.fbx were converted to GLB with three.js. Kept clips: Idle, Walk, Walk_Carry, PickUp, Victory. Each body's material colours were baked into one 8 x 1 palette texture (one pixel per colour, in the order listed in `manifest.json`), so a person draws in one call; the game repaints the palette per person for skin, hair, shirt, trousers and staff vests. Meshes were welded, animations resampled and the files quantized with glTF-Transform.
-- Products, the shopping basket and the fruit display are copied unchanged. Each pack keeps its own `Textures/colormap.png`.
-- The shelf and seashell display omit the source props. The shelf has a third deck at the existing slot height. Shelf, register, freezer and display geometry are fitted to the shop dimensions.
-- In the game, the glTF material is copied to a simple lit material (same texture) so it matches the shop's lighting. Size and turn are set in `manifest.json`, not in the files.
+Up to version 0.35.0 the game used CC0 models by Kenney, Quaternius and KayKit. None of those files are left; they and their licence texts are in the git history.
 
-- Decor (KayKit): crates, jars, a cactus, picture frames, a wall shelf and books were converted from glTF to GLB with glTF-Transform (textures resized to 256 px, deduplicated, quantized). The game paints its own beach pictures into the frames.
+Drawn by the game itself, without a model: **T-shirt**, **Sunscreen** and the **Mia Kingtide book** (see `fallbacks` in `manifest.json`).
 
 ## Inventory (from `npm run assets:inventory`)
 | Game asset | File | Source file (pack) | Bytes | Triangles | Size in game (m) |
 |---|---|---|---:|---:|---|
-| product.apple | products/apple.glb | Models/GLB format/apple.glb (Kenney Food Kit 2.0) | 14376 | 136 | 0.33 × 0.32 × 0.33 |
-| product.banana | products/banana.glb | Models/GLB format/banana.glb (Kenney Food Kit 2.0) | 12348 | 104 | 0.11 × 0.16 × 0.5 |
-| product.bread | products/loaf.glb | Models/GLB format/loaf.glb (Kenney Food Kit 2.0) | 9464 | 116 | 0.41 × 0.31 × 0.26 |
-| product.bread-round | products/loaf-round.glb | Models/GLB format/loaf-round.glb (Kenney Food Kit 2.0) | 11112 | 116 | 0.46 × 0.18 × 0.31 |
-| product.milk | products/carton.glb | Models/GLB format/carton.glb (Kenney Food Kit 2.0) | 9352 | 94 | 0.17 × 0.45 × 0.17 |
-| product.peas | products/can-open.glb | Models/GLB format/can-open.glb (Kenney Food Kit 2.0) | 18428 | 216 | 0.28 × 0.39 × 0.28 |
-| product.icecream | products/ice-cream-cup.glb | Models/GLB format/ice-cream-cup.glb (Kenney Food Kit 2.0) | 7796 | 68 | 0.36 × 0.32 × 0.42 |
-| product.fish | products/fish.glb | Models/GLB format/fish.glb (Kenney Food Kit 2.0) | 31672 | 233 | 0.14 × 0.23 × 0.43 |
-| fixture.shelf | fixtures/shelf-boxes.glb | Models/GLB format/shelf-boxes.glb (Kenney Mini Market 1.0) | 30220 | 204 | 1.8 × 1.68 × 2.8 |
-| fixture.register | fixtures/cash-register.glb | Models/GLB format/cash-register.glb (Kenney Mini Market 1.0) | 20284 | 203 | 2.5 × 1.93 × 1.3 |
-| fixture.freezer | fixtures/freezer.glb | Models/GLB format/freezer.glb (Kenney Mini Market 1.0) | 16912 | 180 | 2.4 × 0.84 × 0.9 |
-| fixture.shells | fixtures/display-bread.glb | Models/GLB format/display-bread.glb (Kenney Mini Market 1.0) | 11028 | 98 | 0.8 × 0.82 × 0.8 |
-| fixture.basket | fixtures/shopping-basket.glb | Models/GLB format/shopping-basket.glb (Kenney Mini Market 1.0) | 25864 | 288 | 0.35 × 0.25 × 0.35 |
-| fixture.fruit-display | fixtures/display-fruit.glb | Models/GLB format/display-fruit.glb (Kenney Mini Market 1.0) | 62976 | 650 | 0.43 × 0.37 × 0.43 |
-| character.casual-female | characters/casual-female.glb | FBX/Casual_Female.fbx (Quaternius Ultimate Animated Character Pack Nov 2019) | 404832 | 6614 | about 0.75 × 1.85 × 0.65 (posed) |
-| character.casual-male | characters/casual-male.glb | FBX/Casual_Male.fbx (Quaternius Ultimate Animated Character Pack Nov 2019) | 399676 | 6492 | about 0.75 × 1.85 × 0.65 (posed) |
-| character.casual2-female | characters/casual2-female.glb | FBX/Casual2_Female.fbx (Quaternius Ultimate Animated Character Pack Nov 2019) | 409272 | 6748 | about 0.75 × 1.85 × 0.65 (posed) |
-| character.casual2-male | characters/casual2-male.glb | FBX/Casual2_Male.fbx (Quaternius Ultimate Animated Character Pack Nov 2019) | 284340 | 3216 | about 0.75 × 1.85 × 0.65 (posed) |
-| character.casual3-female | characters/casual3-female.glb | FBX/Casual3_Female.fbx (Quaternius Ultimate Animated Character Pack Nov 2019) | 466084 | 8430 | about 0.75 × 1.85 × 0.65 (posed) |
-| character.oldclassy-male | characters/oldclassy-male.glb | FBX/OldClassy_Male.fbx (Quaternius Ultimate Animated Character Pack Nov 2019) | 368288 | 5432 | about 0.75 × 1.85 × 0.65 (posed) |
-| character.worker-female | characters/worker-female.glb | FBX/Worker_Female.fbx (Quaternius Ultimate Animated Character Pack Nov 2019) | 383996 | 5852 | about 0.75 × 1.85 × 0.65 (posed) |
-| character.worker-male | characters/worker-male.glb | FBX/Worker_Male.fbx (Quaternius Ultimate Animated Character Pack Nov 2019) | 258940 | 2524 | about 0.75 × 1.85 × 0.65 (posed) |
-
-Products drawn by the game itself because no approved pack has them: **T-shirt** and **Sunscreen** (see `fallbacks` in `manifest.json`).
-| decor.crate-tomatoes | decor/crate-tomatoes.glb | Assets/gltf/crate_tomatoes.gltf (KayKit Restaurant Bits 1.0) | 88348 | 2072 | 0.54 × 0.25 × 0.54 |
-| decor.crate-carrots | decor/crate-carrots.glb | Assets/gltf/crate_carrots.gltf (KayKit Restaurant Bits 1.0) | 75932 | 1752 | 0.54 × 0.26 × 0.54 |
-| decor.crate-onions | decor/crate-onions.glb | Assets/gltf/crate_onions.gltf (KayKit Restaurant Bits 1.0) | 74128 | 1652 | 0.54 × 0.25 × 0.54 |
-| decor.crate-potatoes | decor/crate-potatoes.glb | Assets/gltf/crate_potatoes.gltf (KayKit Restaurant Bits 1.0) | 53624 | 1068 | 0.54 × 0.26 × 0.54 |
-| decor.crate-lettuce | decor/crate-lettuce.glb | Assets/gltf/crate_lettuce.gltf (KayKit Restaurant Bits 1.0) | 80340 | 1980 | 0.54 × 0.27 × 0.54 |
-| decor.crate | decor/crate.glb | Assets/gltf/crate.gltf (KayKit Restaurant Bits 1.0) | 38392 | 132 | 0.54 × 0.22 × 0.54 |
-| decor.jar-a-medium | decor/jar-a-medium.glb | Assets/gltf/jar_A_medium.gltf (KayKit Restaurant Bits 1.0) | 37468 | 188 | 0.15 × 0.2 × 0.15 |
-| decor.jar-b-small | decor/jar-b-small.glb | Assets/gltf/jar_B_small.gltf (KayKit Restaurant Bits 1.0) | 37348 | 192 | 0.17 × 0.17 × 0.17 |
-| decor.cactus-small-a | decor/cactus-small-a.glb | Assets/gltf/cactus_small_A.gltf (KayKit Furniture Bits 1.0) | 29016 | 252 | 0.25 × 0.28 × 0.25 |
-| decor.pictureframe-large-a | decor/pictureframe-large-a.glb | Assets/gltf/pictureframe_large_A.gltf (KayKit Furniture Bits 1.0) | 24708 | 60 | 0.81 × 0.96 × 0.16 |
-| decor.pictureframe-medium | decor/pictureframe-medium.glb | Assets/gltf/pictureframe_medium.gltf (KayKit Furniture Bits 1.0) | 24688 | 60 | 0.56 × 0.72 × 0.16 |
-| decor.pictureframe-small-a | decor/pictureframe-small-a.glb | Assets/gltf/pictureframe_small_A.gltf (KayKit Furniture Bits 1.0) | 24696 | 60 | 0.4 × 0.48 × 0.16 |
-| decor.shelf-a-small | decor/shelf-a-small.glb | Assets/gltf/shelf_A_small.gltf (KayKit Furniture Bits 1.0) | 29332 | 212 | 0.9 × 0.36 × 0.45 |
-| decor.book-set | decor/book-set.glb | Assets/gltf/book_set.gltf (KayKit Furniture Bits 1.0) | 30280 | 196 | 0.31 × 0.2 × 0.15 |
-| product.carrot | products/carrot.glb | Models/GLB format/carrot.glb (Kenney Food Kit 2.0) | 16364 | 148 | 0.18 × 0.38 × 0.18 |
-| product.tomato | products/tomato.glb | Models/GLB format/tomato.glb (Kenney Food Kit 2.0) | 14084 | 132 | 0.3 × 0.25 × 0.3 |
-| product.strawberry | products/strawberry.glb | Models/GLB format/strawberry.glb (Kenney Food Kit 2.0) | 16620 | 156 | 0.17 × 0.26 × 0.17 |
-| product.lemon | products/lemon.glb | Models/GLB format/lemon.glb (Kenney Food Kit 2.0) | 11924 | 104 | 0.22 × 0.29 × 0.26 |
-| product.pineapple | products/pineapple.glb | Models/GLB format/pineapple.glb (Kenney Food Kit 2.0) | 20248 | 196 | 0.23 × 0.45 × 0.23 |
-| product.watermelon | products/watermelon.glb | Models/GLB format/watermelon.glb (Kenney Food Kit 2.0) | 93884 | 1376 | 0.25 × 0.42 × 0.25 |
-| product.croissant | products/croissant.glb | Models/GLB format/croissant.glb (Kenney Food Kit 2.0) | 14352 | 162 | 0.28 × 0.15 × 0.38 |
-| product.donut | products/donut-sprinkles.glb | Models/GLB format/donut-sprinkles.glb (Kenney Food Kit 2.0) | 20008 | 180 | 0.26 × 0.11 × 0.31 |
-| product.cupcake | products/cupcake.glb | Models/GLB format/cupcake.glb (Kenney Food Kit 2.0) | 22724 | 204 | 0.32 × 0.16 × 0.28 |
-| product.cookie | products/cookie-chocolate.glb | Models/GLB format/cookie-chocolate.glb (Kenney Food Kit 2.0) | 12344 | 136 | 0.19 × 0.11 × 0.22 |
-| product.cheese | products/cheese.glb | Models/GLB format/cheese.glb (Kenney Food Kit 2.0) | 60976 | 576 | 0.38 × 0.12 × 0.38 |
-| product.egg | products/egg.glb | Models/GLB format/egg.glb (Kenney Food Kit 2.0) | 6044 | 44 | 0.14 × 0.2 × 0.16 |
-| product.soda | products/soda-can.glb | Models/GLB format/soda-can.glb (Kenney Food Kit 2.0) | 16384 | 164 | 0.23 × 0.35 × 0.23 |
-| product.honey | products/honey.glb | Models/GLB format/honey.glb (Kenney Food Kit 2.0) | 14888 | 140 | 0.33 × 0.32 × 0.33 |
-| product.coconut | products/coconut-half.glb | Models/GLB format/coconut-half.glb (Kenney Food Kit 2.0) | 8308 | 92 | 0.33 × 0.16 × 0.33 |
-| product.mussel | products/mussel-open.glb | Models/GLB format/mussel-open.glb (Kenney Food Kit 2.0) | 10216 | 90 | 0.17 × 0.19 × 0.26 |
+| product.apple | products/apple.glb | tools/blender/things.py (Seaside Originals 1) | 8384 | 358 | 0.33 × 0.35 × 0.33 |
+| product.banana | products/banana.glb | tools/blender/things.py (Seaside Originals 1) | 10004 | 456 | 0.47 × 0.27 × 0.31 |
+| product.bread | products/loaf.glb | tools/blender/things.py (Seaside Originals 1) | 7748 | 320 | 0.42 × 0.27 × 0.25 |
+| product.bread-round | products/loaf-round.glb | tools/blender/things.py (Seaside Originals 1) | 10596 | 476 | 0.41 × 0.2 × 0.41 |
+| product.milk | products/carton.glb | tools/blender/things.py (Seaside Originals 1) | 6424 | 190 | 0.2 × 0.42 × 0.2 |
+| product.peas | products/can-open.glb | tools/blender/things.py (Seaside Originals 1) | 12156 | 432 | 0.27 × 0.34 × 0.27 |
+| product.icecream | products/ice-cream-cup.glb | tools/blender/things.py (Seaside Originals 1) | 17168 | 638 | 0.28 × 0.43 × 0.27 |
+| product.fish | products/fish.glb | tools/blender/things.py (Seaside Originals 1) | 19176 | 592 | 0.49 × 0.28 × 0.25 |
+| fixture.shelf | fixtures/shelf-boxes.glb | tools/blender/things.py (Seaside Originals 1) | 29248 | 832 | 1.8 × 1.68 × 2.8 |
+| fixture.register | fixtures/cash-register.glb | tools/blender/things.py (Seaside Originals 1) | 32300 | 928 | 2.5 × 1.3 × 1.3 |
+| fixture.freezer | fixtures/freezer.glb | tools/blender/things.py (Seaside Originals 1) | 33540 | 1596 | 2.4 × 0.84 × 0.9 |
+| fixture.shells | fixtures/display-shells.glb | tools/blender/things.py (Seaside Originals 1) | 43132 | 1904 | 0.8 × 0.91 × 0.8 |
+| fixture.basket | fixtures/shopping-basket.glb | tools/blender/things.py (Seaside Originals 1) | 13644 | 602 | 0.37 × 0.33 × 0.28 |
+| fixture.fruit-display | fixtures/display-fruit.glb | tools/blender/things.py (Seaside Originals 1) | 43432 | 1914 | 0.46 × 0.72 × 0.46 |
+| character.sundress | characters/sundress.glb | tools/blender/people.py (Seaside Originals 1) | 260388 | 4808 | 0.91 × 1.73 × 0.48 |
+| character.twintails | characters/twintails.glb | tools/blender/people.py (Seaside Originals 1) | 294812 | 5804 | 0.91 × 1.73 × 0.43 |
+| character.bob | characters/bob.glb | tools/blender/people.py (Seaside Originals 1) | 288100 | 5580 | 0.91 × 1.74 × 0.48 |
+| character.spiky | characters/spiky.glb | tools/blender/people.py (Seaside Originals 1) | 325248 | 6640 | 0.91 × 1.83 × 0.55 |
+| character.fluffy | characters/fluffy.glb | tools/blender/people.py (Seaside Originals 1) | 277468 | 5246 | 0.91 × 1.74 × 0.5 |
+| character.grandpa | characters/grandpa.glb | tools/blender/people.py (Seaside Originals 1) | 319848 | 6508 | 0.91 × 1.76 × 0.46 |
+| character.worker-female | characters/worker-female.glb | tools/blender/people.py (Seaside Originals 1) | 305692 | 5996 | 0.91 × 1.73 × 0.72 |
+| character.worker-male | characters/worker-male.glb | tools/blender/people.py (Seaside Originals 1) | 321324 | 6496 | 0.91 × 1.78 × 0.58 |
+| decor.crate-tomatoes | decor/crate-tomatoes.glb | tools/blender/things.py (Seaside Originals 1) | 40532 | 1742 | 0.54 × 0.27 × 0.54 |
+| decor.crate-carrots | decor/crate-carrots.glb | tools/blender/things.py (Seaside Originals 1) | 28896 | 1220 | 0.54 × 0.27 × 0.55 |
+| decor.crate-onions | decor/crate-onions.glb | tools/blender/things.py (Seaside Originals 1) | 43336 | 1418 | 0.54 × 0.3 × 0.54 |
+| decor.crate-potatoes | decor/crate-potatoes.glb | tools/blender/things.py (Seaside Originals 1) | 22704 | 932 | 0.54 × 0.27 × 0.54 |
+| decor.crate-lettuce | decor/crate-lettuce.glb | tools/blender/things.py (Seaside Originals 1) | 32880 | 1436 | 0.54 × 0.3 × 0.54 |
+| decor.crate | decor/crate.glb | tools/blender/things.py (Seaside Originals 1) | 10588 | 284 | 0.54 × 0.22 × 0.54 |
+| decor.jar-a-medium | decor/jar-a-medium.glb | tools/blender/things.py (Seaside Originals 1) | 7072 | 232 | 0.15 × 0.2 × 0.15 |
+| decor.jar-b-small | decor/jar-b-small.glb | tools/blender/things.py (Seaside Originals 1) | 7072 | 232 | 0.17 × 0.17 × 0.17 |
+| decor.cactus-small-a | decor/cactus-small-a.glb | tools/blender/things.py (Seaside Originals 1) | 19056 | 692 | 0.21 × 0.3 × 0.2 |
+| decor.pictureframe-large-a | decor/pictureframe-large-a.glb | tools/blender/things.py (Seaside Originals 1) | 7832 | 332 | 0.81 × 0.96 × 0.08 |
+| decor.pictureframe-medium | decor/pictureframe-medium.glb | tools/blender/things.py (Seaside Originals 1) | 7828 | 332 | 0.56 × 0.72 × 0.08 |
+| decor.pictureframe-small-a | decor/pictureframe-small-a.glb | tools/blender/things.py (Seaside Originals 1) | 7832 | 332 | 0.4 × 0.48 × 0.08 |
+| decor.shelf-a-small | decor/shelf-a-small.glb | tools/blender/things.py (Seaside Originals 1) | 6664 | 276 | 0.9 × 0.31 × 0.38 |
+| decor.book-set | decor/book-set.glb | tools/blender/things.py (Seaside Originals 1) | 12104 | 340 | 0.27 × 0.21 × 0.15 |
+| product.carrot | products/carrot.glb | tools/blender/things.py (Seaside Originals 1) | 13780 | 620 | 0.45 × 0.18 × 0.2 |
+| product.tomato | products/tomato.glb | tools/blender/things.py (Seaside Originals 1) | 10200 | 448 | 0.32 × 0.27 × 0.3 |
+| product.strawberry | products/strawberry.glb | tools/blender/things.py (Seaside Originals 1) | 19216 | 832 | 0.35 × 0.27 × 0.27 |
+| product.lemon | products/lemon.glb | tools/blender/things.py (Seaside Originals 1) | 8660 | 344 | 0.42 × 0.22 × 0.3 |
+| product.pineapple | products/pineapple.glb | tools/blender/things.py (Seaside Originals 1) | 13620 | 604 | 0.23 × 0.47 × 0.24 |
+| product.watermelon | products/watermelon.glb | tools/blender/things.py (Seaside Originals 1) | 13740 | 552 | 0.4 × 0.32 × 0.41 |
+| product.croissant | products/croissant.glb | tools/blender/things.py (Seaside Originals 1) | 12748 | 440 | 0.34 × 0.14 × 0.19 |
+| product.donut | products/donut-sprinkles.glb | tools/blender/things.py (Seaside Originals 1) | 14060 | 584 | 0.36 × 0.28 × 0.34 |
+| product.cupcake | products/cupcake.glb | tools/blender/things.py (Seaside Originals 1) | 14132 | 534 | 0.23 × 0.35 × 0.22 |
+| product.cookie | products/cookie-chocolate.glb | tools/blender/things.py (Seaside Originals 1) | 15792 | 696 | 0.34 × 0.23 × 0.31 |
+| product.cheese | products/cheese.glb | tools/blender/things.py (Seaside Originals 1) | 9916 | 332 | 0.39 × 0.17 × 0.29 |
+| product.egg | products/egg.glb | tools/blender/things.py (Seaside Originals 1) | 16204 | 668 | 0.4 × 0.19 × 0.27 |
+| product.soda | products/soda-can.glb | tools/blender/things.py (Seaside Originals 1) | 13068 | 448 | 0.21 × 0.34 × 0.21 |
+| product.honey | products/honey.glb | tools/blender/things.py (Seaside Originals 1) | 16456 | 650 | 0.27 × 0.42 × 0.27 |
+| product.coconut | products/coconut-half.glb | tools/blender/things.py (Seaside Originals 1) | 10648 | 428 | 0.34 × 0.26 × 0.37 |
+| product.mussel | products/mussel-open.glb | tools/blender/things.py (Seaside Originals 1) | 22144 | 848 | 0.43 × 0.26 × 0.43 |
+| decor.palm | decor/palm.glb | tools/blender/things.py (Seaside Originals 1) | 26316 | 840 | 3.87 × 4.82 × 3.92 |

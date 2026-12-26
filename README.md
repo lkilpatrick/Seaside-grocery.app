@@ -49,4 +49,4 @@ Cloudflare Workers Builds deploys `main` to seaside-grocery.app. Root: the repos
 
 ## Credits
 
-Made with [Babylon.js](https://www.babylonjs.com/) (Apache 2.0, in `public/vendor/`). 3D models by [Kenney](https://kenney.nl/), [Quaternius](https://quaternius.com/) and [KayKit](https://kaylousberg.com/) (CC0); sources and changes are in `public/assets/LICENSES.md`. The storybook cover and wave logo are from Luke Kilpatrick's own Mia Kingtide books (`public/art/kingtide/`).
+Made with [Babylon.js](https://www.babylonjs.com/) (Apache 2.0, in `public/vendor/`). The 3D models are made for this game with [Blender](https://www.blender.org/) (`tools/blender/`, details in `public/assets/LICENSES.md`); versions up to 0.35.0 used CC0 models by [Kenney](https://kenney.nl/), [Quaternius](https://quaternius.com/) and [KayKit](https://kaylousberg.com/). The storybook cover and wave logo are from Luke Kilpatrick's own Mia Kingtide books (`public/art/kingtide/`).
