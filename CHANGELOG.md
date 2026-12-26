@@ -2,7 +2,7 @@
 
 Every version of Seaside Groceries, newest first. The game shows a short "What's new" card after an update (`public/whats-new.js`).
 
-## Unreleased
+## 0.36.0 · Seaside stamp book
 
 - **Seaside stamp book.** After the lessons, try a new challenge each day from Day 5. Pick orders, make bargains, solve checkout questions or let the team help. Collect six sea creatures to fill a page.
 - **Safer saves.** The fish tank no longer resets a custom layout. Large shops keep empty shelf spaces, and both Auto serve buttons remember your choice.

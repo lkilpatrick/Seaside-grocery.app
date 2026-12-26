@@ -164,3 +164,12 @@ test('a month with two checkouts survives nightly reloads, rest days and both pa
   }
   assert.deepEqual(paydays, [[15,'Juno'], [22,'Juno'], [29,'Juno'], [34,'Marlo'], [36,'Juno'], [37,'Cleo']]);
 });
+
+test('the release marker, home page, game and update card use the same version', async () => {
+  const { RELEASE } = await import('../public/whats-new.js');
+  const home = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const game = readFileSync(new URL('../public/game.html', import.meta.url), 'utf8');
+  assert.ok(home.includes('<!-- Release: seaside-v' + RELEASE + ' -->'));
+  assert.ok(home.includes('Version ' + RELEASE + ' ·'));
+  assert.ok(game.includes('GROCERIES · v' + RELEASE + '<'));
+});

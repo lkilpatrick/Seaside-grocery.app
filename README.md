@@ -2,7 +2,7 @@
 
 A 3D seaside shop game for kids, designed with Mia. You run a little grocery by the beach: help shoppers find what they need, do the checkout math, hire helpers, order stock, build shelves and grow the shop room by room. All the money is pretend.
 
-Play it at [seaside-grocery.app](https://seaside-grocery.app). Current version: **0.35.0 · Breaks and days off**. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+Play it at [seaside-grocery.app](https://seaside-grocery.app). Current version: **0.36.0 · Seaside stamp book**. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## How to play
 
@@ -10,7 +10,7 @@ Play it at [seaside-grocery.app](https://seaside-grocery.app). Current version: 
 - **Walk in** to see the shop in first person (WASD or arrows, drag to look, E or Interact near shelves and the register). On a phone or tablet, use the on-screen stick.
 - **The checkout math** is the heart of the game: add up a card payment, or work out the change from a cash note. Right first time earns the best tips and a streak.
 - **Run the shop:** hire and interview staff, give them breaks and days off, turn on Auto serve, order boxes from Harbor Wholesale, set prices, build shelves and checkouts, buy new rooms and earn up to 5 🐚 seashells.
-- **Seaside stamp book** (in this branch) opens from Day 5 once Pelly’s lessons are finished or skipped. Tap the stamp below the shopping list or use Shop list to choose a goal. Earn one stamp at closing. Fill all six spaces to start a new page. Your choice never costs money or blocks the next day.
+- The **Seaside stamp book** opens from Day 5 once Pelly’s lessons are finished or skipped. Tap the stamp below the shopping list or use Shop list to choose a goal. Earn one stamp at closing. Fill all six spaces to start a new page. Your choice never costs money or blocks the next day.
 - **Pelly the pelican** guides new managers step by step. The home page also has a practice mode for the math, with no timer.
 
 The game saves itself in the browser at the end of each day. Settings can save a "shop postcard" file to move a shop to another device. There are no accounts or ads. The live site uses Google Analytics, which sets cookies, to count visits and a few game events (Google signals and ad personalization are off, and nothing is sent on localhost or in browser tests); the events are listed in `public/analytics.js`.
@@ -32,7 +32,7 @@ The game is a static site in `public/`, with no build step.
 - `public/render/`: scene modules (walls, the outside, decor, people, sky, the drawn look, models).
 - `public/vendor/`: Babylon.js 7.54.3, and `public/sw.js`: the offline cache.
 - `public/ui/`: game screens (build mode, ordering stock, the staff room, the end of day).
-- `docs/`: [architecture](docs/architecture.md), [saves](docs/saves.md), [art assets](docs/assets.md) [release checks](docs/release.md) and the [30-day playtest](docs/playtest/README.md).
+- `docs/`: [architecture](docs/architecture.md), [saves](docs/saves.md), [art assets](docs/assets.md), [release checks](docs/release.md) and the [30-day playtest](docs/playtest/README.md).
 
 ## Tests
 

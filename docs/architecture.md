@@ -379,7 +379,7 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
 - **Safari fix:** before blending, any bone targeted by a rotationQuaternion track gets a quaternion (Babylon's blend copies the current value and threw on null).
 - **CI:** see `playwright.config.ts`: tests default to the Classic look via `tests/classic-look.json`, the phone project runs only `@mobile` and `@smoke` tests, video is off, and the workflow runs unit tests, 4 browser shards and a WebKit job in parallel.
 
-## Anime look (Unreleased)
+## Anime look (v0.36.0)
 
 The style guide is `docs/anime-look.md`. It replaces the comic look below; the notes on where the code hooks in still hold.
 
