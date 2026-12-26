@@ -8,6 +8,7 @@ Every version of Seaside Groceries, newest first. The game shows a short "What's
 - **Safer saves.** The fish tank no longer resets a custom layout. Large shops keep empty shelf spaces, and both Auto serve buttons remember your choice.
 - **Fair checkouts.** Undo updates the receipt, shoppers skip every overpriced item and the day ends even if the last visitor leaves empty-handed.
 - **Helpful reports.** See your own math results and the team’s speed separately. Prices, customer reviews, guide prizes and paydays now reflect what happened in the shop.
+- **Small screens.** On narrow phones the day and goal stay visible, and Auto serve leaves room for Undo.
 - **Happier helpers.** Short shifts no longer count as missed breaks. Cashiers cover days off and give back the checkout when a teammate returns.
 
 - **A new anime look:** the shop is drawn like an anime now, with clean light and shade, soft coloured lines and bright seaside colours instead of comic-book dots.

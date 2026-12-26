@@ -2043,3 +2043,27 @@ test('buying the fish tank and reloading preserves custom shelves and a second c
   expect(after.layout.fixtures.filter((f:any) => !f.fixed)).toEqual(layout.fixtures);
   expect(errors).toEqual([]);
 });
+
+test('the day goal stays visible and Auto serve leaves room for Undo on narrow phones @mobile', async ({page}) => {
+  await page.setViewportSize({ width:320, height:568 });
+  await seedStock(page, 18, true, 30, { day:15, autoServe:true });
+  const errors = await ready(page,'manager');
+  await page.locator('#pause').click();
+  const auto = page.locator('#auto-serve');
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height:740 });
+    await expect(page.locator('#goal')).toBeVisible();
+    await expect(page.locator('#day')).toHaveText('15');
+    await expect(page.locator('#stamp-btn')).toBeVisible();
+    expect((await page.locator('#undo').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    for (const on of [true, false]) {
+      await expect(auto).toHaveAttribute('aria-pressed', String(on));
+      const card = (await page.locator('#order-card').boundingBox())!;
+      const button = (await auto.boundingBox())!;
+      expect(card.x + card.width).toBeLessThan(button.x);
+      expect(button.x + button.width).toBeLessThanOrEqual(width);
+      await auto.click();
+    }
+  }
+  expect(errors).toEqual([]);
+});
