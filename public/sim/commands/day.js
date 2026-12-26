@@ -7,7 +7,7 @@ import { gridFor, routeTo, stepWalker } from '../nav.js';
 import { REP_START, dayScore, nextReputation, reviewsFor, shellsFor, suggestionsFor } from '../reputation.js';
 import { DAYS_IN_A_ROW, TIRED_AT, addWarning, closeDayOff, closeWorkday, drain, onBreak, willQuit } from '../rest.js';
 import { addTask, candidatesFor, finishTask, isPayday, isPossessed, pruneTasks, workerById } from '../staff.js';
-import { activeShoppers, dayGoal, owns, placeStaff, shopperById, shopperCap, spawnGap, stars, teamOf } from '../state.js';
+import { activeShoppers, dayGoal, owns, placeRoster, shopperById, shopperCap, spawnGap, stars, teamOf } from '../state.js';
 import { fixtureById, fixtures, isLow, stockOf, stockSnapshot, toStoreroom, transfer } from '../stock.js';
 import { stepSupply } from '../supply.js';
 import { autoBreak } from './breaks.js';
@@ -197,7 +197,7 @@ export function startDay(s) {
   // A helper with a day off today stays home (issue #31); yesterday's day off is over.
   const roster = teamOf(s);
   s.staff = []; s.away = []; s.tasks = [];
-  for (const r of roster) placeStaff(s, r);
+  placeRoster(s, roster);
   s.banked = s.cash;
   s.dayStartCash = s.cash;
   // Helping hand: a shop with almost no money and almost nothing to sell gets a free box (see economy.js).

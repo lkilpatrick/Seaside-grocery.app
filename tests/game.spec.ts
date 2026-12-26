@@ -1913,3 +1913,28 @@ test('a changed basket after Back and Undo accepts the total on the new receipt'
   expect((await S(page)).today.firstTry).toBe(1);
   expect(errors).toEqual([]);
 });
+
+test('a relief cashier serves on a day off, survives reload and gives the register back', async ({ page }) => {
+  test.setTimeout(100000);
+  await seedStock(page, 18, false, 30, { day: 6, autoServe: true, staff: [
+    { id:'s0', name:'Pip', role:'cashier', trait:'starter', station:'register', starter:true, mood:80, dayOff:6 },
+    { id:'s1', name:'Marlo', role:'cashier', trait:'friendly', station:null, pay:'monthly', hiredDay:5, owed:100 },
+  ] });
+  const errors = await ready(page, 'manager');
+  expect((await worker(page, 's1')).station).toBe('register');
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  expect((await worker(page, 's1')).station).toBe('register');
+  await page.locator('#staff-btn').click();
+  const rows = page.locator('#staff-roster .shop-item');
+  await expect(rows.filter({ has: page.getByText('Pip', {exact:true}) })).not.toContainText('on the register');
+  await expect(rows.filter({ has: page.getByText('Marlo', {exact:true}) })).toContainText('on the register');
+  await page.locator('#staff-close').click();
+  await page.locator('#speed').click();
+  await expect.poll(() => page.evaluate(() => (window as any).seaside.state().today.auto), {timeout:45000}).toBeGreaterThan(0);
+  await page.evaluate(() => (window as any).seaside.finishDay());
+  await page.getByRole('button', { name: /Open Day 7/ }).click();
+  expect((await worker(page, 's0')).station).toBe('register');
+  expect((await worker(page, 's1')).station).toBeNull();
+  expect(errors).toEqual([]);
+});

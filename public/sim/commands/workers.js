@@ -136,7 +136,7 @@ export function assignStation(s, id, station) {
   }
   const events = [];
   interrupt(s, worker, events);
-  worker.station = station; worker.coveringFor = null;
+  worker.station = station; worker.coveringFor = null; worker.dayCover = null;
   walkTo(s, worker, spotFor(s, worker), events);
   events.push({ type: 'staffAssigned', worker, station });
   return ok(events);
@@ -171,7 +171,7 @@ export function dropWorker(s, id, x, z) {
   }
   const events = [];
   interrupt(s, worker, events);
-  worker.station = station;
+  worker.station = station; worker.coveringFor = null; worker.dayCover = null;
   w.x = spot.x; w.z = spot.z; w.route = [];
   if (worker.status === 'arriving') worker.status = 'idle';
   events.push({ type: 'workerDropped', worker, station });

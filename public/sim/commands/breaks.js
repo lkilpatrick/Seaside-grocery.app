@@ -80,8 +80,8 @@ export function dayOffCover(s, id, day) {
   if (!w) return { by: [], text: '' };
   const by = teamOf(s).filter(o => o.id !== id && o.role === w.role && o.dayOff !== day).map(o => o.name);
   const job = w.role === 'cashier' ? 'serve customers' : 'fill shelves';
-  return { by, text: by.length ? by.join(' and ') + (by.length > 1 ? ' will ' : ' will ') + job + ' that day.'
-    : 'Nobody else can ' + job + ' that day. You can ' + (w.role === 'cashier' ? 'serve customers yourself' : 'fetch boxes yourself') + ', hire another ' + (w.role === 'cashier' ? 'cashier' : 'stock clerk') + ', or let things go a bit slower.' };
+  return { by, text: by.length ? by.join(' and ') + ' will ' + job + ' that day.'
+    : 'Nobody else can ' + job + ' that day. ' + (w.role === 'cashier' ? 'Serve customers yourself or hire another cashier.' : 'Fetch boxes yourself or hire another stock clerk.') };
 }
 // Plan a day off (tomorrow by default, up to a week ahead). One planned day off per helper at a time.
 export function scheduleDayOff(s, id, day = firstPlannableDay(s)) {

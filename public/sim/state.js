@@ -97,7 +97,7 @@ export function createState({ seed = Date.now(), progress = null, starter = null
   // Pip, the free starter cashier, is given once per shop. The grant is saved, so reloading cannot farm it.
   const roster = progress?.staff ? progress.staff.map(w => ({ ...w })) : [];
   if (!s.staffGranted) { roster.push({ id: 's0', name: 'Pip', role: 'cashier', trait: 'starter', station: 'register', starter: true, look: 0 }); s.staffGranted = true; }
-  for (const r of roster) placeStaff(s, r);
+  placeRoster(s, roster);
   s.candidates = candidatesFor(rngSeed, s.day, teamOf(s).map(w => w.name));
   // Interview answers asked today (issue #30): kept for today's job seekers only.
   s.interviews = Object.fromEntries(Object.entries(progress?.interviews ?? {}).filter(([id]) => s.candidates.some(c => c.id === id)));
@@ -140,6 +140,40 @@ function validStarter(list) {
 export const layoutForSave = layout => ({ nextId: layout.nextId, fixtures: layout.fixtures.filter(f => !f.fixed).map(({ id, kind, x, z, rot, product, day }) => ({ id, kind, x, z, rot, ...(product != null ? { product } : {}), day })) });
 // Everyone on the team: in the shop today, or having the day off (issue #31).
 export const teamOf = s => [...s.staff.filter(w => w.status !== 'leaving'), ...(s.away ?? [])];
+// Cover a day off without changing anyone's usual assignment. Run this same
+// plan on reload and on a new morning. An older save may have two employees
+// claiming a single checkout after somebody returned from a day off.
+const usualStation = w => w.dayCover ? w.dayCover.from : w.station ?? null;
+export function placeRoster(s, roster) {
+  const stations = ['register', ...s.layout.fixtures.filter(f => f.kind === 'checkout').map(f => f.id)];
+  const taken = new Set(), absent = new Set();
+  const team = roster.map(w => {
+    const station = usualStation(w);
+    const r = { ...w, station: w.role === 'cashier' && stations.includes(station) ? station : null };
+    if (r.dayOff === s.day) absent.add(r.station);
+    else if (r.station) {
+      if (taken.has(r.station)) r.station = null;
+      else taken.add(r.station);
+    }
+    return r;
+  });
+  const available = team.filter(w => w.dayOff !== s.day && w.role === 'cashier');
+  const covers = new Map();
+  for (const station of stations) {
+    if (!absent.has(station) || taken.has(station)) continue;
+    // The main queue cannot advance if only an extra lane is staffed.
+    const cover = available.find(w => !w.station) ??
+      (station === 'register' ? available.find(w => w.station !== 'register') : null);
+    if (!cover) continue;
+    covers.set(cover.id, { from: cover.station });
+    cover.station = station;
+  }
+  for (const r of team) {
+    const w = placeStaff(s, r);
+    if (covers.has(r.id)) w.dayCover = covers.get(r.id);
+  }
+}
+
 // Start of a day: a helper with today off stays home (no body, no jobs); everyone else is at work.
 export function placeStaff(s, r) {
   const rest = restOf(r, s.day);
@@ -220,7 +254,7 @@ export function progressOf(s) {
   return {
     day: s.day, cash: s.banked, owned: [...s.owned], served: s.served, best: s.best, rng: s.rng,
     // A helper on a break is saved at the station they will go back to.
-    staff: [...s.staff.filter(w => w.status !== 'leaving').map(w => ({ ...recordOf(w), station: w.status === 'break' && w.breakFrom && !s.staff.some(o => o !== w && o.status !== 'leaving' && o.station === w.breakFrom) ? w.breakFrom : w.station ?? null, ...restForSave(w, s.closed) })),
+    staff: [...s.staff.filter(w => w.status !== 'leaving').map(w => ({ ...recordOf(w), station: w.status === 'break' && !w.dayCover && w.breakFrom && !s.staff.some(o => o !== w && o.status !== 'leaving' && o.station === w.breakFrom) ? w.breakFrom : usualStation(w), ...restForSave(w, s.closed) })),
       ...(s.away ?? []).map(w => ({ ...recordOf(w), ...restForSave(w) }))],
     rest: { ...s.rest },
     interviews: s.interviews,
