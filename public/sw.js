@@ -3,12 +3,13 @@
 // The PRECACHE block is written by `npm run sw` (scripts/precache.mjs). A unit test fails when it
 // is out of date, so run `npm run sw` after changing any file in public/.
 // BEGIN PRECACHE
-const VERSION = '4b10cbbca70a';
+const VERSION = '642be44bfe15';
 const FILES = [
   '/analytics.js',
   '/art/kingtide/book1-cover.webp',
   '/art/kingtide/tee-print.webp',
-  '/art/shop.webp',
+  '/art/market-portrait.webp',
+  '/art/market.webp',
   '/assets/characters/bob.glb',
   '/assets/characters/fluffy.glb',
   '/assets/characters/grandpa.glb',
@@ -66,14 +67,19 @@ const FILES = [
   '/assets/products/strawberry.glb',
   '/assets/products/tomato.glb',
   '/assets/products/watermelon.glb',
+  '/fonts/lilita-one.woff2',
+  '/fonts/nunito.woff2',
   '/game.css',
   '/game.html',
   '/game.js',
+  '/home.css',
+  '/home.js',
   '/icons/icon-180.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/index.html',
   '/manifest.webmanifest',
+  '/pelly.css',
   '/render/assets.js',
   '/render/decor.js',
   '/render/fast.js',
@@ -121,6 +127,8 @@ const FILES = [
   '/ui/day-end.js',
   '/ui/dom.js',
   '/ui/orders.js',
+  '/ui/pelly-art.js',
+  '/ui/pelly.js',
   '/ui/staff-room.js',
   '/ui/stamps.js',
   '/vendor/babylonjs-7.54.3/babylon.js',

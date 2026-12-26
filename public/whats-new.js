@@ -1,13 +1,12 @@
 // A short "What's new" card, shown once after the game updates (issue #20).
 // New players never see it: there is nothing "new" on your first day.
-export const RELEASE = '0.36.0';
+export const RELEASE = '0.36.1';
 export const WHATS_NEW = {
   title: "What's new in your shop",
   items: [
-    ['🐙', 'Try the Seaside stamp book! From Day 5, after Pelly’s lessons, tap the stamp under your order. Pick a challenge and collect all six sea creatures.'],
-    ['🐠', 'Your shelves and checkouts stay where you put them when you add a fish tank.'],
-    ['🧾', 'Pip now remembers Auto serve from either button. See your own checkout answers and how your team did at closing.'],
-    ['🏖️', 'A free cashier can cover a teammate’s day off. Short shifts can finish without a break.'],
+    ['⚓', 'Pelly has a new look! Tap your guide or open Shop list, then Your guide. Try a hat and a feather colour before you save.'],
+    ['🏝️', 'Continue shows your day and store money on the new home screen. Open My shop to save or load a postcard.'],
+    ['🐙', 'Find the Seaside stamp book under your order from Day 5, after the lessons. Can you collect all six sea creatures?'],
   ],
 };
 export const SEEN_KEY = 'seaside-groceries-seen-release';

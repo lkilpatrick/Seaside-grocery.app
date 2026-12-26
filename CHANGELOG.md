@@ -2,6 +2,13 @@
 
 Every version of Seaside Groceries, newest first. The game shows a short "What's new" card after an update (`public/whats-new.js`).
 
+## 0.36.1 · Pelly’s new look
+
+- **A new welcome.** A painted shop on the pier fits phones and wide screens. Play or continue in one tap, with your day and cash visible. How to play, Math practice and My shop are close by.
+- **Meet Pelly.** Your guide has a matching portrait in lessons, tips and the home guide. Try all five feather colours and hat choices while the shop is paused. Save when you are ready, or cancel. Open Your guide in Shop list even after the lessons end.
+- **Shop postcards.** Older shops and backups show their real status. Picking a different file or closing the window clears the previous import prompt. Erasing a shop keeps practice stickers.
+- **Practice.** A quick double tap counts just once. Switching levels starts a fresh question.
+
 ## 0.36.0 · Seaside stamp book
 
 - **Seaside stamp book.** After the lessons, try a new challenge each day from Day 5. Pick orders, make bargains, solve checkout questions or let the team help. Collect six sea creatures to fill a page.

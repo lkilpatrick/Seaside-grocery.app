@@ -2,12 +2,12 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Google Analytics 4. Google's script loads only on seaside-grocery.app (not on localhost or in automated browser tests). Google signals and ad personalization are off, and ad cookies are denied. -->
 <script>if(/(^|\.)seaside-grocery\.app$/.test(location.hostname)&&!navigator.webdriver){window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments);};gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'granted'});gtag('js',new Date());gtag('config','G-M8YDHBKE8F',{allow_google_signals:false,allow_ad_personalization_signals:false});const s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=G-M8YDHBKE8F';document.head.appendChild(s);}</script>
-<meta name="theme-color" content="#163d46"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icons/icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Seaside"><title>Seaside Groceries</title><link rel="stylesheet" href="/game.css"><link rel="stylesheet" href="/settings.css"></head>
+<meta name="theme-color" content="#163d46"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icons/icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Seaside"><title>Seaside Groceries</title><link rel="stylesheet" href="/game.css"><link rel="stylesheet" href="/settings.css"><link rel="stylesheet" href="/pelly.css"></head>
 <body>
 <canvas id="game" tabindex="0" aria-label="Your seaside shop. In manager view, tap a shelf, the register or a customer."></canvas>
 <div id="loading" role="status"><strong>🌊 Seaside Groceries</strong><span>Opening the shop…</span></div>
 <div id="hud">
-  <div class="brand"><span class="brand-mark">🌊</span><div><strong>SEASIDE</strong><small>GROCERIES · v0.36.0</small></div><a id="home-link" href="/" aria-label="Return to homepage (progress is saved at the end of each day)">Home</a></div>
+  <div class="brand"><span class="brand-mark">🌊</span><div><strong>SEASIDE</strong><small>GROCERIES · v0.36.1</small></div><a id="home-link" href="/" aria-label="Return to homepage (progress is saved at the end of each day)">Home</a></div>
   <div class="stats"><div><small>STORE MONEY</small><strong id="money">$100.00</strong></div><div class="tipjar"><small>TIP JAR 🪙</small><strong id="tips">$0.00</strong></div><div><small>DAY <span id="day">1</span> · GOAL <span id="goal">4</span></small><strong><span id="sales">0</span> served</strong><button id="rating-btn" type="button" aria-label="Shop rating"></button></div><button id="settings-open" type="button" aria-label="Settings">⚙</button><button id="sound" aria-label="Toggle sound" aria-pressed="true" title="Toggle sound">♪</button></div>
 </div>
 <aside id="order-card"><div class="order-top"><span id="mood" aria-hidden="true">😀</span><span id="patience-label"></span><span id="customer-name">Customer order</span><span id="streak" hidden></span></div><div class="patience" title="Customer patience. Serve them quickly for a bigger tip!"><i id="patience-bar"></i></div><div id="order-list"></div><div class="basket-row"><span id="basket">Basket: empty</span><span id="queue-count" aria-live="polite"></span><button id="undo" disabled>Undo</button></div>
@@ -20,7 +20,39 @@
 <dialog class="shop-dialog" id="shop-dialog" aria-labelledby="shop-list-title"><h2 id="shop-list-title">Shop list</h2><div id="shop-list-items"></div><form method="dialog"><button>Back to the shop</button></form></dialog>
 <div id="possess-chip" role="status" hidden></div>
 <div id="mgr-bar" aria-label="Manager controls"><button id="center-view" type="button" aria-label="Center the camera"><b>⌖</b> Center</button><button id="pause" type="button" aria-pressed="false"><b>⏸</b> Pause</button><button id="manager-list" type="button"><b>☷</b> Shop list</button><button id="staff-btn" type="button"><b>👥</b> Staff (1)</button><button id="order-btn" type="button"><b>📦</b> Order</button><button id="build-btn" type="button"><b>🔨</b> Build</button></div>
-<div id="guide" role="status" hidden><button id="guide-face" type="button" aria-label="Your guide. Tap to change how they look."><span class="beak"></span><span class="hat"></span></button><p><strong id="guide-name"></strong> <span id="guide-text"></span></p></div>
+<div id="guide" hidden>
+  <button id="guide-face" type="button" aria-label="Customize your guide" aria-haspopup="dialog"></button>
+  <p role="status"><strong id="guide-name"></strong> <span id="guide-text"></span></p>
+</div>
+<dialog id="guide-editor" aria-labelledby="guide-editor-title">
+  <form>
+    <div class="guide-seascape"><div class="guide-preview" aria-hidden="true"></div></div>
+    <div class="guide-dressing">
+      <h2 id="guide-editor-title" tabindex="-1" autofocus>Your guide</h2>
+      <label for="guide-name-input">Guide name</label>
+      <input id="guide-name-input" name="guide-name" maxlength="12" autocomplete="off" aria-describedby="guide-error">
+      <p id="guide-error" class="guide-error" role="alert"></p>
+      <h3 id="feather-label">Feathers</h3>
+      <div role="group" aria-labelledby="feather-label" data-choice="color"></div>
+      <h3 id="hat-label">Hat</h3>
+      <div role="group" aria-labelledby="hat-label" data-choice="hat"></div>
+      <div class="guide-buttons">
+        <button type="button" class="guide-cancel">Cancel</button>
+        <button type="submit" class="guide-save">Save</button>
+      </div>
+      <details>
+        <summary>Lesson options</summary>
+        <button type="button" class="guide-skip">Turn the guide off</button>
+        <button type="button" class="guide-replay">Start the lessons again</button>
+        <div class="guide-confirm" hidden>
+          <p>This also saves your guide’s new look. You can change lessons again in Shop list.</p>
+          <button type="button" class="guide-keep">Keep lessons as they are</button>
+          <button type="button" class="guide-accept"></button>
+        </div>
+      </details>
+    </div>
+  </form>
+</dialog>
 <div id="build-chip" role="status" hidden>🔨 Building: time is paused</div>
 <div id="build-bar" role="region" aria-label="Build mode" hidden><div class="build-top"><strong>🔨 Build</strong><span id="build-cash"></span><button id="build-undo" type="button">↶ Undo</button><button id="build-done" type="button">✓ Done</button></div><div id="build-catalog"></div><select id="build-fixture" aria-label="Choose a fixture"></select><div id="build-products" hidden></div><p id="build-status" role="status"></p><p id="build-tip" class="build-tip"></p><div id="build-actions"></div></div>
 <section id="select-card" hidden aria-live="polite"><div class="sel-body"><strong id="sel-title"></strong><p id="sel-text"></p><p id="sel-note" hidden></p></div><div id="sel-actions"></div></section>

@@ -39,7 +39,7 @@ export function setupSettings(onChange = () => {}) {
   let shopFile = null;
   try { shopFile = setupShopFile(dialog.querySelector('.settings-shop'), { onLoaded: () => setTimeout(() => location.reload(), 600) }); } catch (_) {}
   button.onclick = () => { shopFile?.refresh(); dialog.showModal(); onChange(read()); };
-  dialog.onclose = () => onChange(read());
+  dialog.onclose = () => { shopFile?.cancelImport(); onChange(read()); };
   window.addEventListener('storage', event => { if (event.key === SETTINGS_KEY) apply(read()); });
   apply(read());
   return { dialog, toggleMute: () => { const settings = read(); apply({ ...settings, mute: !settings.mute }, true); } };

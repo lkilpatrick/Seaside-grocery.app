@@ -1,0 +1,19 @@
+/* A small nod as a new lesson starts. Compact hints and reduced motion stay still. */
+.pelican { display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.pelican-smile { visibility: hidden; }
+@media (hover: hover) {
+  #guide-face:hover .pelican-eye, .guide-preview:hover .pelican-eye { visibility: hidden; }
+  #guide-face:hover .pelican-smile, .guide-preview:hover .pelican-smile { visibility: visible; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not([data-setting-motion]) :is(#guide-face, .guide-preview, .hello) .pelican-eye {
+    transform-origin: 81px 76px;
+    animation: pelly-blink 5s ease-in-out infinite;
+  }
+  body:not([data-setting-motion]) :is(#guide-face, .guide-preview, .hello) .pelican-head {
+    transform-origin: 69px 115px;
+    animation: pelly-nod .55s ease-out;
+  }
+}
+@keyframes pelly-blink { 0%, 78%, 82%, 100% { transform: scaleY(1); } 80% { transform: scaleY(.08); } }
+@keyframes pelly-nod { 0% { transform: rotate(-6deg); } 45% { transform: rotate(7deg); } 100% { transform: rotate(0); } }
