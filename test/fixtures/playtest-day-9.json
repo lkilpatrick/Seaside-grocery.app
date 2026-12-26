@@ -1,0 +1,532 @@
+{
+  "day": 9,
+  "cash": 18149,
+  "owned": [],
+  "served": 66,
+  "best": 1,
+  "rng": 543227674,
+  "shopSeed": 1916298011,
+  "staff": [
+    {
+      "id": "s1",
+      "name": "Juno",
+      "role": "clerk",
+      "trait": "steady",
+      "station": null,
+      "starter": false,
+      "look": 3560798950,
+      "pay": "weekly",
+      "hiredDay": 2,
+      "owed": 0,
+      "energy": 100,
+      "mood": 62,
+      "daysWorked": 5,
+      "dayOff": 9,
+      "graceUntil": 3,
+      "warnings": []
+    },
+    {
+      "id": "s2",
+      "name": "Marlo",
+      "role": "cashier",
+      "trait": "friendly",
+      "station": "checkout8",
+      "starter": false,
+      "look": 3640594051,
+      "pay": "monthly",
+      "hiredDay": 5,
+      "owed": 436,
+      "energy": 100,
+      "mood": 64,
+      "daysWorked": 2,
+      "dayOff": null,
+      "graceUntil": 6,
+      "warnings": []
+    },
+    {
+      "id": "s0",
+      "name": "Pip",
+      "role": "cashier",
+      "trait": "starter",
+      "station": "register",
+      "starter": true,
+      "look": 0,
+      "energy": 100,
+      "mood": 55,
+      "daysWorked": 2,
+      "dayOff": null,
+      "graceUntil": 2,
+      "warnings": []
+    },
+    {
+      "id": "s3",
+      "name": "Cleo",
+      "role": "clerk",
+      "trait": "speedy",
+      "station": null,
+      "starter": false,
+      "look": 3913172936,
+      "pay": "monthly",
+      "hiredDay": 8,
+      "owed": 72,
+      "energy": 100,
+      "mood": 80,
+      "daysWorked": 0,
+      "dayOff": null,
+      "graceUntil": 9,
+      "warnings": []
+    }
+  ],
+  "rest": {
+    "autoBreaks": true,
+    "autoDaysOff": true
+  },
+  "interviews": {},
+  "staffGranted": true,
+  "autoServe": true,
+  "nextStaffId": 4,
+  "stock": {
+    "empty": [
+      "shelf1-l0-w0",
+      "shelf7-l0-e2",
+      "shelf7-l0-w0",
+      "shelf1-l0-e0",
+      "shelf7-l0-w2",
+      "shelf7-l1-w2",
+      "shelf7-l1-w1",
+      "shelf1-l0-e1",
+      "shelf1-l1-w0",
+      "shelf7-l1-e0",
+      "shelf1-l0-e2",
+      "shelf1-l0-w1",
+      "shelf0-l0-e0",
+      "shelf0-l0-e2",
+      "shelf2-l1-w0",
+      "shelf2-l1-w1",
+      "shelf1-l1-w1",
+      "shelf2-l0-e2",
+      "shelf7-l0-w1",
+      "shelf7-l0-e0",
+      "shelf1-l0-w2",
+      "shelf0-l1-w0",
+      "shelf0-l1-w1",
+      "shelf7-l0-e1"
+    ],
+    "storeroom": {
+      "apples": 0,
+      "bread": 14,
+      "milk": 10,
+      "bananas": 15,
+      "peas": 0,
+      "tshirt": 0,
+      "icecream": 0,
+      "sunscreen": 20,
+      "fish": 0,
+      "book": 0,
+      "carrots": 0,
+      "tomatoes": 0,
+      "strawberries": 0,
+      "lemons": 0,
+      "pineapple": 0,
+      "watermelon": 0,
+      "croissants": 0,
+      "donuts": 0,
+      "cupcakes": 0,
+      "cookies": 0,
+      "cheese": 0,
+      "eggs": 0,
+      "soda": 0,
+      "honey": 0,
+      "coconut": 0,
+      "mussels": 0
+    },
+    "sold": 217
+  },
+  "prices": {
+    "bananas": 200
+  },
+  "wagesDue": 0,
+  "guide": {
+    "done": [
+      "look",
+      "shelf",
+      "help",
+      "serve",
+      "auto",
+      "possess",
+      "return",
+      "closeDay",
+      "hire",
+      "restock",
+      "order",
+      "build",
+      "profit",
+      "expand",
+      "rating"
+    ],
+    "paid": [],
+    "skipped": false,
+    "name": "Pelly",
+    "color": "#f4f1ea",
+    "hat": "captain"
+  },
+  "reputation": 96,
+  "lastReport": {
+    "day": 8,
+    "score": 100,
+    "repAfter": 96,
+    "part": {
+      "found": 1,
+      "wait": 1,
+      "price": 1,
+      "service": 1
+    }
+  },
+  "paidDays": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "lastRescueDay": -99,
+  "plots": [
+    "annex"
+  ],
+  "orders": [
+    {
+      "id": "PO-006",
+      "ref": null,
+      "auto": true,
+      "day": 6,
+      "status": "delivered",
+      "cost": 2640,
+      "refunded": 0,
+      "dueIn": 0,
+      "lines": [
+        {
+          "product": 7,
+          "cases": 2,
+          "units": 8,
+          "delivered": 8,
+          "unitCost": 330
+        }
+      ]
+    },
+    {
+      "id": "PO-007",
+      "ref": null,
+      "auto": true,
+      "day": 6,
+      "status": "delivered",
+      "cost": 1140,
+      "refunded": 0,
+      "dueIn": 0,
+      "lines": [
+        {
+          "product": 3,
+          "cases": 2,
+          "units": 12,
+          "delivered": 12,
+          "unitCost": 95
+        }
+      ]
+    },
+    {
+      "id": "PO-008",
+      "ref": null,
+      "auto": true,
+      "day": 6,
+      "status": "delivered",
+      "cost": 2640,
+      "refunded": 0,
+      "dueIn": 0,
+      "lines": [
+        {
+          "product": 7,
+          "cases": 2,
+          "units": 8,
+          "delivered": 8,
+          "unitCost": 330
+        }
+      ]
+    },
+    {
+      "id": "PO-009",
+      "ref": null,
+      "auto": true,
+      "day": 6,
+      "status": "delivered",
+      "cost": 2280,
+      "refunded": 0,
+      "dueIn": 0,
+      "lines": [
+        {
+          "product": 2,
+          "cases": 2,
+          "units": 12,
+          "delivered": 12,
+          "unitCost": 190
+        }
+      ]
+    },
+    {
+      "id": "PO-010",
+      "ref": null,
+      "auto": true,
+      "day": 6,
+      "status": "delivered",
+      "cost": 1680,
+      "refunded": 0,
+      "dueIn": 0,
+      "lines": [
+        {
+          "product": 1,
+          "cases": 2,
+          "units": 12,
+          "delivered": 12,
+          "unitCost": 140
+        }
+      ]
+    },
+    {
+      "id": "PO-011",
+      "ref": null,
+      "auto": true,
+      "day": 6,
+      "status": "delivered",
+      "cost": 2640,
+      "refunded": 0,
+      "dueIn": 0,
+      "lines": [
+        {
+          "product": 7,
+          "cases": 2,
+          "units": 8,
+          "delivered": 8,
+          "unitCost": 330
+        }
+      ]
+    },
+    {
+      "id": "PO-012",
+      "ref": null,
+      "auto": true,
+      "day": 7,
+      "status": "delivered",
+      "cost": 1140,
+      "refunded": 0,
+      "dueIn": 0,
+      "lines": [
+        {
+          "product": 3,
+          "cases": 2,
+          "units": 12,
+          "delivered": 12,
+          "unitCost": 95
+        }
+      ]
+    },
+    {
+      "id": "PO-013",
+      "ref": null,
+      "auto": true,
+      "day": 7,
+      "status": "delivered",
+      "cost": 1680,
+      "refunded": 0,
+      "dueIn": 0,
+      "lines": [
+        {
+          "product": 1,
+          "cases": 2,
+          "units": 12,
+          "delivered": 12,
+          "unitCost": 140
+        }
+      ]
+    },
+    {
+      "id": "PO-014",
+      "ref": null,
+      "auto": true,
+      "day": 8,
+      "status": "delivered",
+      "cost": 2280,
+      "refunded": 0,
+      "dueIn": 0,
+      "lines": [
+        {
+          "product": 2,
+          "cases": 2,
+          "units": 12,
+          "delivered": 12,
+          "unitCost": 190
+        }
+      ]
+    },
+    {
+      "id": "PO-015",
+      "ref": null,
+      "auto": true,
+      "day": 8,
+      "status": "delivered",
+      "cost": 2640,
+      "refunded": 0,
+      "dueIn": 0,
+      "lines": [
+        {
+          "product": 7,
+          "cases": 2,
+          "units": 8,
+          "delivered": 8,
+          "unitCost": 330
+        }
+      ]
+    },
+    {
+      "id": "PO-016",
+      "ref": null,
+      "auto": true,
+      "day": 8,
+      "status": "delivered",
+      "cost": 1140,
+      "refunded": 0,
+      "dueIn": 0,
+      "lines": [
+        {
+          "product": 3,
+          "cases": 2,
+          "units": 12,
+          "delivered": 12,
+          "unitCost": 95
+        }
+      ]
+    },
+    {
+      "id": "PO-017",
+      "ref": null,
+      "auto": true,
+      "day": 8,
+      "status": "delivered",
+      "cost": 2640,
+      "refunded": 0,
+      "dueIn": 0,
+      "lines": [
+        {
+          "product": 7,
+          "cases": 2,
+          "units": 8,
+          "delivered": 8,
+          "unitCost": 330
+        }
+      ]
+    },
+    {
+      "id": "PO-018",
+      "ref": null,
+      "auto": true,
+      "day": 8,
+      "status": "ordered",
+      "cost": 2280,
+      "refunded": 0,
+      "dueIn": 6.2,
+      "lines": [
+        {
+          "product": 2,
+          "cases": 2,
+          "units": 12,
+          "delivered": 0,
+          "unitCost": 190
+        }
+      ]
+    }
+  ],
+  "nextOrder": 19,
+  "autoOrder": {
+    "reserve": 2000,
+    "skus": {
+      "bread": {
+        "on": true,
+        "threshold": 12,
+        "cases": 2
+      },
+      "milk": {
+        "on": true,
+        "threshold": 12,
+        "cases": 2
+      },
+      "bananas": {
+        "on": true,
+        "threshold": 12,
+        "cases": 2
+      },
+      "sunscreen": {
+        "on": true,
+        "threshold": 12,
+        "cases": 2
+      }
+    }
+  },
+  "totalSupplies": 36540,
+  "layout": {
+    "nextId": 9,
+    "fixtures": [
+      {
+        "id": "shelf0",
+        "kind": "shelf",
+        "x": -5,
+        "z": 0,
+        "rot": 0,
+        "product": 2,
+        "day": 0
+      },
+      {
+        "id": "shelf1",
+        "kind": "shelf",
+        "x": -5,
+        "z": 3.6,
+        "rot": 0,
+        "product": 1,
+        "day": 0
+      },
+      {
+        "id": "shelf2",
+        "kind": "shelf",
+        "x": -1,
+        "z": 0,
+        "rot": 0,
+        "product": 3,
+        "day": 0
+      },
+      {
+        "id": "decor6",
+        "kind": "plant",
+        "x": 5.5,
+        "z": 4.5,
+        "rot": 0,
+        "day": 3
+      },
+      {
+        "id": "shelf7",
+        "kind": "shelf",
+        "x": 10.5,
+        "z": 2,
+        "rot": 0,
+        "product": 7,
+        "day": 4
+      },
+      {
+        "id": "checkout8",
+        "kind": "checkout",
+        "x": 10.5,
+        "z": -2,
+        "rot": 0,
+        "day": 7
+      }
+    ]
+  }
+}

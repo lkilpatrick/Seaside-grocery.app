@@ -32,7 +32,7 @@ The game is a static site in `public/`, with no build step.
 - `public/render/`: scene modules (walls, the outside, decor, people, sky, the drawn look, models).
 - `public/vendor/`: Babylon.js 7.54.3, and `public/sw.js`: the offline cache.
 - `public/ui/`: game screens (build mode, ordering stock, the staff room, the end of day).
-- `docs/`: [architecture](docs/architecture.md), [saves](docs/saves.md), [art assets](docs/assets.md) and [release checks](docs/release.md).
+- `docs/`: [architecture](docs/architecture.md), [saves](docs/saves.md), [art assets](docs/assets.md) [release checks](docs/release.md) and the [30-day playtest](docs/playtest/README.md).
 
 ## Tests
 
