@@ -40,7 +40,10 @@ function renderMoneyStory(s){
   if(s.owedLater>0)msg.textContent+=' The team has earned '+money(s.owedLater)+' that will be paid on their paydays.';
   story.append(msg);
   // How the team feels (issue #31): warnings with what to do, and anyone who decided to leave.
-  for(const n of s.staffNotes||[]){const d=el('p','advice team-note',WARNINGS[n.kind].icon+' '+n.name+': “'+WARNINGS[n.kind].say+'” '+WARNINGS[n.kind].fix);story.append(d);}
+  for(const n of s.staffNotes||[]){
+    if(n.kind==='dayOff'&&s.autoDayOff?.id===n.id)continue;
+    const d=el('p','advice team-note',WARNINGS[n.kind].icon+' '+n.name+': “'+WARNINGS[n.kind].say+'” '+WARNINGS[n.kind].fix);story.append(d);
+  }
   for(const q of s.quits||[])story.append(el('p','advice team-note quit','👋 '+q.name+' decided to leave: they worked too many tiring days without breaks or a day off. Their pay is all settled. Next time, give helpers a break each day and a day off every week, and they will stay happy.'));
   if(s.autoDayOff)story.append(el('p','advice team-note','🏖️ '+s.autoDayOff.name+' has tomorrow off to rest.'));
   const det=document.createElement('details');det.className='money-details';const sum=document.createElement('summary');sum.textContent='Grown-up details';det.append(sum);

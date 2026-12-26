@@ -434,3 +434,27 @@ test('a legacy double booking is repaired and manual reassignment survives a ret
   assert.equal(registerWorker(s).id, 's1');
   assert.equal(pip(s).station, null);
 });
+
+test('a month of fast shifts with both schedules enabled keeps helpers happy', () => {
+  const s = shop({ rest: { autoBreaks: true, autoDaysOff: true } }, [
+    { id:'s0', name:'Pip', role:'cashier', trait:'starter', station:'register', starter:true, ...rested },
+    { id:'s1', name:'Marlo', role:'cashier', trait:'steady', station:null, ...rested },
+    { id:'s2', name:'Cleo', role:'clerk', trait:'strong', station:null, ...rested },
+    { id:'s3', name:'Juno', role:'clerk', trait:'speedy', station:null, ...rested },
+  ]);
+  for (let day = 0; day < 30; day++) {
+    const { quits, staffNotes } = summaryOf(workDay(s, { seconds: 85 + day % 5 * 7 }));
+    assert.deepEqual(quits, []);
+    assert.ok(!staffNotes.some(note => note.kind === 'leaving'));
+    assert.ok(registerWorker(s), 'the main register always has cover');
+    assert.ok([...s.staff, ...s.away].every(w => w.mood >= 70), 'happy team on shift ' + day);
+  }
+});
+
+test('Pip can be unhappy but never threatens to leave', () => {
+  const s = shop();
+  pip(s).mood = 15;
+  const { staffNotes } = summaryOf(workDay(s));
+  assert.ok(pip(s).mood < 15, 'a long shift without a break still costs happiness');
+  assert.ok(!staffNotes.some(note => note.kind === 'leaving'));
+});

@@ -176,9 +176,15 @@ export function closeDay(s) {
   s.closed = true; s.day++;
   // Plan days off for me: the helper who has worked the longest gets tomorrow off (one at a time).
   if (s.rest.autoDaysOff && !teamOf(s).some(w => w.dayOff === s.day)) {
-    const tired = teamOf(s).filter(w => w.dayOff == null && w.daysWorked >= DAYS_IN_A_ROW - 1)
-      .sort((a, b) => b.daysWorked - a.daysWorked || a.mood - b.mood || String(a.id).localeCompare(String(b.id)))[0];
-    if (tired) { tired.dayOff = s.day; summary.autoDayOff = { id: tired.id, name: tired.name, day: s.day }; }
+    const line = teamOf(s).filter(w => w.dayOff == null && w.daysWorked > 0)
+      .sort((a, b) => b.daysWorked - a.daysWorked || a.mood - b.mood || String(a.id).localeCompare(String(b.id)));
+    // Stagger days off when several people started together. If we wait
+    // another day, the last person in line may have to work a seventh day.
+    const tired = line[0];
+    if (tired && (tired.daysWorked >= DAYS_IN_A_ROW - 1 || line.some((w, i) => w.daysWorked + i >= DAYS_IN_A_ROW))) {
+      tired.dayOff = s.day;
+      summary.autoDayOff = { id: tired.id, name: tired.name, day: s.day };
+    }
   }
   s.banked = s.cash;
   // Boxes still being carried go back to the storeroom, then stock is banked like money.
