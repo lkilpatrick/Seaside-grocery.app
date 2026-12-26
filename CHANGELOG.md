@@ -4,6 +4,9 @@ Every version of Seaside Groceries, newest first. The game shows a short "What's
 
 ## 0.36.1 · Pelly’s new look
 
+- **Menus on phones and tablets.** Use × to close a menu, even after scrolling. Find the team and shelves in Shop list. Keep the checkout keypad, order total and walking controls in reach when you turn the screen. Hide a day report and open it again before starting tomorrow.
+- **Extra checkouts.** Select Checkout 2 or 3 to see who’s serving, assign a free cashier or open Staff. The same numbers appear in Build and Shop list.
+- **Stock orders.** Drafts keep the boxes you can still order and explain what changed after you sell a shelf. Suggestions stop when the delivery van is full.
 - **Easier building.** See every fixture at once. Swipe through shelf groceries or use the arrows. Turn, Place and Cancel stay in reach on a sideways phone.
 - **A steadier walk.** Customers and staff turn to face their path. Children take slower, longer steps and step aside when a grown-up turns back.
 - **Day 1 shopping.** Sam asks for the missing item by name. Tap the shelf shortcut to help, or let Sam find the rest.

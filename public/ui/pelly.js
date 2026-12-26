@@ -91,6 +91,7 @@ export function createGuideEditor({ guide, apply, changeLessons }) {
   };
   form.onsubmit = e => { e.preventDefault(); if (save()) dialog.close(); };
   dialog.querySelector('.guide-cancel').onclick = () => dialog.close();
+  dialog.querySelector('.menu-close').onclick = () => dialog.close();
   function showConfirm(action) {
     confirmation.hidden = !action;
     skip.hidden = !!action || guide.skipped;

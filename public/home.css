@@ -216,7 +216,8 @@ footer button:hover { color: var(--ink); }
 }
 @media (min-aspect-ratio: 1.001/1) and (max-height: 595px) {
   :root { --menu-height: 108px; }
-  .shore { height: max(300px, 40vw, 100svh - var(--menu-height)); }
+  .shore { height: clamp(236px, max(40vw, 100svh - var(--menu-height)), 100svh - 66px); }
+  h1 { font-size: min(10vw, 21svh); }
   .welcome { top: 46%; }
   #settings-open { right: 12px; top: 8px; padding: 0; width: 44px; }
   #settings-open span { display: none; }
@@ -226,6 +227,11 @@ footer button:hover { color: var(--ink); }
   .dock button { flex-direction: row; font-size: max(.95rem, 2.25vw); }
   .menu-icon { width: 41px; }
   footer { min-height: 46px; padding-bottom: 2px; }
+}
+@media (orientation: landscape) and (max-height: 400px) {
+  .start { gap: 7px; margin-top: 3.2vw; }
+  .dock button { min-height: 52px; }
+  .shore img { object-position: 50% 51%; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
@@ -246,6 +252,7 @@ dialog {
   box-shadow: 0 6px var(--ink), 0 14px 42px #0a35464d;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-padding: 84px 0 12px;
   --pad: clamp(16px, 4vw, 28px);
 }
 dialog::backdrop { background: #072d41a3; }
@@ -272,6 +279,11 @@ dialog h3 { line-height: 1.2; font-size: 1.09em; font-weight: 950; }
   flex: none;
 }
 .close:hover { background: #e5dec9; }
+@media (max-height: 480px) {
+  .panel-top { padding-block: 5px; }
+  .panel-top h2 { font-size: 1.4em; }
+  dialog { scroll-padding-top: 62px; }
+}
 .panel-body { padding: 18px var(--pad) var(--pad); }
 .panel-body > :not(:first-child, :empty), details > :is(h3, p) { margin-top: 14px; }
 .panel-body h3 + p { margin-top: 5px; }
@@ -297,6 +309,7 @@ details[open] { padding-bottom: 12px; }
 summary, .text-button, #how details a { font-weight: 900; color: var(--teal); padding: 12px 0; cursor: pointer; }
 summary:hover, .text-button:hover { text-decoration: underline; }
 #how details a { display: block; }
+#about details a { display:inline-flex; align-items:center; min-height:44px; }
 .action, #practice-levels button {
   background: var(--teal);
   color: white;

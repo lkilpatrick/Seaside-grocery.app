@@ -30,10 +30,20 @@ function endDay(){
   for(const ps of s.payslips||[]){const w=workerById(S,ps.id);const m=w&&people.get(w.walker);if(m)say(m,'💰 Payday!');}
   for(const [k,v] of checkoutRows(s)){const row=document.createElement('div');row.className='receipt-line';const a=document.createElement('span');a.textContent=k;const b=document.createElement('strong');b.textContent=v;row.append(a,b);$('day-stats').append(row);}
   persist();renderShop();$('next-day').textContent='Open Day '+S.day+' ▶';
+  $('day-panel').classList.remove('summary');
+  $('report-actions').hidden=true;
   $('day-panel').hidden=false;
   $('day-panel').querySelector('article').scrollTop=0;
   chime([523,659,784,659,1047],'triangle',.16);confetti(80);refresh();
 }
+// Closing the report must leave the store closed. Only Open Day starts the clock.
+function toggleReport(){
+  const panel=$('day-panel'), compact=panel.classList.toggle('summary');
+  $('report-actions').hidden=!compact;
+  panel.querySelector('article').scrollTop=0;
+  (compact?$('report-reopen'):$('day-title')).focus({preventScroll:true});
+}
+$('report-reopen').onclick=toggleReport;
 // The day's money story: three big rows for kids, the full report for grown-ups.
 function renderMoneyStory(s){
   const box=$('day-stats'),moneyIn=s.earn+s.tips+(s.guide??0),moneyOut=s.supplies+s.wages+s.building+s.upgrades,left=moneyIn-moneyOut;
@@ -93,5 +103,5 @@ function startDay(){
   toast('Day '+S.day+': serve '+dayGoal(S)+' customers!',2200);if(!touchMode.matches)canvas.focus({preventScroll:true});
 }
 $('next-day').onclick=startDay;
-return {endDay};
+return {endDay,toggleReport};
 }

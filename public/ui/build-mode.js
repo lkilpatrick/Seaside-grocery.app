@@ -114,17 +114,16 @@ function renderBuild(){
   if(!building)return;
   $('build-balance').textContent=money(S.cash);
   $('build-undo').disabled=!S.building?.undo.length;
-  const placing=!!tool&&!(FIXTURE_KINDS[tool.kind].needsProduct&&tool.product==null);
+  // Page through the groceries from the first tap, before a product is chosen.
+  const placing=!!tool;
+  $('build-bar').classList.toggle('editing',!!buildSel&&!tool);
   document.body.toggleAttribute('data-placing',placing);
   renderChoices(placing);
   const fixtureSelect=$('build-fixture');
   fixtureSelect.hidden=!!tool;
   fixtureSelect.replaceChildren(new Option('Choose a fixture',''));
-  const labels=new Map();
   for(const f of S.layout.fixtures)if(!FIXTURE_KINDS[f.kind].fixed){
-    const label=f.product!=null?products[f.product].name:FIXTURE_KINDS[f.kind].name;
-    const count=(labels.get(label)||0)+1;labels.set(label,count);
-    fixtureSelect.add(new Option(count>1?label+' '+count:label,f.id));
+    fixtureSelect.add(new Option(deps.fixtureLabel(f),f.id));
   }
   fixtureSelect.value=buildSel??'';
   const st=$('build-status'),acts=$('build-actions');acts.replaceChildren();st.className='';
@@ -133,7 +132,7 @@ function renderBuild(){
   if(tool){
     const kind=FIXTURE_KINDS[tool.kind],chk=showGhost();
     if(kind.needsProduct&&tool.product==null)st.textContent='What will this shelf sell? Choose a grocery above.';
-    else if(tool.x==null)st.textContent=(tool.mode==='move'?'Tap where the ':'Tap the floor where the ')+kind.name.toLowerCase()+' should go. You can use the arrow keys.';
+    else if(tool.x==null)st.textContent=(tool.mode==='move'?'Tap where the ':'Tap the floor where the ')+kind.name.toLowerCase()+' should go.'+keyHint(' You can use the arrow keys.');
     else if(chk.ok){st.textContent='✓ Fits here'+(chk.cost?' · '+money(chk.cost):' · moving is free');st.className='good';}
     else{st.textContent='✕ '+chk.reason;st.className='bad';}
     $('build-tip').textContent=tool.x==null||(kind.needsProduct&&tool.product==null)?'':chk?.ok?(tool.locked?'Tap the same spot again'+keyHint(', or press Enter,')+' to '+(tool.mode==='move'?'move it here.':'place it.'):'Tap to choose this spot.'):'';
@@ -144,12 +143,12 @@ function renderBuild(){
     const f=S.layout.fixtures.find(x=>x.id===buildSel);
     if(!f){buildSel=null;renderBuild();return;}
     const kind=FIXTURE_KINDS[f.kind],st2=f.kind==='shelf'?stockOf(S,f.id):null,refund=Cmd.refundFor(S,f);
-    st.textContent=kind.emoji+' '+kind.name+(f.kind==='shelf'?' · '+products[f.product].name+' · '+st2.onShelf+' on it':'')+(f.day===S.day?' · built today':'');
-    btn('✥ Move',()=>{tool={mode:'move',id:f.id,kind:f.kind,product:f.product,rot:f.rot,x:f.x,z:f.z};buildSel=null;showGhost();renderBuild();},{primary:true});
-    btn('⟳ Turn',()=>{const r=run('moveFixture',f.id,{rot:f.rot===90?0:90});if(!r.ok){toast(r.reason);tone(false);setBuildStatus(r.reason);}});
+    st.textContent=kind.emoji+' '+(f.kind==='shelf'?kind.name:deps.fixtureLabel(f))+(f.kind==='shelf'?' · '+deps.fixtureLabel(f)+' · '+st2.onShelf+' on it':'')+(f.day===S.day?' · built today':'');
+    btn('✥ Move',()=>{sellConfirm=null;tool={mode:'move',id:f.id,kind:f.kind,product:f.product,rot:f.rot,x:f.x,z:f.z};buildSel=null;showGhost();renderBuild();},{primary:true});
+    btn('⟳ Turn',()=>{sellConfirm=null;const r=run('moveFixture',f.id,{rot:f.rot===90?0:90});if(!r.ok){toast(r.reason);tone(false);setBuildStatus(r.reason);}});
     btn(sellConfirm===f.id?'Tap again: sell for '+money(refund):'Sell · '+money(refund)+' back',()=>{if(sellConfirm!==f.id){sellConfirm=f.id;renderBuild();return;}sellConfirm=null;const r=run('sellFixture',f.id);if(r.ok)buildSel=null;renderBuild();if(!r.ok){setBuildStatus(r.reason);tone(false);}},{cls:sellConfirm===f.id?'confirm':'bye'});
-    btn('Close',()=>{buildSel=null;sellConfirm=null;renderBuild();});
-  }else st.textContent='Choose something to build, or tap a shelf or decoration to move it.'+(PLOT_IDS.some(id=>!S.layout.plots.includes(id))?' Want more room? Press Done, then tap a For sale plot outside the shop.':'');
+    btn('Back',()=>{buildSel=null;sellConfirm=null;renderBuild();$('build-fixture').focus({preventScroll:true});});
+  }else st.textContent='Tap a fixture to move it.'+(PLOT_IDS.some(id=>!S.layout.plots.includes(id))?' For more space, tap Done and choose a For sale plot.':'');
 }
 // Keyboard hints only where there is a keyboard and mouse.
 const keyHint=s=>matchMedia('(pointer: fine)').matches?s:'';
@@ -192,7 +191,7 @@ function exitBuild(){
   run('endBuild');building=false;tool=null;buildSel=null;showGhost();
   delete document.body.dataset.build;document.body.removeAttribute('data-placing');footprint.setEnabled(false);$('build-bar').hidden=true;$('build-chip').hidden=true;showGridOverlay(false);
   if($('day-panel').hidden&&$('staff-panel').hidden&&$('order-panel').hidden)simClock.paused=false;
-  persist();refresh();
+  persist();refresh();$('build-btn').focus({preventScroll:true});
 }
 $('build-btn').onclick=enterBuild;$('build-done').onclick=exitBuild;$('build-undo').onclick=()=>{const r=run('undoBuild');if(!r.ok)toast(r.reason);};
 return {snapTool,showGhost,renderBuild,turnTool,setBuildStatus,placeTool,buildTapAt,buildHover,exitBuild,get building(){return building;},set building(v){building=v;},get tool(){return tool;},set tool(v){tool=v;},get buildSel(){return buildSel;},set buildSel(v){buildSel=v;},get sellConfirm(){return sellConfirm;},set sellConfirm(v){sellConfirm=v;}};
