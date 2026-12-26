@@ -110,6 +110,7 @@ test('character roles point at fitted people with the required clips and palette
     assert.ok(model.bounds[1] >= 1.65 && model.bounds[1] <= 1.9, id);
     assert.deepEqual(model.offset, [0, 0, 0]);
     for (const role of ['idle', 'walk', 'carryWalk', 'serve', 'wave']) assert.ok(model.animations[role], id + ' ' + role);
+    if (shoppers.includes(id)) assert.equal(model.animations.kidWalk, 'Walk_Kid', id + ' child stride');
   }
 });
 

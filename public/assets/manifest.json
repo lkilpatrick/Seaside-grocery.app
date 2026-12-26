@@ -311,7 +311,8 @@
         "carryWalk": "Walk_Carry",
         "carry": "Carry",
         "serve": "Serve",
-        "wave": "Wave"
+        "wave": "Wave",
+        "kidWalk": "Walk_Kid"
       }
     },
     "character.twintails": {
@@ -375,7 +376,8 @@
         "carryWalk": "Walk_Carry",
         "carry": "Carry",
         "serve": "Serve",
-        "wave": "Wave"
+        "wave": "Wave",
+        "kidWalk": "Walk_Kid"
       }
     },
     "character.bob": {
@@ -435,7 +437,8 @@
         "carryWalk": "Walk_Carry",
         "carry": "Carry",
         "serve": "Serve",
-        "wave": "Wave"
+        "wave": "Wave",
+        "kidWalk": "Walk_Kid"
       }
     },
     "character.spiky": {
@@ -496,7 +499,8 @@
         "carryWalk": "Walk_Carry",
         "carry": "Carry",
         "serve": "Serve",
-        "wave": "Wave"
+        "wave": "Wave",
+        "kidWalk": "Walk_Kid"
       }
     },
     "character.fluffy": {
@@ -556,7 +560,8 @@
         "carryWalk": "Walk_Carry",
         "carry": "Carry",
         "serve": "Serve",
-        "wave": "Wave"
+        "wave": "Wave",
+        "kidWalk": "Walk_Kid"
       }
     },
     "character.grandpa": {
@@ -624,7 +629,8 @@
         "carryWalk": "Walk_Carry",
         "carry": "Carry",
         "serve": "Serve",
-        "wave": "Wave"
+        "wave": "Wave",
+        "kidWalk": "Walk_Kid"
       }
     },
     "character.worker-female": {

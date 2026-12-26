@@ -4,6 +4,8 @@ Every version of Seaside Groceries, newest first. The game shows a short "What's
 
 ## 0.36.1 · Pelly’s new look
 
+- **Easier building.** See every fixture at once. Swipe through shelf groceries or use the arrows. Turn, Place and Cancel stay in reach on a sideways phone.
+- **A steadier walk.** Customers and staff turn to face their path. Children take slower, longer steps and step aside when a grown-up turns back.
 - **Day 1 shopping.** Sam asks for the missing item by name. Tap the shelf shortcut to help, or let Sam find the rest.
 - **A new welcome.** A painted shop on the pier fits phones and wide screens. Play or continue in one tap, with your day and cash visible. How to play, Math practice and My shop are close by. On a slow connection, the menu remembers your first tap while it loads.
 - **Meet Pelly.** Your guide has a matching portrait in lessons, tips and the home guide. Try all five feather colours and hat choices while the shop is paused. Save when you are ready, or cancel. Open Your guide in Shop list even after the lessons end.

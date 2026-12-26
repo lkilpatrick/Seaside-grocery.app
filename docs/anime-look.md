@@ -32,7 +32,7 @@ All made by Python scripts in `tools/blender/` run with headless Blender (`bpy` 
 | Fixtures (6) | shelf, checkout, freezer, seashell table, basket, fruit display |
 | Decor (15) | crates, jars, cactus, picture frames, wall shelf, books, and the palms on the beach |
 
-People: about 1.7 m tall and 4.5 heads, feet at the origin, facing +Z in the game, clips Idle, Walk, Walk_Carry, Serve and Wave. The game paints each person's face, hair and clothes onto one small texture, so a person is still one draw call.
+People: about 1.7 m tall and 4.5 heads, feet at the origin, facing +Z in the game, clips Idle, Walk, Walk_Carry, Carry, Serve and Wave. Shopper rigs also have Walk_Kid, with a longer stride to match the smaller model at the same walking cadence. The game paints each person's face, hair and clothes onto one small texture, so a person is still one draw call.
 
 ## Budgets
 Product or decor 100 KB, fixture 500 KB, character 1 MB, everything 5 MB (unchanged, in `manifest.json`). A person stays under 7,000 triangles, a fixture under 2,500, and a product or decor piece under 1,800 (most products are under 700). Models are single-sided, so the game never draws their hidden insides; only the palm's thin leaves need both sides. `test/assets.test.mjs` checks all of this, because CI and older tablets draw without a fast graphics chip. The look adds no extra full-screen pass, so phones do no more work than before.

@@ -8,6 +8,7 @@ import { PAINT, cloud, paintSky, paintSea } from './render/scenery.js';
 import { buildOutside } from './render/outside.js';
 import { createDecor } from './render/decor.js';
 import { createPeople } from './render/people.js';
+import { movePerson } from './render/motion.js';
 import { createSky } from './render/sky.js';
 import { createQuality } from './render/quality.js';
 import { cheaperShaders, createGroundLight } from './render/fast.js';
@@ -356,7 +357,7 @@ function syncFixtures(){
   for(const f of want.values())if(!built.has(f.id))buildFixture(f);
   syncDecor();
 }
-const peopleKit=createPeople({B,scene,...kit,DOOR,BUBBLE_LAYER,pickProxy,get assets(){return assets;},get reduceMotion(){return reduceMotion;}});
+const peopleKit=createPeople({B,scene,...kit,DOOR,BUBBLE_LAYER,pickProxy,isBlocked,get assets(){return assets;},get reduceMotion(){return reduceMotion;}});
 const {SKINS,HAIRS,PANTS,makeCustomer,say,disposeCustomer,updateKid}=peopleKit;
 const lookFor=o=>peopleKit.lookFor(o,assets.manifest.characters?.shoppers||[]);
 // ---- Staff in the shop (issue #8) ----
@@ -644,7 +645,7 @@ function clearBelt(){for(const child of beltRoot.getChildren())child.dispose();}
 function clearHeld(){for(const child of carried.getChildren())child.dispose();}
 function showHeld(p){clearHeld();if(p)productModel(p,carried,.58);grabTime=.28;}
 const dynamicBlockers=()=>[...people.values()].filter(c=>c.state!=='gone'&&!(c.staffId&&c.staffId===S.possessed)).map(c=>({x:c.x,z:c.z,r:.55}));
-function isBlocked(x,z){const r=.31;if(!onFloor(x,z,.45,S.layout))return true;for(const o of gridFor(S.layout).rects){const cx=Math.max(o.minX,Math.min(x,o.maxX)),cz=Math.max(o.minZ,Math.min(z,o.maxZ));if((x-cx)**2+(z-cz)**2<r*r)return true;}for(const d of dynamicBlockers())if((x-d.x)**2+(z-d.z)**2<d.r*d.r)return true;return false;}
+function isBlocked(x,z,r=.31){if(!onFloor(x,z,.45,S.layout))return true;for(const o of gridFor(S.layout).rects){const cx=Math.max(o.minX,Math.min(x,o.maxX)),cz=Math.max(o.minZ,Math.min(z,o.maxZ));if((x-cx)**2+(z-cz)**2<r*r)return true;}for(const d of dynamicBlockers())if((x-d.x)**2+(z-d.z)**2<d.r*d.r)return true;return false;}
 function move(dx,dz){const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.10));for(let i=0;i<steps;i++){const nx=cam.position.x+dx/steps,nz=cam.position.z+dz/steps;if(!isBlocked(nx,cam.position.z))cam.position.x=nx;if(!isBlocked(cam.position.x,nz))cam.position.z=nz;}}
 function nearest(){
   let best=null,bestScore=Infinity;const yaw=cam.rotation.y,fx=Math.sin(yaw),fz=Math.cos(yaw),taken=takenSlots(S);
@@ -965,6 +966,8 @@ window.addEventListener('keydown',e=>{
   if(k==='escape'&&selected&&!buildMode.building&&mode==='manager'){select(null);$('manager-list').focus();return;}
   if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','shift'].includes(k))e.preventDefault();
   if(buildMode.building&&buildMode.tool&&['arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
+    // The player is positioning the fixture now. Enter should place it, even after browsing groceries.
+    if($('build-bar').contains(e.target))canvas.focus({preventScroll:true});
     snapTool((buildMode.tool.x??mgr.target.x)+(Number(k==='arrowright')-Number(k==='arrowleft'))*BUILD_GRID,(buildMode.tool.z??mgr.target.z)+(Number(k==='arrowup')-Number(k==='arrowdown'))*BUILD_GRID);
     buildMode.tool.locked=true;renderBuild();
     return;
@@ -1409,15 +1412,9 @@ function animCustomer(c,dt,realDt=dt){
   // next 0.1 s step, so they move smoothly at any frame rate.
   if(w&&c.prevX!==undefined&&Math.hypot(tx-c.prevX,tz-c.prevZ)<1){const a=Math.min(1,Math.max(0,simClock.carry/simClock.step));tx=c.prevX+(tx-c.prevX)*a;tz=c.prevZ+(tz-c.prevZ)*a;}
   const pace=WALK_SPEED*simClock.speed*(w?.speed||1);
-  // Glide at the person's own walking pace. The simulation moves people in 0.1 s steps; chasing
-  // each step faster than walking pace made bodies dash and stop ten times a second (choppy).
-  // Walking at pace keeps a small steady lag; only a bigger gap (a teleport, a speed change) is caught up.
-  const dx=tx-c.x,dz=tz-c.z,d=Math.hypot(dx,dz),walking=c.walkFor>0||d>.05;
-  const max=(pace*1.25+Math.max(0,d-.3)*6)*realDt+(d>3?d:0);
-  if(d>max){c.x+=dx/d*max;c.z+=dz/d*max;}else{c.x=tx;c.z=tz;}
+  const moved=movePerson(c,tx,tz,pace,realDt,c.walkFor>0?undefined:w?.heading);
+  const walking=c.walkFor>0||moved;
   c.root.position.set(c.x,0,c.z);
-  const want=walking&&d>.03?Math.atan2(dx,dz):walking?c.root.rotation.y:w?(w.heading??c.root.rotation.y):c.root.rotation.y;
-  let diff=want-c.root.rotation.y;diff=Math.atan2(Math.sin(diff),Math.cos(diff));c.root.rotation.y+=diff*Math.min(1,dt*(walking?9:6));
   if(c.model){
     // Legs first: anyone moving walks; a clerk with a box uses the carrying walk.
     const pose=walking?(c.workPose==='carry'&&c.clips.carryWalk?'carryWalk':'walk'):c.workPose==='carry'?'carry':c.wave>0?'wave':c.workPose||'idle';
