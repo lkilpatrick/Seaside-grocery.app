@@ -458,3 +458,35 @@ test('Pip can be unhappy but never threatens to leave', () => {
   assert.ok(pip(s).mood < 15, 'a long shift without a break still costs happiness');
   assert.ok(!staffNotes.some(note => note.kind === 'leaving'));
 });
+
+test('a covered break is temporary across both reload and closing, in either roster order', () => {
+  for (const swap of [false, true]) {
+    const s = shop();
+    const cover = hireAs(s, 'cashier');
+    if (swap) s.staff.reverse();
+    assert.ok(C.startBreak(s, 's0').ok);
+    assert.equal(registerWorker(s).id, cover.id);
+    const store = memory();
+    assert.ok(saveProgress(store, progressOf(s)).ok);
+    assert.equal(registerWorker(s).id, cover.id, 'saving leaves the current shift alone');
+    const reload = () => createState({ progress: loadProgress(store).progress });
+    assert.equal(registerWorker(reload()).id, 's0');
+    s.dayDone = true;
+    assert.ok(C.closeDay(s).ok);
+    assert.ok(saveProgress(store, progressOf(s)).ok);
+    assert.equal(registerWorker(reload()).id, 's0');
+    assert.ok(C.startDay(s).ok);
+    assert.equal(registerWorker(s).id, 's0');
+    assert.equal(s.staff.find(w => w.id === cover.id).station, null);
+  }
+});
+
+test('reassigning a break cover explicitly takes priority when saving', () => {
+  const s = shop(), cover = hireAs(s, 'cashier');
+  C.startBreak(s, 's0');
+  assert.ok(C.assignStation(s, cover.id, null).ok);
+  assert.ok(C.assignStation(s, cover.id, 'register').ok);
+  const again = createState({ progress: progressOf(s) });
+  assert.equal(registerWorker(again).id, cover.id);
+  assert.equal(pip(again).station, null);
+});

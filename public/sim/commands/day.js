@@ -7,7 +7,7 @@ import { gridFor, routeTo, stepWalker } from '../nav.js';
 import { REP_START, dayScore, nextReputation, reviewsFor, shellsFor, suggestionsFor } from '../reputation.js';
 import { DAYS_IN_A_ROW, TIRED_AT, addWarning, closeDayOff, closeWorkday, drain, onBreak, willQuit } from '../rest.js';
 import { addTask, candidatesFor, finishTask, isPayday, isPossessed, pruneTasks, workerById } from '../staff.js';
-import { activeShoppers, dayGoal, newDayStats, owns, placeRoster, shopperById, shopperCap, spawnGap, stars, teamOf } from '../state.js';
+import { activeShoppers, dayGoal, newDayStats, owns, placeRoster, shopperById, shopperCap, spawnGap, stars, stationsAfterBreaks, teamOf } from '../state.js';
 import { fixtureById, fixtures, isLow, stockOf, stockSnapshot, toStoreroom, transfer } from '../stock.js';
 import { stepSupply } from '../supply.js';
 import { settleStamp } from '../stamps.js';
@@ -109,10 +109,11 @@ export function closeDay(s) {
   s.cash += tips; s.tipJar = 0;
   // Rest and happiness (issue #31), once per day: before payday, so a helper who decides to leave is
   // paid everything they earned at this closing (nothing is lost, nothing is paid twice).
-  const staffNotes = [], quitting = new Set();
+  const staffNotes = [], quitting = new Set(), stations = stationsAfterBreaks(s);
   for (const w of s.staff) {
     if (w.status === 'leaving') continue;
-    if (onBreak(w)) { w.status = 'idle'; if (w.breakFrom && !s.staff.some(o => o !== w && o.status !== 'leaving' && o.station === w.breakFrom)) w.station = w.breakFrom; w.breakFrom = null; w.breakLeft = 0; }
+    w.station = stations.get(w.id); w.coveringFor = null;
+    if (onBreak(w)) { w.status = 'idle'; w.breakFrom = null; w.breakLeft = 0; }
     for (const kind of closeWorkday(w, s.day)) staffNotes.push({ id: w.id, name: w.name, kind });
     if (willQuit(w, s.day)) quitting.add(w.id);
   }

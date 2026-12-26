@@ -153,7 +153,22 @@ export const teamOf = s => [...s.staff.filter(w => w.status !== 'leaving'), ...(
 // Cover a day off without changing anyone's usual assignment. Run this same
 // plan on reload and on a new morning. An older save may have two employees
 // claiming a single checkout after somebody returned from a day off.
-const usualStation = w => w.dayCover ? w.dayCover.from : w.station ?? null;
+const usualStation = (w, station = w.station) => w.dayCover ? w.dayCover.from : station ?? null;
+
+// Neither a reload nor tomorrow's shift resumes a break. Work from a snapshot
+// so that the order of the two cashiers in the roster makes no difference.
+export function stationsAfterBreaks(s) {
+  const team = s.staff.filter(w => w.status !== 'leaving');
+  const stations = new Map(team.map(w => [w.id, w.station ?? null]));
+  for (const w of team) {
+    if (w.status !== 'break' || !w.breakFrom) continue;
+    const holder = team.find(o => o.station === w.breakFrom);
+    if (holder && holder.coveringFor !== w.id) continue; // A manager explicitly assigned somebody else.
+    if (holder) stations.set(holder.id, null);
+    stations.set(w.id, w.breakFrom);
+  }
+  return stations;
+}
 export function placeRoster(s, roster) {
   const stations = ['register', ...s.layout.fixtures.filter(f => f.kind === 'checkout').map(f => f.id)];
   const taken = new Set(), absent = new Set();
@@ -261,10 +276,11 @@ export function stars(s) {
 }
 // The part of the state that is kept between sessions.
 export function progressOf(s) {
+  const stations = stationsAfterBreaks(s);
   return {
     day: s.day, cash: s.banked, owned: [...s.owned], served: s.served, best: s.best, rng: s.rng,
     // A helper on a break is saved at the station they will go back to.
-    staff: [...s.staff.filter(w => w.status !== 'leaving').map(w => ({ ...recordOf(w), station: w.status === 'break' && !w.dayCover && w.breakFrom && !s.staff.some(o => o !== w && o.status !== 'leaving' && o.station === w.breakFrom) ? w.breakFrom : usualStation(w), ...restForSave(w, s.closed) })),
+    staff: [...s.staff.filter(w => w.status !== 'leaving').map(w => ({ ...recordOf(w), station: usualStation(w, stations.get(w.id)), ...restForSave(w, s.closed) })),
       ...(s.away ?? []).map(w => ({ ...recordOf(w), ...restForSave(w) }))],
     rest: { ...s.rest },
     interviews: s.interviews,
