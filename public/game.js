@@ -4,6 +4,7 @@ import { createAssets } from './render/assets.js';
 import { setupLook } from './render/look.js';
 import { createKit } from './render/kit.js';
 import { buildShell } from './render/shell.js';
+import { PAINT, cloud, paintSky, paintSea } from './render/scenery.js';
 import { buildOutside } from './render/outside.js';
 import { createDecor } from './render/decor.js';
 import { createPeople } from './render/people.js';
@@ -25,7 +26,7 @@ let engine;
 try { engine = new B.Engine(canvas, true, { preserveDrawingBuffer:false, stencil:true, adaptToDeviceRatio:false }); }
 catch (e) { fail('This browser could not start 3D graphics. Try a newer browser or another device.'); return; }
 const scene = new B.Scene(engine);
-scene.clearColor = new B.Color4(.73,.87,.89,1);
+scene.clearColor = new B.Color4(.66,.87,.95,1);
 scene.ambientColor = new C(.55,.58,.60);
 // The drawn look (issue #53) must be set up before any material is made (see render/look.js).
 const drawnLook=setupLook(B,scene,()=>[cam,mgr]);
@@ -46,7 +47,7 @@ ip.toneMappingEnabled=true;ip.toneMappingType=B.ImageProcessingConfiguration.TON
 ip.exposure=1.18;ip.contrast=1.12;ip.vignetteEnabled=true;ip.vignetteWeight=1.6;ip.vignetteColor=new B.Color4(.06,.18,.22,0);
 const EYE=1.62;
 const kit=createKit(B,scene);
-const {material,materials,M,mesh,box,sphere,cylinder,node,obstacle,shadow,texMaterial,artMaterial,fitText,panel,sign,plant}=kit;
+const {material,materials,M,mesh,box,wallBox,sphere,cylinder,node,obstacle,shadow,texMaterial,artMaterial,fitText,panel,sign,plant}=kit;
 const {rnd,drawTiles,floor,wallpaper,PAPERS,seaPaper,creamPaper,view}=buildShell({B,...kit});
 const backCornerPlant=plant(-7,6.5);plant(7,6.5);plant(-7,-6.6);
 box('entry mat',0,.02,-6.7,3.3,.04,1.0,M.deep);sign('entry sign','WELCOME','FRESH FOOD & FRIENDLY FACES',0,2.58,-7.35,4.4,.75,Math.PI);
@@ -128,15 +129,20 @@ function fixtureModel(kind,parent){
 }
 // Front doors: customers come in from the boardwalk through sliding glass doors.
 const outside=texMaterial('boardwalk',512,512,(ctx,W,H)=>{
-  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#9fd6e6');g.addColorStop(.55,'#e4f3ee');g.addColorStop(.56,'#c9a979');g.addColorStop(1,'#a8845a');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  ctx.fillStyle='#8f6c45';for(let y=300;y<H;y+=26)ctx.fillRect(0,y,W,3);
-  ctx.fillStyle='#fff3c4';ctx.beginPath();ctx.arc(390,90,30,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#e96b5d';ctx.fillRect(40,170,10,116);ctx.fillStyle='#f9df94';ctx.beginPath();ctx.moveTo(45,140);ctx.lineTo(120,185);ctx.lineTo(-30,185);ctx.fill();
+  const horizon=H*.5;paintSky(ctx,W,horizon);cloud(ctx,W*.3,horizon-6,70);cloud(ctx,W*.86,horizon-40,44);
+  paintSea(ctx,W,horizon,H*.64,rnd);
+  ctx.fillStyle=PAINT.foam;ctx.fillRect(0,H*.635,W,6);ctx.fillStyle=PAINT.sand;ctx.fillRect(0,H*.645,W,H);
+  // The boardwalk runs away towards the water.
+  ctx.fillStyle='#DDA263';ctx.beginPath();ctx.moveTo(W*.08,H);ctx.lineTo(W*.4,H*.66);ctx.lineTo(W*.6,H*.66);ctx.lineTo(W*.92,H);ctx.fill();
+  ctx.fillStyle='#A8683C';for(let k=0;k<9;k++){const t=(k/9)**1.8,y=H*(.67+t*.33),w=W*(.1+t*.32);ctx.fillRect(W/2-w,y,w*2,2+t*4);}
+  // A beach umbrella.
+  ctx.fillStyle='#FFFDF6';ctx.fillRect(84,H*.5,7,H*.25);
+  for(let k=0;k<4;k++){ctx.fillStyle=k%2?'#FFFDF6':'#FF7F6B';ctx.beginPath();ctx.moveTo(87,H*.4);ctx.lineTo(17+k*35,H*.53);ctx.lineTo(52+k*35,H*.53);ctx.fill();}
 },true);
 panel('door opening',0,1.1,-7.39,2.2,2.2,outside.material,Math.PI);
 // Daylight follows the clock (morning to a golden sunset), including the painted views.
 const daylight=createSky({B,scene,sun,sky,views:[view.material,outside.material]});
-buildOutside({B,scene,rnd,...kit});
+const palms=buildOutside({B,scene,rnd,...kit});
 box('door frame top',0,2.26,-7.36,2.5,.14,.16,M.wood);
 for(const s of [-1,1])box('door frame side',s*1.18,1.1,-7.36,.14,2.2,.16,M.wood);
 const doors=[-1,1].map(s=>{const d=box('sliding door',s*.55,1.1,-7.3,1.08,2.16,.04,M.glass);d.material=material('door glass','#CBEFF0',{alpha:.32});box('door handle',-s*.42,0,-.03,.04,.5,.04,M.metal,d);return {mesh:d,side:s,open:0};});
@@ -149,7 +155,7 @@ function buildRegister(){
   const pos=node('checkout model',checkout.x,0,checkout.z);
   if(fixtureModel('register',pos)){
     pos.scaling.y=COUNTER_K;
-    const basket=node('checkout basket',6.44,1.19-DROP,-4.35);
+    const basket=node('checkout basket',6.44,1.10-DROP,-3.5);
     basket.scaling.setAll(.6);
     if(!fixtureModel('basket',basket))basket.dispose();
     return;
@@ -229,7 +235,7 @@ let plotParts=[];
 function plotSign(plot,id){
   const tm=texMaterial('for sale '+id,512,512,(ctx,W,H)=>{
     ctx.clearRect(0,0,W,H);ctx.strokeStyle='#f9d05d';ctx.lineWidth=12;ctx.setLineDash([36,24]);ctx.strokeRect(10,10,W-20,H-20);
-    ctx.fillStyle='rgba(22,61,70,.55)';ctx.fillRect(16,16,W-32,H-32);ctx.textAlign='center';ctx.fillStyle='#fff9e9';
+    ctx.fillStyle='rgba(20,108,120,.62)';ctx.fillRect(16,16,W-32,H-32);ctx.textAlign='center';ctx.fillStyle='#fff9e9';
     ctx.font='bold 96px sans-serif';ctx.fillText(plot.emoji,W/2,150);ctx.font='bold 50px sans-serif';ctx.fillText('FOR SALE',W/2,250);
     fitText(ctx,plot.name,W/2,320,W-60,50,40,24,{lines:1});ctx.fillStyle='#f9d05d';ctx.font='bold 40px sans-serif';ctx.fillText(money(plot.cost),W/2,385);
   },true);
@@ -258,8 +264,8 @@ function syncPlots(){
     if(sg.plot==='base')continue;
     const len=sg.to-sg.from,mid=(sg.from+sg.to)/2,alongX=sg.side==='front'||sg.side==='back';
     const at=sg.at,inset=sg.side==='right'||sg.side==='back'?-.13:.13;
-    const parts=alongX?[box('plot wall',mid,1.82,at,len,3.65,.18,paperFor('sea',len)),box('plot skirting',mid,.12,at+inset,len,.24,.12,M.deep),box('plot dado',mid,.93,at+inset,len,.12,.1,M.wood)]
-      :[box('plot wall',at,1.82,mid,.18,3.65,len,paperFor('cream',len)),box('plot skirting',at+inset,.12,mid,.12,.24,len,M.deep),box('plot dado',at+inset,.93,mid,.1,.12,len,M.wood)];
+    const parts=alongX?[wallBox('plot wall',mid,1.82,at,len,3.65,.18,paperFor('sea',len)),box('plot skirting',mid,.12,at+inset,len,.24,.12,M.deep),box('plot dado',mid,.93,at+inset,len,.12,.1,M.wood)]
+      :[wallBox('plot wall',at,1.82,mid,.18,3.65,len,paperFor('cream',len)),box('plot skirting',at+inset,.12,mid,.12,.24,len,M.deep),box('plot dado',at+inset,.93,mid,.1,.12,len,M.wood)];
     const win=panel('plot sea view',alongX?mid:at+inset*.9,2.04,alongX?at+inset*.9:mid,2.15,1.3,view.material,alongX?(sg.side==='back'?0:Math.PI):(sg.side==='right'?Math.PI/2:-Math.PI/2));
     win.metadata={shared:true};parts.push(win);
     for(const m of parts){m.isPickable=false;m.metadata={...(m.metadata||{}),at,group:'wall-'+sg.side,shared:true};wallGroups[sg.side].push(m);plotParts.push(m);}
@@ -299,9 +305,9 @@ function drawDecor(f,root){
   if(f.kind==='plant'){const p=plant(0,0);p.parent=root;}
   else if(f.kind==='bench'){box('bench seat',0,.45,0,1.4,.09,.5,M.wood,root);box('bench back',0,.75,.22,1.4,.4,.07,M.wood,root);for(const x of [-.6,.6])box('bench leg',x,.22,0,.08,.44,.44,M.deep,root);}
   else if(f.kind==='shells'){
-    if(!fixtureModel('shells',root)){box('shell table',0,.4,0,.8,.8,.8,M.teal,root);box('shell top',0,.82,0,.86,.05,.86,M.wood,root);}
+    if(!fixtureModel('shells',root)){box('shell table',0,.4,0,.8,.8,.8,M.teal,root);box('shell top',0,.82,0,.86,.05,.86,M.wood,root);
     const cols=[M.cream,M.pink,M.coral,M.white];for(let i=0;i<5;i++){const a=i*1.26;const sh=sphere('seashell',Math.cos(a)*.22,.9,Math.sin(a)*.22,.18,.09,.14,cols[i%cols.length],root);sh.rotation.y=a;}
-    sphere('conch',0,.95,0,.16,.14,.26,M.pink,root);}
+    sphere('conch',0,.95,0,.16,.14,.26,M.pink,root);}}
 }
 function buildFixture(f){
   const before=new Set(scene.materials);
@@ -329,7 +335,7 @@ function disposeFixture(id){
   const t=stockTags.get(id);if(t){t.plane.dispose();t.mat.dispose();t.tex.dispose();stockTags.delete(id);}
   built.delete(id);
 }
-const decorKit=createDecor({B,scene,...kit,wallGroups,baseWalls,get plotParts(){return plotParts;},BASE_WALL,DECOR,decorShown,fixtureRect,dayGoal,updateCutaway,syncPlots,seaPaper,creamPaper,PAPERS,wallpaper,lifeRing,get S(){return S;},get assets(){return assets;}});
+const decorKit=createDecor({B,scene,...kit,wallGroups,baseWalls,get plotParts(){return plotParts;},BASE_WALL,DECOR,decorShown,palms,fixtureRect,dayGoal,updateCutaway,syncPlots,seaPaper,creamPaper,PAPERS,wallpaper,lifeRing,get S(){return S;},get assets(){return assets;}});
 const {syncDecor,loadDecor,dressRooms,paperFor,updateClock,dayHour}=decorKit;
 function syncFixtures(){
   const want=new Map(S.layout.fixtures.filter(f=>!FIXTURE_KINDS[f.kind].fixed).map(f=>[f.id,f]));

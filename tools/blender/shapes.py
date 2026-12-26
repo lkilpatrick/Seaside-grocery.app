@@ -70,12 +70,13 @@ class Builder:
         """Skin a list of rings (each a list of points). uv(point, i, j) -> (u, v)."""
         ids = [[self.vert(p, weights(p) if weights else None, normal(p) if normal else None) for p in r] for r in rings]
         n = len(rings[0])
+        flat = getattr(uv, 'per_face', False)  # one colour per face, so painted stripes stay crisp
         put = lambda a, pts: self.face(a[::-1] if flip else a, pts[::-1] if flip else pts)
         for i in range(len(rings) - 1):
             for j in range(n if closed else n - 1):
                 k = (j + 1) % n
                 corners = [(i, j, j), (i, k, j + 1), (i + 1, k, j + 1), (i + 1, j, j)]
-                put([ids[a][b] for a, b, _ in corners], [uv(rings[a][b], a, c) for a, b, c in corners])
+                put([ids[a][b] for a, b, _ in corners], [uv(rings[i][j], i, j)] * 4 if flat else [uv(rings[a][b], a, c) for a, b, c in corners])
         for on, i, back in ((cap0, 0, True), (cap1, len(rings) - 1, False)):
             if not on:
                 continue

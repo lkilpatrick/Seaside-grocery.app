@@ -1,13 +1,14 @@
 // The shop itself: the painted floor, plank-and-wallpaper walls, ceiling, windows with a
 // sea view and the main sign.
+import { paintSeaView } from './scenery.js';
 export function buildShell(ctx) {
-const { B, material, M, mesh, box, texMaterial, panel, sign } = ctx;
+const { B, material, M, mesh, box, wallBox, texMaterial, panel, sign } = ctx;
 // Coastal market interior: a tiled floor, wainscoting, warm wood and a high, light ceiling.
 const drawTiles=(ctx,W,H)=>{
   // New rooms: the same warm tiles with a little colour variation in each (art pass).
   const r=(seed=>()=>{seed=(seed*48271)%2147483647;return (seed-1)/2147483646;})(7);
-  ctx.fillStyle='#d9c9a8';ctx.fillRect(0,0,W,H);
-  for(let i=0;i<4;i++)for(let j=0;j<4;j++){const t=(r()-.5)*10,b=(i+j)%2===0?[246,235,212]:[232,220,196];ctx.fillStyle=`rgb(${b[0]+t},${b[1]+t*.9},${b[2]+t*.7})`;ctx.fillRect(i*128+3,j*128+3,122,122);
+  ctx.fillStyle='#E4D6C2';ctx.fillRect(0,0,W,H);
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++){const t=(r()-.5)*10,b=(i+j)%2===0?[255,250,240]:[247,236,220];ctx.fillStyle=`rgb(${b[0]+t},${b[1]+t*.9},${b[2]+t*.7})`;ctx.fillRect(i*128+3,j*128+3,122,122);
     const g=ctx.createLinearGradient(i*128,j*128,(i+1)*128,(j+1)*128);g.addColorStop(0,'rgba(255,255,255,.18)');g.addColorStop(.5,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fillRect(i*128+3,j*128+3,122,122);}
   ctx.strokeStyle='rgba(120,95,70,.10)';ctx.lineCap='round';for(let k=0;k<14;k++){const x=r()*W,y=r()*H,l=8+r()*24,a=r()*Math.PI;ctx.lineWidth=2+r()*2;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);ctx.stroke();}
 };
@@ -16,31 +17,33 @@ const drawTiles=(ctx,W,H)=>{
 // along the walls are painted in (art pass: the floor was one flat repeating checkerboard).
 const rnd=(seed=>()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;})(20261206);
 const drawShopFloor=(ctx,W,H)=>{
-  const px=W/16; // metres to pixels; the canvas top is the front of the shop (z=-7.5)
-  const X=x=>(x+8)*px,Z=z=>(z+7.5)*px;
-  ctx.fillStyle='#d9c9a8';ctx.fillRect(0,0,W,H);
+  const px=W/16; // metres to pixels; the canvas top is the back of the shop (z=7.5)
+  const X=x=>(x+8)*px,Z=z=>(7.5-z)*px;
+  ctx.fillStyle='#E4D6C2';ctx.fillRect(0,0,W,H);
   for(let i=0;i<16;i++)for(let j=0;j<15;j++){
     const light=(i+j)%2===0,t=(rnd()-.5)*10;
-    const base=light?[246,235,212]:[232,220,196];
+    const base=light?[255,250,240]:[247,236,220];
     ctx.fillStyle=`rgb(${base[0]+t},${base[1]+t*.9},${base[2]+t*.7})`;ctx.fillRect(i*px+1.5,j*px+1.5,px-3,px-3);
     // a soft highlight on each tile's top-left, like a glazed tile
     const g=ctx.createLinearGradient(i*px,j*px,(i+1)*px,(j+1)*px);g.addColorStop(0,'rgba(255,255,255,.18)');g.addColorStop(.5,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fillRect(i*px+1.5,j*px+1.5,px-3,px-3);
   }
   // A few small accent tiles (sea-glass blue) scattered like a pattern a real shop might have.
-  for(let k=0;k<14;k++){const i=Math.floor(rnd()*16),j=Math.floor(rnd()*15);ctx.fillStyle='rgba(120,190,190,.22)';ctx.fillRect(i*px+1.5,j*px+1.5,px-3,px-3);}
+  for(let k=0;k<14;k++){const i=Math.floor(rnd()*16),j=Math.floor(rnd()*15);ctx.fillStyle='rgba(127,221,214,.36)';ctx.fillRect(i*px+1.5,j*px+1.5,px-3,px-3);}
   // Scuffs where feet go.
   ctx.strokeStyle='rgba(120,95,70,.10)';ctx.lineCap='round';
   for(let k=0;k<90;k++){const x=rnd()*W,y=rnd()*H,l=4+rnd()*14,a=rnd()*Math.PI;ctx.lineWidth=1+rnd()*2;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);ctx.stroke();}
-  // Sunlight through the back windows and the right-hand windows.
-  const sunPatch=(x,z,w,d,rot=0)=>{ctx.save();ctx.translate(X(x),Z(z));ctx.rotate(rot);const g=ctx.createRadialGradient(0,0,0,0,0,Math.max(w,d)*px*.6);g.addColorStop(0,'rgba(255,236,180,.42)');g.addColorStop(1,'rgba(255,236,180,0)');ctx.fillStyle=g;ctx.scale(w/Math.max(w,d),d/Math.max(w,d));ctx.beginPath();ctx.arc(0,0,Math.max(w,d)*px*.6,0,Math.PI*2);ctx.fill();ctx.restore();};
-  for(const x of [-5.7,5.7])sunPatch(x-.6,5.8,3.4,2.6,-.25);
-  for(const z of [-3.8,1.1,5.9])sunPatch(6.4,z+.5,2.6,2.6,.3);
+  // Sunlight through the windows: crisp slanting panes of light, split by the window bars.
+  const sunPane=(x,z,w,sx,sz)=>{ctx.fillStyle='rgba(255,244,200,.6)';for(const k of [0,1]){
+    const a=x-w/2+k*(w/2+.06),b=a+w/2-.12;ctx.beginPath();ctx.moveTo(X(a),Z(z));ctx.lineTo(X(b),Z(z));ctx.lineTo(X(b+sx),Z(z+sz));ctx.lineTo(X(a+sx),Z(z+sz));ctx.fill();}};
+  for(const x of [-5.7,5.7])sunPane(x,6.6,2.7,-1.1,-2.4);
+  const sidePane=z=>{ctx.fillStyle='rgba(255,244,200,.6)';for(const k of [0,1]){const a=z-1+k*1.06,b=a+.94;ctx.beginPath();ctx.moveTo(X(7.1),Z(a));ctx.lineTo(X(7.1),Z(b));ctx.lineTo(X(4.9),Z(b-.8));ctx.lineTo(X(4.9),Z(a-.8));ctx.fill();}};
+  for(const z of [-3.8,1.1,5.9])sidePane(z);
   // Soft shade along the walls and in the corners.
-  const edge=(x0,y0,x1,y1,len)=>{const g=ctx.createLinearGradient(x0,y0,x1,y1);g.addColorStop(0,'rgba(70,60,45,.22)');g.addColorStop(1,'rgba(70,60,45,0)');ctx.fillStyle=g;return g;};
-  edge(0,0,0,.9*px);ctx.fillRect(0,0,W,.9*px);
-  edge(0,H,0,H-.9*px);ctx.fillRect(0,H-.9*px,W,.9*px);
-  edge(0,0,.9*px,0);ctx.fillRect(0,0,.9*px,H);
-  edge(W,0,W-.9*px,0);ctx.fillRect(W-.9*px,0,.9*px,H);
+  const edge=(x0,y0,x1,y1,len)=>{const g=ctx.createLinearGradient(x0,y0,x1,y1);g.addColorStop(0,'rgba(110,84,140,.16)');g.addColorStop(1,'rgba(110,84,140,0)');ctx.fillStyle=g;return g;};
+  edge(0,0,0,.5*px);ctx.fillRect(0,0,W,.5*px);
+  edge(0,H,0,H-.5*px);ctx.fillRect(0,H-.5*px,W,.5*px);
+  edge(0,0,.5*px,0);ctx.fillRect(0,0,.5*px,H);
+  edge(W,0,W-.5*px,0);ctx.fillRect(W-.5*px,0,.5*px,H);
 };
 const floorTex=texMaterial('floor tiles',1024,960,drawShopFloor);
 const floor=mesh('tiled floor','CreateGround',{width:16,height:15,subdivisions:1},0,0,0,floorTex.material);
@@ -60,27 +63,21 @@ function wallpaper(name,{plank,plankLine,paper,stripe,motif}){
   });
   t.texture.wrapU=B.Texture.WRAP_ADDRESSMODE;return t;
 }
-const PAPERS={sea:{plank:'#7fb8b0',plankLine:'#679f98',paper:'#bfe0d6',stripe:'#d3ebe3',motif:'rgba(255,255,255,.55)'},cream:{plank:'#9cc7bf',plankLine:'#84b1a9',paper:'#f6ecd8',stripe:'#e7ead3',motif:null}};
+const PAPERS={sea:{plank:'#7FD0C9',plankLine:'#55B3AE',paper:'#BDE8E8',stripe:'#D8F4F0',motif:'rgba(255,255,255,.8)'},cream:{plank:'#7FD0C9',plankLine:'#55B3AE',paper:'#FFF6E4',stripe:'#FFE9CC',motif:null}};
 const seaPaper=wallpaper('sea wallpaper',PAPERS.sea);seaPaper.texture.uScale=8;
 const creamPaper=wallpaper('cream wallpaper',PAPERS.cream);creamPaper.texture.uScale=7.5;
-box('back wall',0,1.82,7.5,16,3.65,.18,seaPaper.material);
-box('front wall',0,1.82,-7.5,16,3.65,.18,seaPaper.material);
-box('left wall',-8,1.82,0,.18,3.65,15,creamPaper.material);
-box('right wall',8,1.82,0,.18,3.65,15,creamPaper.material);
+wallBox('back wall',0,1.82,7.5,16,3.65,.18,seaPaper.material);
+wallBox('front wall',0,1.82,-7.5,16,3.65,.18,seaPaper.material);
+wallBox('left wall',-8,1.82,0,.18,3.65,15,creamPaper.material);
+wallBox('right wall',8,1.82,0,.18,3.65,15,creamPaper.material);
 for(const z of [-7.37,7.37]){box('wall skirting',0,.12,z,16,.24,.12,M.deep);box('wood dado',0,.93,z,16,.12,.1,M.wood);}
 for(const x of [-7.87,7.87]){box('wall skirting',x,.12,0,.12,.24,15,M.deep);box('wood dado',x,.93,0,.1,.12,15,M.wood);}
 for(const x of [-5.2,0,5.2])for(const z of [-4.4,.0,4.4]){
   box('ceiling beam',x,3.51,z,2.6,.14,.62,M.wood);box('diffuse ceiling light',x,3.42,z,2.36,.09,.43,M.lamp);
 }
 sign('main brand','SEASIDE GROCERIES','YOUR LITTLE SHOP BY THE SEA',0,2.85,7.38,7.8,1.1);
-// Hand-drawn seaside view as a built-in texture, no external art downloads.
-const view=texMaterial('ocean view',768,384,(ctx,W,H)=>{
-  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#94cfe1');g.addColorStop(.56,'#d8eee7');g.addColorStop(1,'#64a7ab');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  ctx.fillStyle='#fff0bf';ctx.beginPath();ctx.arc(590,75,34,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#6fa6a4';ctx.fillRect(0,220,W,164);ctx.fillStyle='#b5d6c9';
-  for(let i=0;i<7;i++){ctx.fillRect((i*139)%W,240+i*19,115,3);}
-  ctx.fillStyle='#e5cda4';ctx.beginPath();ctx.moveTo(0,340);ctx.quadraticCurveTo(280,295,470,360);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
-},true);
+// Hand-painted seaside view as a built-in texture, no external art downloads.
+const view=texMaterial('ocean view',768,384,(ctx,W,H)=>paintSeaView(ctx,W,H,rnd),true);
 for(const x of [-5.7,5.7]){
   box('window frame',x,2.05,7.35,3.1,1.68,.12,M.wood);
   panel('window sea view',x,2.05,7.27,2.88,1.46,view.material);

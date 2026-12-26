@@ -13,15 +13,15 @@ function material(name,hex,opts={}) {
   materials[name]=m;return m;
 }
 const M = {
-  cream:material('cream','#F5E9CF'),white:material('white','#FFF9EF'),wall:material('wall','#B9D9D0'),
-  teal:material('teal','#318C87'),deep:material('deep teal','#216361'),wood:material('birch','#D7AD78'),
-  edge:material('wood edge','#B98854'),dark:material('charcoal','#35464A'),metal:material('metal','#8DA9AB'),
-  red:material('apple red','#E96B5D'),green:material('leaf','#639C52'),yellow:material('banana','#F9D05D'),
-  bread:material('bread','#D88B47'),breadLight:material('bread crumb','#FFE0A1'),blue:material('milk blue','#70B8D8'),
-  gold:material('warm gold','#F6C968'),skin:material('skin','#C88D64'),skin2:material('skin light','#E8B88F'),
+  cream:material('cream','#FFF1D2'),white:material('white','#FFFDF6'),wall:material('wall','#BDE8E2'),
+  teal:material('teal','#2BB3A8'),deep:material('deep teal','#1B7F86'),wood:material('birch','#E2AC6E'),
+  edge:material('wood edge','#C98850'),dark:material('charcoal','#3D4B70'),metal:material('metal','#B4C6DC'),
+  red:material('apple red','#F2503F'),green:material('leaf','#62BE5A'),yellow:material('banana','#FFD24A'),
+  bread:material('bread','#D88B47'),breadLight:material('bread crumb','#FFE0A1'),blue:material('milk blue','#56C7E8'),
+  gold:material('warm gold','#FFCF5C'),skin:material('skin','#C88D64'),skin2:material('skin light','#E8B88F'),
   hair:material('hair','#604B3E'),pants:material('denim','#476878'),shoe:material('sneakers','#F3F4E9'),
-  coral:material('coral','#E88976'),plant:material('plant','#558F70'),lamp:material('lamp','#FFF5D7',{emissive:'#BBAF89'}),
-  pink:material('strawberry','#F4A6C0'),mint:material('mint','#A8E6CF'),navy:material('navy','#2E4A7A'),straw:material('straw hat','#E9C98B'),
+  coral:material('coral','#FF7F6B'),plant:material('plant','#4FAE5B'),lamp:material('lamp','#FFF5D7',{emissive:'#BBAF89'}),
+  pink:material('strawberry','#FF9DBE'),mint:material('mint','#A8E6CF'),navy:material('navy','#2E4A7A'),straw:material('straw hat','#E9C98B'),
   glass:material('glass','#A7D5DA',{alpha:.23}),shadow:material('contact shadow','#485C55',{alpha:.14,unlit:true})
 };
 function mesh(name,shape,options,x,y,z,m,parent=null){
@@ -29,6 +29,8 @@ function mesh(name,shape,options,x,y,z,m,parent=null){
   o.isPickable=false;return o;
 }
 function box(n,x,y,z,w,h,d,m,p=null){return mesh(n,'CreateBox',{width:w,height:h,depth:d},x,y,z,m,p);}
+// A wall: the painted wallpaper stands upright on every side (plain boxes turn it on the end faces).
+function wallBox(n,x,y,z,w,h,d,m){return mesh(n,'CreateBox',{width:w,height:h,depth:d,wrap:true},x,y,z,m);}
 function sphere(n,x,y,z,sx,sy,sz,m,p=null){const o=mesh(n,'CreateSphere',{diameter:1,segments:10},x,y,z,m,p);o.scaling.set(sx,sy,sz);return o;}
 function cylinder(n,x,y,z,top,bottom,h,m,p=null,tess=14){return mesh(n,'CreateCylinder',{diameterTop:top,diameterBottom:bottom,height:h,tessellation:tess},x,y,z,m,p);}
 function node(n,x=0,y=0,z=0,parent=null){const o=new B.TransformNode(n,scene);if(parent)o.parent=parent;o.position.set(x,y,z);return o;}
@@ -72,5 +74,5 @@ function sign(n,label,sub,x,y,z,w,h,rotation=0,theme='#216361',parent=null){
   return panel(n,x,y,z,w,h,tm.material,rotation,parent);
 }
 function plant(x,z){const p=node('potted plant',x,0,z);cylinder('pot',0,.24,0,.48,.33,.48,M.coral,p);cylinder('soil',0,.49,0,.40,.40,.025,M.edge,p);for(let i=0;i<6;i++){const a=i*Math.PI/3;const o=sphere('leaf',Math.cos(a)*.19,.75+(i%2)*.14,Math.sin(a)*.19,.19,.64,.12,M.plant,p);o.rotation.z=Math.cos(a)*.5;o.rotation.x=Math.sin(a)*.5;}shadow(x,z,.65,.65);obstacle(x,z,.45,.45);return p;}
-return { material, materials, M, mesh, box, sphere, cylinder, node, obstacle, shadow, texMaterial, artMaterial, fitText, panel, sign, plant };
+return { material, materials, M, mesh, box, wallBox, sphere, cylinder, node, obstacle, shadow, texMaterial, artMaterial, fitText, panel, sign, plant };
 }

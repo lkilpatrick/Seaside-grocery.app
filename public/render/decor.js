@@ -80,6 +80,9 @@ function framed(root,side,size,along,y,art,at){
   panel('painting',q.x,q.y,q.z,wide*.78,tall*.8,painting(art,PAINTINGS[art]),w.face,root);
 }
 function placeDecor(){
+  // Palms on the beach: the modelled ones take the place of the simple drawn ones.
+  {const r=node('decor palms');const got=(ctx.palms||[]).map(p=>decorModel('palm',r,p.x,0,p.z,p.turn,p.h/4.6)).some(Boolean);
+   if(got){for(const m of [...ctx.scene.meshes])if(/^outside (palm|coconut)/.test(m.name))m.dispose();bakeDecor(r,null,{base:false});}else r.dispose();}
   // Produce stand: a low bench of fresh crates under a chalkboard by the front windows.
   {const d=DECOR.find(x=>x.id==='produce stand'),r=node('decor produce stand',d.x,0,d.z);
    box('produce bench',0,.16,0,d.w,.32,d.d-.06,M.wood,r);
