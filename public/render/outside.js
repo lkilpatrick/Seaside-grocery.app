@@ -5,13 +5,13 @@ const { B, scene, rnd, material, M, mesh, box, sphere, cylinder, node, texMateri
 const C = B.Color3;
 // Outside (art pass: the shop floated in an empty teal void). Sand all round, the sea to the south and
 // west with foam where the waves land, a boardwalk from the front door, dune grass and a few palms.
-// One 120 m ground plane, painted at about 17 px a metre; it sits just under the floors and plots.
+// One 120 m ground plane, painted at about 8 px a metre; it sits just under the floors and plots.
 // These simple palms are swapped for the modelled ones once the decor has loaded (see decor.js).
 const palms=[];
 {
   const before=new Set(scene.meshes);
   const SIZE=120,CX=3,CZ=3;
-  const ground=texMaterial('beach',2048,2048,(ctx,W,H)=>{
+  const ground=texMaterial('beach',1024,1024,(ctx,W,H)=>{
     const px=W/SIZE;paintBeach(ctx,W,H,x=>(x-CX+SIZE/2)*px,z=>(z-CZ+SIZE/2)*px,rnd);
   });
   const beach=mesh('beach','CreateGround',{width:SIZE,height:SIZE},CX,-.03,CZ,ground.material);beach.isPickable=false;beach.receiveShadows=false;

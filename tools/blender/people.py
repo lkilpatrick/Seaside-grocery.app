@@ -140,8 +140,8 @@ class Person:
 
     # -- body parts --
     def head(self, ears=True):
-        ts = [.008, .03, .06, .1, .16, .22, .28, .34, .4, .47, .54, .62, .7, .78, .85, .91, .96, .99]
-        seg, skin = 32, self.slot('Skin')
+        ts = [.01, .04, .1, .17, .23, .28, .34, .43, .55, .67, .78, .88, .96]
+        seg, skin = 24, self.slot('Skin')
         rings = []
         for t in ts:
             ring = []
@@ -162,11 +162,11 @@ class Person:
                 self.b.uv[k] = [skin(None)] * len(self.b.f[k])
         if ears:
             for s in (1, -1):
-                self.b.ball((s * 0.166, 0.012, 1.425), (0.018, 0.028, 0.04), skin, 8, 6, only('Head'))
-        self.b.tube([(0, 0.012, 1.17), (0, 0.012, 1.22), (0, 0.008, 1.3)], [(0.047, 0.045), (0.041, 0.04), (0.046, 0.045)], skin, 12, cap0=False, cap1=False,
+                self.b.ball((s * 0.166, 0.012, 1.425), (0.018, 0.028, 0.04), skin, 6, 5, only('Head'))
+        self.b.tube([(0, 0.012, 1.17), (0, 0.012, 1.22), (0, 0.008, 1.3)], [(0.047, 0.045), (0.041, 0.04), (0.046, 0.045)], skin, 8, cap0=False, cap1=False,
                     weights=lambda p: {'Neck': 1 - smooth(1.24, 1.3, p[2]), 'Head': smooth(1.24, 1.3, p[2])} if p[2] > 1.2 else body_weights(p))
 
-    def torso(self, rings, uv, seg=20, power=2.3, weights=body_weights, cap0=True, cap1=True, pleats=0, wave=0.0):
+    def torso(self, rings, uv, seg=16, power=2.3, weights=body_weights, cap0=True, cap1=True, pleats=0, wave=0.0):
         """rings: (z, half width, half depth, y offset)."""
         out = []
         for z, rx, ry, oy in rings:
@@ -181,46 +181,46 @@ class Person:
 
     def arm(self, n, uv, r0=0.036, r1=0.03, start=0.0, end=UP + LO):
         s = 1 if n == 'L' else -1
-        ds = [start + (end - start) * k / 7 for k in range(8)]
-        self.b.tube([along(s, d) for d in ds], [(r0 + (r1 - r0) * smooth(0, UP + LO, d),) * 2 for d in ds], uv, 10, weights=arm_weights(n))
+        ds = [start + (end - start) * k / 5 for k in range(6)]
+        self.b.tube([along(s, d) for d in ds], [(r0 + (r1 - r0) * smooth(0, UP + LO, d),) * 2 for d in ds], uv, 8, weights=arm_weights(n))
 
     def sleeve(self, n, uv, length, r0, r1, cuff=None):
         s = 1 if n == 'L' else -1
-        ds = [-0.05, -0.042, -0.022, 0.01] + [length * k / 5 for k in range(1, 6)]
-        rr = [r0 * 0.3, r0 * 0.55, r0 * 0.8, r0 * 0.96] + [r0 + (r1 - r0) * k / 5 for k in range(1, 6)]
-        self.b.tube([along(s, d) for d in ds], [(r, r) for r in rr], uv, 12, weights=arm_weights(n), cap1=False)
+        ds = [-0.05, -0.036, 0.0] + [length * k / 3 for k in range(1, 4)]
+        rr = [r0 * 0.3, r0 * 0.66, r0 * 0.93] + [r0 + (r1 - r0) * k / 3 for k in range(1, 4)]
+        self.b.tube([along(s, d) for d in ds], [(r, r) for r in rr], uv, 9, weights=arm_weights(n), cap1=False)
         # Turn the hem inwards so it has thickness.
-        self.b.tube([along(s, length), along(s, length - 0.03)], [(r1, r1), (r1 * 0.8, r1 * 0.8)], cuff or uv, 12, weights=arm_weights(n), cap0=False, cap1=True)
+        self.b.tube([along(s, length), along(s, length - 0.03)], [(r1, r1), (r1 * 0.8, r1 * 0.8)], cuff or uv, 9, weights=arm_weights(n), cap0=False, cap1=True)
         if cuff:
-            self.b.tube([along(s, length - 0.028), along(s, length + 0.004)], [(r1 * 1.05,) * 2] * 2, cuff, 12, weights=arm_weights(n))
+            self.b.tube([along(s, length - 0.028), along(s, length + 0.004)], [(r1 * 1.05,) * 2] * 2, cuff, 9, weights=arm_weights(n))
 
     def hand(self, n):
         s, skin, w = (1 if n == 'L' else -1), self.slot('Skin'), only('Hand.' + n)
         o = np.array(along(s, UP + LO))
         d = np.array([s * math.sin(ARM), 0, -math.cos(ARM)])       # down the arm
         f = np.array([0, -1.0, 0])                                  # towards the thumb (front)
-        self.b.tube([o - d * .012, o + d * .02, o + d * .05, o + d * .066], [(.02, .025), (.019, .034), (.018, .036), (.014, .03)], skin, 10, up=(0, 1, 0), weights=w)
+        self.b.tube([o - d * .012, o + d * .02, o + d * .05, o + d * .066], [(.02, .025), (.019, .034), (.018, .036), (.014, .03)], skin, 8, up=(0, 1, 0), weights=w)
         for k, ln in enumerate((.046, .054, .05, .04)):
             b0 = o + d * .056 + f * (.0255 - k * .017)
-            self.b.tube([b0, b0 + d * ln * .6 - np.array([s * .003, 0, 0]), b0 + d * ln - np.array([s * .01, 0, 0])], [(.0098, .0094), (.0094, .009), (.005, .005)], skin, 6, weights=w)
+            self.b.tube([b0, b0 + d * ln * .6 - np.array([s * .003, 0, 0]), b0 + d * ln - np.array([s * .01, 0, 0])], [(.0098, .0094), (.0094, .009), (.005, .005)], skin, 4, weights=w, cap0=False)
         t0 = o + d * .018 + f * .024
-        self.b.tube([t0, t0 + d * .024 + f * .022, t0 + d * .05 + f * .026], [(.012, .012), (.0115, .011), (.006, .006)], skin, 6, weights=w)
+        self.b.tube([t0, t0 + d * .024 + f * .022, t0 + d * .05 + f * .026], [(.012, .012), (.0115, .011), (.006, .006)], skin, 5, weights=w, cap0=False)
 
     def leg(self, n, uv=None, top=HIP + .05, r=1.0):
         x = 0.075 if n == 'L' else -0.075
         prof = [(0.1, .034), (.16, .036), (.28, .049), (.36, .047), (.42, .046), (.55, .058), (.7, .07), (.81, .074)]
-        zs = [top] + [z for z in (.74, .66, .56, .48, .42, .36, .28, .2, .14, .1, .07) if z < top - .03]
-        self.b.tube([(x, .006 * math.sin((z - .1) * 5), z) for z in zs], [(table(prof, z) * r,) * 2 for z in zs], uv or self.slot('Skin'), 12, weights=leg_weights(n))
+        zs = [top] + [z for z in (.68, .56, .47, .41, .34, .25, .15, .07) if z < top - .03]
+        self.b.tube([(x, .006 * math.sin((z - .1) * 5), z) for z in zs], [(table(prof, z) * r,) * 2 for z in zs], uv or self.slot('Skin'), 9, weights=leg_weights(n))
 
     def trouser(self, n, uv, end, r_top, r_end, cuff=None):
         x = 0.075 if n == 'L' else -0.075
-        zs = [HIP + .06 - (HIP + .06 - end) * k / 8 for k in range(9)]
-        rad = [(r_top + (r_end - r_top) * smooth(0, 1, k / 8)) for k in range(9)]
+        zs = [HIP + .06 - (HIP + .06 - end) * k / 6 for k in range(7)]
+        rad = [(r_top + (r_end - r_top) * smooth(0, 1, k / 6)) for k in range(7)]
         w = leg_weights(n)
-        self.b.tube([(x * (1 + .05 * k / 8), 0, z) for k, z in enumerate(zs)], [(r, r * 1.08) for r in rad], uv, 14, weights=w, cap1=False)
-        self.b.tube([(x * 1.05, 0, end), (x * 1.05, 0, end + .03)], [(r_end, r_end * 1.08), (r_end * .75, r_end * .8)], cuff or uv, 14, weights=w, cap0=False)
+        self.b.tube([(x * (1 + .05 * k / 6), 0, z) for k, z in enumerate(zs)], [(r, r * 1.08) for r in rad], uv, 10, weights=w, cap1=False)
+        self.b.tube([(x * 1.05, 0, end), (x * 1.05, 0, end + .03)], [(r_end, r_end * 1.08), (r_end * .75, r_end * .8)], cuff or uv, 10, weights=w, cap0=False)
         if cuff:
-            self.b.tube([(x * 1.05, 0, end + .045), (x * 1.05, 0, end - .004)], [(r_end * 1.09, r_end * 1.17)] * 2, cuff, 14, weights=w)
+            self.b.tube([(x * 1.05, 0, end + .045), (x * 1.05, 0, end - .004)], [(r_end * 1.09, r_end * 1.17)] * 2, cuff, 10, weights=w)
 
     def shoe(self, n, upper, sole, high=False, sock=None):
         s = 1 if n == 'L' else -1
@@ -231,10 +231,10 @@ class Person:
 
         def rings(z0, tops, k):
             out = []
-            for y, wd, tp in zip(ys, wide, tops):
+            for y, wd, tp in list(zip(ys, wide, tops))[::1 if k == 1 else 2] + ([] if k == 1 else [(ys[-1], wide[-1], tops[-1])]):
                 ring = []
-                for j in range(14):
-                    a = TAU * j / 14
+                for j in range(10):
+                    a = TAU * j / 10
                     c, d = math.cos(a), math.sin(a)
                     zz = z0 + (tp - z0) * max(0, d) ** .7 if d > 0 else z0 + d * 0.0
                     ring.append(np.array([x + s * .004 * (y < -.05) + wd * k * math.copysign(abs(c) ** .8, c), y * (1.03 if k > 1 else 1), zz]))
@@ -244,9 +244,9 @@ class Person:
         self.b.grid(rings(.0, [.026] * 8, 1.1), sole, cap0=True, cap1=True, weights=w, flip=False)
         if sock:
             lw = leg_weights(n)
-            self.b.tube([(x * .97, .012, z) for z in (.06, .1, .15, .175)], [(.037,) * 2, (.038,) * 2, (.041,) * 2, (.042,) * 2], sock, 12, weights=lw)
+            self.b.tube([(x * .97, .012, z) for z in (.06, .1, .15, .175)], [(.037,) * 2, (.038,) * 2, (.041,) * 2, (.042,) * 2], sock, 9, weights=lw)
 
-    def shell(self, prof, gap, uv, thick=.93, seg=24, dy=0.0, weights=body_weights, power=2.3):
+    def shell(self, prof, gap, uv, thick=.93, seg=18, dy=0.0, weights=body_weights, power=2.3):
         """An open garment over the torso (shirt, waistcoat, apron): a wall with a gap at the front.
         gap(z) -> (from, to) angles, 0 straight ahead."""
         rings, e = [], 2 / power
@@ -262,7 +262,7 @@ class Person:
         self.b.grid(rings, uv, closed=False, weights=weights)
 
     # -- hair --
-    def cap(self, front=.8, side=.42, back=.1, grow=1.075, seg=32, rows=11, part=0.0):
+    def cap(self, front=.8, side=.42, back=.1, grow=1.075, seg=26, rows=7, part=0.0):
         """The mass of hair on the skull. front/side/back: how low it comes (0 chin, 1 crown)."""
         rings = []
         lows = []
@@ -281,8 +281,9 @@ class Person:
         d = np.array([p[0], p[1] - .01, (p[2] - 1.45) * .9])
         return tuple(d / (np.linalg.norm(d) or 1))
 
-    def lock(self, pts, wide, thick, n=7, seg=6, bone='Head', loose=None, point=1.0, blend=.45):
+    def lock(self, pts, wide, thick, n=6, seg=4, bone='Head', loose=None, point=1.0, blend=.45):
         """One shaped lock of hair: widest near its root, ending in a point."""
+        n = min(n, 7)
         path = spline(pts, n)
         prof = [table([(0, .62), (.25, 1), (.6, .82), (.85, .45), (1, .04 if point else .5)], k / (n - 1)) for k in range(n)]
         b, start = self.b, len(self.b.v)
@@ -767,6 +768,7 @@ def build(name, out):
     person = PEOPLE[name]()
     b = person.b
     grow_heads(b)
+    b.outward()
     me = bpy.data.meshes.new(name)
     me.from_pydata(b.v, [], b.f)
     layer = me.uv_layers.new(name='UVMap')
@@ -794,7 +796,7 @@ def build(name, out):
     bsdf.inputs['Metallic'].default_value = 0
     bsdf.inputs['Roughness'].default_value = 1
     mat.node_tree.links.new(img.outputs['Color'], bsdf.inputs['Base Color'])
-    mat.use_backface_culling = False
+    mat.use_backface_culling = True  # hidden insides cost time
     me.materials.append(mat)
 
     arm = bpy.data.armatures.new('Rig')

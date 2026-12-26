@@ -18,7 +18,7 @@
         0.35,
         0.33
       ],
-      "tris": 546
+      "tris": 358
     },
     "product.banana": {
       "url": "products/banana.glb",
@@ -32,11 +32,11 @@
         0
       ],
       "bounds": [
-        0.48,
-        0.28,
+        0.47,
+        0.27,
         0.31
       ],
-      "tris": 732
+      "tris": 456
     },
     "product.bread": {
       "url": "products/loaf.glb",
@@ -51,10 +51,10 @@
       ],
       "bounds": [
         0.42,
-        0.28,
+        0.27,
         0.25
       ],
-      "tris": 568
+      "tris": 320
     },
     "product.bread-round": {
       "url": "products/loaf-round.glb",
@@ -90,7 +90,7 @@
         0.42,
         0.2
       ],
-      "tris": 318
+      "tris": 190
     },
     "product.peas": {
       "url": "products/can-open.glb",
@@ -126,7 +126,7 @@
         0.43,
         0.27
       ],
-      "tris": 1386
+      "tris": 638
     },
     "product.fish": {
       "url": "products/fish.glb",
@@ -141,10 +141,10 @@
       ],
       "bounds": [
         0.49,
-        0.27,
+        0.28,
         0.25
       ],
-      "tris": 1012
+      "tris": 592
     },
     "fixture.shelf": {
       "url": "fixtures/shelf-boxes.glb",
@@ -162,7 +162,7 @@
         1.68,
         2.8
       ],
-      "tris": 3136
+      "tris": 832
     },
     "fixture.register": {
       "url": "fixtures/cash-register.glb",
@@ -180,7 +180,7 @@
         1.3,
         1.3
       ],
-      "tris": 3012
+      "tris": 928
     },
     "fixture.freezer": {
       "url": "fixtures/freezer.glb",
@@ -198,7 +198,7 @@
         0.84,
         0.9
       ],
-      "tris": 3588
+      "tris": 1596
     },
     "fixture.shells": {
       "url": "fixtures/display-shells.glb",
@@ -216,7 +216,7 @@
         0.91,
         0.8
       ],
-      "tris": 3204
+      "tris": 1904
     },
     "fixture.basket": {
       "url": "fixtures/shopping-basket.glb",
@@ -234,7 +234,7 @@
         0.33,
         0.28
       ],
-      "tris": 1676
+      "tris": 602
     },
     "fixture.fruit-display": {
       "url": "fixtures/display-fruit.glb",
@@ -252,7 +252,7 @@
         0.72,
         0.46
       ],
-      "tris": 2940
+      "tris": 1914
     },
     "character.sundress": {
       "url": "characters/sundress.glb",
@@ -270,7 +270,7 @@
         1.73,
         0.48
       ],
-      "tris": 7512,
+      "tris": 4808,
       "palette": [
         [
           "Skin",
@@ -330,7 +330,7 @@
         1.73,
         0.43
       ],
-      "tris": 8868,
+      "tris": 5804,
       "palette": [
         [
           "Skin",
@@ -394,7 +394,7 @@
         1.74,
         0.48
       ],
-      "tris": 8728,
+      "tris": 5580,
       "palette": [
         [
           "Skin",
@@ -454,7 +454,7 @@
         1.83,
         0.55
       ],
-      "tris": 9772,
+      "tris": 6640,
       "palette": [
         [
           "Skin",
@@ -515,7 +515,7 @@
         1.74,
         0.5
       ],
-      "tris": 8136,
+      "tris": 5246,
       "palette": [
         [
           "Skin",
@@ -575,7 +575,7 @@
         1.76,
         0.46
       ],
-      "tris": 9390,
+      "tris": 6508,
       "palette": [
         [
           "Skin",
@@ -643,7 +643,7 @@
         1.73,
         0.72
       ],
-      "tris": 9032,
+      "tris": 5996,
       "palette": [
         [
           "Skin",
@@ -707,7 +707,7 @@
         1.78,
         0.58
       ],
-      "tris": 9172,
+      "tris": 6496,
       "palette": [
         [
           "Skin",
@@ -771,7 +771,7 @@
         0.27,
         0.54
       ],
-      "tris": 4248
+      "tris": 1742
     },
     "decor.crate-carrots": {
       "url": "decor/crate-carrots.glb",
@@ -789,7 +789,7 @@
         0.27,
         0.55
       ],
-      "tris": 3408
+      "tris": 1220
     },
     "decor.crate-onions": {
       "url": "decor/crate-onions.glb",
@@ -807,7 +807,7 @@
         0.3,
         0.54
       ],
-      "tris": 2916
+      "tris": 1418
     },
     "decor.crate-potatoes": {
       "url": "decor/crate-potatoes.glb",
@@ -825,7 +825,7 @@
         0.27,
         0.54
       ],
-      "tris": 3456
+      "tris": 932
     },
     "decor.crate-lettuce": {
       "url": "decor/crate-lettuce.glb",
@@ -843,7 +843,7 @@
         0.3,
         0.54
       ],
-      "tris": 3356
+      "tris": 1436
     },
     "decor.crate": {
       "url": "decor/crate.glb",
@@ -861,7 +861,7 @@
         0.22,
         0.54
       ],
-      "tris": 1404
+      "tris": 284
     },
     "decor.jar-a-medium": {
       "url": "decor/jar-a-medium.glb",
@@ -879,7 +879,7 @@
         0.2,
         0.15
       ],
-      "tris": 356
+      "tris": 232
     },
     "decor.jar-b-small": {
       "url": "decor/jar-b-small.glb",
@@ -897,7 +897,7 @@
         0.17,
         0.17
       ],
-      "tris": 356
+      "tris": 232
     },
     "decor.cactus-small-a": {
       "url": "decor/cactus-small-a.glb",
@@ -933,7 +933,7 @@
         0.96,
         0.08
       ],
-      "tris": 940
+      "tris": 332
     },
     "decor.pictureframe-medium": {
       "url": "decor/pictureframe-medium.glb",
@@ -951,7 +951,7 @@
         0.72,
         0.08
       ],
-      "tris": 940
+      "tris": 332
     },
     "decor.pictureframe-small-a": {
       "url": "decor/pictureframe-small-a.glb",
@@ -969,7 +969,7 @@
         0.48,
         0.08
       ],
-      "tris": 940
+      "tris": 332
     },
     "decor.shelf-a-small": {
       "url": "decor/shelf-a-small.glb",
@@ -987,7 +987,7 @@
         0.31,
         0.38
       ],
-      "tris": 688
+      "tris": 276
     },
     "decor.book-set": {
       "url": "decor/book-set.glb",
@@ -1002,10 +1002,10 @@
       ],
       "bounds": [
         0.27,
-        0.2,
+        0.21,
         0.15
       ],
-      "tris": 1620
+      "tris": 340
     },
     "product.carrot": {
       "url": "products/carrot.glb",
@@ -1023,7 +1023,7 @@
         0.18,
         0.2
       ],
-      "tris": 1134
+      "tris": 620
     },
     "product.tomato": {
       "url": "products/tomato.glb",
@@ -1041,7 +1041,7 @@
         0.27,
         0.3
       ],
-      "tris": 656
+      "tris": 448
     },
     "product.strawberry": {
       "url": "products/strawberry.glb",
@@ -1056,10 +1056,10 @@
       ],
       "bounds": [
         0.35,
-        0.28,
+        0.27,
         0.27
       ],
-      "tris": 1752
+      "tris": 832
     },
     "product.lemon": {
       "url": "products/lemon.glb",
@@ -1073,11 +1073,11 @@
         0
       ],
       "bounds": [
-        0.41,
+        0.42,
         0.22,
         0.3
       ],
-      "tris": 584
+      "tris": 344
     },
     "product.pineapple": {
       "url": "products/pineapple.glb",
@@ -1091,11 +1091,11 @@
         0
       ],
       "bounds": [
-        0.24,
-        0.49,
+        0.23,
+        0.47,
         0.24
       ],
-      "tris": 992
+      "tris": 604
     },
     "product.watermelon": {
       "url": "products/watermelon.glb",
@@ -1113,7 +1113,7 @@
         0.32,
         0.41
       ],
-      "tris": 568
+      "tris": 552
     },
     "product.croissant": {
       "url": "products/croissant.glb",
@@ -1147,9 +1147,9 @@
       "bounds": [
         0.36,
         0.28,
-        0.35
+        0.34
       ],
-      "tris": 1104
+      "tris": 584
     },
     "product.cupcake": {
       "url": "products/cupcake.glb",
@@ -1165,9 +1165,9 @@
       "bounds": [
         0.23,
         0.35,
-        0.23
+        0.22
       ],
-      "tris": 1142
+      "tris": 534
     },
     "product.cookie": {
       "url": "products/cookie-chocolate.glb",
@@ -1185,7 +1185,7 @@
         0.23,
         0.31
       ],
-      "tris": 1032
+      "tris": 696
     },
     "product.cheese": {
       "url": "products/cheese.glb",
@@ -1203,7 +1203,7 @@
         0.17,
         0.29
       ],
-      "tris": 920
+      "tris": 332
     },
     "product.egg": {
       "url": "products/egg.glb",
@@ -1221,7 +1221,7 @@
         0.19,
         0.27
       ],
-      "tris": 1260
+      "tris": 668
     },
     "product.soda": {
       "url": "products/soda-can.glb",
@@ -1239,7 +1239,7 @@
         0.34,
         0.21
       ],
-      "tris": 464
+      "tris": 448
     },
     "product.honey": {
       "url": "products/honey.glb",
@@ -1257,7 +1257,7 @@
         0.42,
         0.27
       ],
-      "tris": 890
+      "tris": 650
     },
     "product.coconut": {
       "url": "products/coconut-half.glb",
@@ -1271,11 +1271,11 @@
         0
       ],
       "bounds": [
-        0.35,
+        0.34,
         0.26,
         0.37
       ],
-      "tris": 766
+      "tris": 428
     },
     "product.mussel": {
       "url": "products/mussel-open.glb",
@@ -1293,7 +1293,7 @@
         0.26,
         0.43
       ],
-      "tris": 1342
+      "tris": 848
     },
     "decor.palm": {
       "url": "decor/palm.glb",
@@ -1307,11 +1307,11 @@
         0
       ],
       "bounds": [
-        4.04,
-        4.81,
-        3.91
+        3.87,
+        4.82,
+        3.92
       ],
-      "tris": 1536
+      "tris": 840
     }
   },
   "products": {

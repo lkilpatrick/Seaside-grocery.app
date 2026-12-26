@@ -110,6 +110,41 @@ class Builder:
             rings.append(ring)
         return self.grid(rings, uv, cap0=cap0, cap1=cap1, weights=weights, normal=normal, flip=True)
 
+    def outward(self, closed=False):
+        """Turn every separate part so its faces look outwards. The game then skips the hidden
+        insides (back faces), which costs a slow device as much as the outside does.
+        closed: leave open parts, such as labels and cups, the way they were drawn."""
+        root = list(range(len(self.v)))
+
+        def find(i):
+            while root[i] != i:
+                root[i] = root[root[i]]
+                i = root[i]
+            return i
+        for f in self.f:
+            for i in f[1:]:
+                root[find(i)] = find(f[0])
+        parts = {}
+        for k, f in enumerate(self.f):
+            parts.setdefault(find(f[0]), []).append(k)
+        v = np.array(self.v)
+        for faces in parts.values():
+            if closed:
+                edges = {}
+                for k in faces:
+                    for a, b in zip(self.f[k], self.f[k][1:] + self.f[k][:1]):
+                        edges[min(a, b), max(a, b)] = edges.get((min(a, b), max(a, b)), 0) + 1
+                if min(edges.values()) < 2:
+                    continue
+            mid = np.mean([v[i] for k in faces for i in self.f[k]], axis=0)
+            size = 0.0
+            for k in faces:
+                q = v[list(self.f[k])] - mid
+                size += sum(np.dot(q[0], np.cross(q[i], q[i + 1])) for i in range(1, len(q) - 1))
+            if size < 0:
+                for k in faces:
+                    self.f[k], self.uv[k] = self.f[k][::-1], self.uv[k][::-1]
+
     def ball(self, c, r, uv, seg=12, rows=8, weights=None, normal=None):
         c, r = np.array(c, float), np.array(r if hasattr(r, '__len__') else (r, r, r), float)
         rings = []

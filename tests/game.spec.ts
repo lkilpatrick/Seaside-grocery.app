@@ -1190,6 +1190,16 @@ test('modelled products dress shelves, belt and hand, and a missing one falls ba
     return {asset: mesh?.metadata?.asset ?? null, count: mesh?.thinInstanceCount ?? 0};
   }, name);
   expect(await batch('Milk')).toEqual({asset: 'product.milk', count: 18});
+  // The stock faces outwards: stored faces and direction mark agree (a mismatch shows cartons inside out).
+  expect(await page.evaluate(() => {
+    const m = (window as any).BABYLON.EngineStore.LastCreatedScene.getMeshByName('Milk shelf stock');
+    const p = m.getVerticesData('position'), i = m.getIndices(); let v = 0;
+    for (let k = 0; k < i.length; k += 3) {
+      const [a, b, c] = [0, 1, 2].map(j => [0, 1, 2].map(x => p[i[k + j] * 3 + x]));
+      v += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    }
+    return (v < 0) === (m.sideOrientation === 1);
+  })).toBe(true);
   expect(await batch('Apples')).toEqual({asset: null, count: 18});
   // Helping Alex still picks milk from the shelf (the model is only looks).
   await page.waitForFunction(() => (window as any).seaside.state().shoppers[0]?.state === 'waiting-help', null, { timeout: 30000 });

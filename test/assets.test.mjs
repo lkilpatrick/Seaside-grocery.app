@@ -104,7 +104,7 @@ test('character roles point at fitted people with the required clips and palette
   assert.ok(new Set(shoppers).size >= 3);
   for (const id of [...shoppers, cashier, clerk]) {
     const model = manifest.assets[id];
-    assert.ok(model.tris <= 10000, id + ' triangles');
+    assert.ok(model.tris <= 7000, id + ' triangles');
     assert.ok(model.art?.face, id + ' has a painted face');
     assert.ok(model.palette.some(([name]) => name === 'Skin') && model.palette.length <= 8, id + ' palette');
     assert.ok(model.bounds[1] >= 1.65 && model.bounds[1] <= 1.9, id);
@@ -113,6 +113,18 @@ test('character roles point at fitted people with the required clips and palette
   }
 });
 
+
+test('our models stay light: few triangles, and hidden insides are not drawn', () => {
+  const most = { product: 1800, fixture: 2500, decor: 1800, character: 7000 };
+  for (const [id, a] of Object.entries(manifest.assets)) {
+    if (!manifest.packs[a.pack].original) continue;
+    assert.ok(a.tris <= most[id.split('.')[0]], id + ' has ' + a.tris + ' triangles');
+    const file = readFileSync(new URL('../public/assets/' + a.url, import.meta.url));
+    const gltf = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)));
+    // Drawing both sides makes every pixel cost more. Only the palm's thin leaves need it.
+    if (id !== 'decor.palm') assert.ok(gltf.materials.every(m => !m.doubleSided), id + ' draws its hidden inside');
+  }
+});
 
 test('curated fixtures match their existing floor footprints', () => {
   for (const kind of ['shelf', 'register', 'freezer', 'shells']) {

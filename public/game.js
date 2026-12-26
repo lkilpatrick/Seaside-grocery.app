@@ -112,6 +112,8 @@ function syncStockMeshes(){
       for(const part of parts)part.computeWorldMatrix(true);
       const asset=parts[0].metadata?.asset;
       batch=B.Mesh.MergeMeshes(parts,true,true,undefined,false,true);
+      // Merging a loaded model (stored mirrored) turns its faces round but keeps the old direction mark.
+      if(asset)batch.sideOrientation=B.Material.CounterClockWiseSideOrientation;
       batch.metadata=asset?{asset}:null;
       model.dispose(false,false);
       batch.name=p.name+' shelf stock';batch.isPickable=false;

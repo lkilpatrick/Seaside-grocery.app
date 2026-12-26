@@ -164,6 +164,8 @@ class Thing(Builder):
         """A box with rounded edges. front: a different uv for the -y face."""
         h = np.array(size, float) / 2
         r = min(r, *(h * .98))
+        if s == 2:
+            return self.chamfer(np.array(c, float), h, r * .7, uv, front)
         inner = h - r
         if s == 1:  # a plain box
             line, inner, r = [(0, -1), (0, 1)], h, 0
@@ -193,6 +195,46 @@ class Thing(Builder):
                             quad = quad[::-1]
                         self.face([ids[a][b] for a, b in quad], [face(rings[a][b][0], a, b) for a, b in quad])
 
+    def chamfer(self, c, h, r, uv, front=None):
+        """A box with its edges cut once (44 triangles); the normals make the cut look round."""
+        ids, at = {}, {}
+        signs = [(a, b, d) for a in (-1, 1) for b in (-1, 1) for d in (-1, 1)]
+        for sg in signs:
+            for ax in range(3):
+                q = c + np.array(sg) * (h - r)
+                q[ax] = c[ax] + sg[ax] * h[ax]
+                n = np.zeros(3)
+                n[ax] = sg[ax]
+                ids[sg, ax], at[sg, ax] = self.vert(q, None, tuple(n)), q
+
+        def put(keys, out, paint):
+            a, b, d = (at[k] for k in keys[:3])
+            if np.dot(np.cross(b - a, d - a), out) < 0:
+                keys = keys[::-1]
+            self.face([ids[k] for k in keys], [paint(at[k], 0, 0) for k in keys])
+        for ax in range(3):
+            u, v = (ax + 1) % 3, (ax + 2) % 3
+            for sg in (-1, 1):
+                loop = []
+                for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                    k = [0, 0, 0]
+                    k[ax], k[u], k[v] = sg, a, b
+                    loop.append((tuple(k), ax))
+                out = np.zeros(3)
+                out[ax] = sg
+                put(loop, out, front if front and ax == 1 and sg == -1 else uv)
+            for a in (-1, 1):  # the four edges that run along this axis
+                for b in (-1, 1):
+                    lo, hi = [0, 0, 0], [0, 0, 0]
+                    lo[ax], hi[ax] = -1, 1
+                    lo[u] = hi[u] = a
+                    lo[v] = hi[v] = b
+                    out = np.zeros(3)
+                    out[u], out[v] = a, b
+                    put([(tuple(lo), u), (tuple(hi), u), (tuple(hi), v), (tuple(lo), v)], out, uv)
+        for sg in signs:
+            put([(sg, 0), (sg, 1), (sg, 2)], np.array(sg), uv)
+
     def poly(self, pts, z0, z1, uv, side=None):
         """A flat shape (counter-clockwise in x, y) pushed up from z0 to z1."""
         n = len(pts)
@@ -207,14 +249,14 @@ class Thing(Builder):
             q = [(a, z0), (b, z0), (b, z1), (a, z1)]
             self.face([self.vert((*p, z), None, tuple(nn)) for p, z in q], [(side or uv)((*p, z)) for p, z in q])
 
-    def leaf(self, pts, wide, uv, up=(0, 0, 1), n=4, thick=.006, sides=4):
+    def leaf(self, pts, wide, uv, up=(0, 0, 1), n=3, thick=.006, sides=4):
         path = spline(pts, n)
         self.tube(path, [(wide * w, thick) for w in [table([(0, .35), (.35, 1), (.7, .75), (1, .06)], k / (n - 1)) for k in range(n)]], uv, sides, up=up)
 
     def shine(self, p, size=.03, lean=0.0, turn=0.0):
         """A painted highlight: a flat white spot sitting on a glossy surface that faces (p - middle)."""
         s = len(self.v)
-        self.ball((0, 0, 0), (size * .55, size * .12, size), color('white'), 8, 3)
+        self.ball((0, 0, 0), (size * .55, size * .12, size), color('white'), 8, 2)
         self.move(s, 1, turn, 0, lean, p)
 
 
@@ -241,14 +283,14 @@ def thing(folder, file=None):
 
 
 # ---- Products ----
-def fruit(t, r, uv, squash=.92, lobes=5, depth=.03, dip=.16, seg=20):
-    t.lathe([(r * a, r * squash * (1 + b)) for a, b in ((.0, -.86), (.22, -.96), (.5, -.93), (.78, -.7), (.96, -.3), (1, .08), (.93, .45), (.74, .76), (.48, .94), (.26, .95), (.1, .95 - dip), (0, .92 - dip))], uv, seg, lobes=lobes, depth=depth, sharp=80)
+def fruit(t, r, uv, squash=.92, lobes=5, depth=.03, dip=.16, seg=16):
+    t.lathe([(r * a, r * squash * (1 + b)) for a, b in ((.0, -.86), (.36, -.96), (.78, -.7), (.96, -.3), (1, .08), (.93, .45), (.74, .76), (.42, .95), (.1, .95 - dip), (0, .92 - dip))], uv, seg, lobes=lobes, depth=depth, sharp=80)
 
 
 @thing('products')
 def apple(t):
     fruit(t, .165, color('red'), .95, 5, .025, .2)
-    t.tube([(0, 0, .25), (.008, 0, .31), (.03, 0, .355)], [(.012, .012), (.01, .01), (.014, .014)], color('bark'), 7)
+    t.tube([(0, 0, .25), (.008, 0, .31), (.03, 0, .355)], [(.012, .012), (.01, .01), (.014, .014)], color('bark'), 5)
     t.leaf([(.012, 0, .305), (.07, -.01, .345), (.14, -.02, .325)], .042, color('leaf'))
     t.shine((-.085, -.125, .215), .036, -.5, -.6)
 
@@ -267,13 +309,13 @@ def tomato(t):
 def banana(t):
     for k in (-1, 0, 1):
         s = len(t.v)
-        path = spline([(-.2, 0, .13), (-.13, 0, .045), (0, 0, .01), (.13, 0, .045), (.21, 0, .16)], 11)
-        r = [table([(0, .018), (.1, .034), (.3, .046), (.6, .047), (.86, .034), (1, .016)], i / 10) for i in range(11)]
-        t.tube(path, [(a, a) for a in r], color('yellow'), 8, up=(0, 1, 0), power=1.8)
-        t.ball(path[0], (.018, .018, .016), color('bark'), 6, 4)
+        path = spline([(-.2, 0, .13), (-.13, 0, .045), (0, 0, .01), (.13, 0, .045), (.21, 0, .16)], 8)
+        r = [table([(0, .018), (.1, .034), (.3, .046), (.6, .047), (.86, .034), (1, .016)], i / 7) for i in range(8)]
+        t.tube(path, [(a, a) for a in r], color('yellow'), 7, up=(0, 1, 0), power=1.8)
+        t.ball(path[0], (.018, .018, .016), color('bark'), 5, 3)
         t.move(s, 1, k * .1, k * -.42, 0, (0, k * .055, .046 + abs(k) * .012))
-    t.tube([(.2, 0, .19), (.225, 0, .235), (.23, 0, .27)], [(.03, .05), (.024, .034), (.024, .03)], color('yellow2'), 8, up=(0, 1, 0))
-    t.ball((.231, 0, .275), (.024, .03, .012), color('bark'), 8, 4)
+    t.tube([(.2, 0, .19), (.225, 0, .235), (.23, 0, .27)], [(.03, .05), (.024, .034), (.024, .03)], color('yellow2'), 6, up=(0, 1, 0))
+    t.ball((.231, 0, .275), (.024, .03, .012), color('bark'), 6, 3)
 
 
 def bun(t, L, w, h, uv, z=0, seg=14, n=11):
@@ -285,9 +327,9 @@ def bun(t, L, w, h, uv, z=0, seg=14, n=11):
 
 @thing('products', 'loaf')
 def loaf(t):
-    bun(t, .42, .25, .27, bands(lambda p, a, b: 'crust' if p[2] > .07 else 'crumb'), 0, 16, 11)
+    bun(t, .42, .25, .27, bands(lambda p, a, b: 'crust' if p[2] > .035 else 'crumb'), 0, 14, 8)
     for x in (-.12, 0, .12):
-        t.tube(spline([(x - .03, -.095, .222), (x, -.03, .268), (x + .03, .06, .258)], 6), [(.006, .004), (.017, .008), (.02, .009), (.02, .009), (.015, .008), (.004, .004)], color('crumb'), 6, up=(0, 0, 1))
+        t.tube(spline([(x - .03, -.095, .222), (x, -.03, .268), (x + .03, .06, .258)], 4), [(.006, .004), (.02, .009), (.018, .009), (.004, .004)], color('crumb'), 4, up=(0, 0, 1))
 
 
 @thing('products', 'loaf-round')
@@ -339,19 +381,17 @@ def soda(t):
 
 @thing('products', 'ice-cream-cup')
 def icecream(t):
-    n = 24
+    n = 16
     stripes = bands(lambda p, a, b: 'pink2' if b % 4 < 2 else 'white')
     t.lathe([(0, 0), (.085, 0), (.125, .13)], color('white'), n)
     t.lathe([(.086, .002), (.1262, .13)], stripes, n)
     t.lathe([(.1262, .13), (.135, .134), (.135, .146), (.12, .146), (0, .135)], color('white'), n)
     for x, y, z, r, c in ((-.055, .012, .18, .08, 'rose'), (.06, .02, .18, .078, 'mint'), (.0, -.015, .262, .078, 'cream')):
-        t.ball((x, y, z), (r, r, r * .93), color(c), 12, 7)
-        for k in range(7):
-            a = k * TAU / 7
-            t.ball((x + math.cos(a) * r * .84, y + math.sin(a) * r * .84, z - r * .42), (.028, .028, .018), color(c), 5, 3)
-    t.tube([(.055, .03, .27), (.1, .04, .37), (.125, .045, .43)], [(.013, .013)] * 3, color('crust'), 8)
-    t.ball((0, -.015, .345), .027, color('red'), 10, 7)
-    t.tube([(0, -.015, .365), (-.012, -.012, .4), (-.03, -.008, .415)], [(.004, .004)] * 3, color('green2'), 5)
+        t.ball((x, y, z), (r, r, r * .93), color(c), 9, 5)
+        t.lathe([(r * .7, -r * .7), (r * 1.08, -r * .5), (r * .9, -r * .2)], color(c), 9, (x, y, z), lobes=5, depth=.06)
+    t.tube([(.055, .03, .27), (.1, .04, .37), (.125, .045, .43)], [(.013, .013)] * 3, color('crust'), 5)
+    t.ball((0, -.015, .345), .027, color('red'), 7, 4)
+    t.tube([(0, -.015, .365), (-.012, -.012, .4), (-.03, -.008, .415)], [(.004, .004)] * 3, color('green2'), 3)
 
 
 @thing('products')
@@ -364,25 +404,25 @@ def fish(t):
     hh = [.004, .034, .06, .08, .083, .068, .045, .026, .022]
     z = .135
     belly = bands(lambda p, a, b: 'foam' if p[2] < z - .012 else 'blue')
-    t.tube([(x, -.01, z) for x in xs], [(h, h * .62) for h in hh], belly, 12, up=(0, 1, 0))
+    t.tube([(x, -.01, z) for x in xs], [(h, h * .62) for h in hh], belly, 10, up=(0, 1, 0))
     for s in (1, -1):
         t.leaf([(.165, -.01, z), (.215, -.01, z + s * .045), (.25, -.01, z + s * .085)], .034, color('navy'), (0, 1, 0))
-        t.ball((-.13, -.01 - s * .036, z + .018), (.021, .008, .021), color('white'), 10, 6)
-        t.ball((-.133, -.01 - s * .0425, z + .018), (.012, .005, .013), color('black'), 8, 5)
+        t.ball((-.13, -.01 - s * .036, z + .018), (.021, .008, .021), color('white'), 8, 2)
+        t.ball((-.133, -.01 - s * .0425, z + .018), (.012, .005, .013), color('black'), 6, 2)
         t.leaf([(-.06, -.01 - s * .045, z - .012), (-.02, -.01 - s * .066, z - .03), (.02, -.01 - s * .066, z - .035)], .024, color('sky'), (0, 1, 0))
     t.leaf([(-.08, -.01, z + .07), (-.01, -.01, z + .115), (.07, -.01, z + .085)], .03, color('navy'), (0, 1, 0))
     t.leaf([(-.11, -.055, z + .05), (-.095, -.063, z), (-.11, -.055, z - .045)], .007, color('navy'), (0, 1, 0))
 
 
-def one_carrot(t, L=.32, r=.042):
-    path = [(-L / 2 + L * k / 6, 0, 0) for k in range(7)]
-    rr = [table([(0, .12), (.15, .42), (.5, .75), (.85, 1), (1, .72)], k / 6) * r for k in range(7)]
-    t.tube(path, [(a, a) for a in rr], color('orange2'), 9, up=(0, 0, 1))
-    for x, a in ((-.03, .5), (.05, 2.4), (.09, 1.2), (.0, 1.9)):
+def one_carrot(t, L=.32, r=.042, seg=9, marks=4, leaves=5):
+    path = [(-L / 2 + L * k / 4, 0, 0) for k in range(5)]
+    rr = [table([(0, .12), (.15, .42), (.5, .75), (.85, 1), (1, .72)], k / 4) * r for k in range(5)]
+    t.tube(path, [(a, a) for a in rr], color('orange2'), seg, up=(0, 0, 1))
+    for x, a in ((-.03, .5), (.05, 2.4), (.09, 1.2), (.0, 1.9))[:min(marks, 2)]:
         q = table([(-.16, .3), (0, .75), (.1, .97)], x) * r
-        t.tube([(x, math.cos(a + o) * q * -1.0, math.sin(a + o) * q) for o in (-.4, .4)], [(.004, .004)] * 2, color('crust2'), 3)
-    for k in range(5):
-        a = (k - 2) * .34
+        t.tube([(x, math.cos(a + o) * q * -1.0, math.sin(a + o) * q) for o in (-.4, .4)], [(.004, .004)] * 2, color('crust2'), 3, cap0=False, cap1=False)
+    for k in range(leaves):
+        a = (k - (leaves - 1) / 2) * 1.7 / leaves
         t.leaf([(L / 2 - .01, 0, 0), (L / 2 + .06, math.sin(a) * .04, .02 + (k % 2) * .02), (L / 2 + .13, math.sin(a) * .1, .015 + (k % 2) * .045)], .02, color('leaf' if k % 2 else 'green'))
 
 
@@ -390,17 +430,17 @@ def one_carrot(t, L=.32, r=.042):
 def carrot(t):
     for y, z, a in ((-.05, .042, .05), (.05, .042, -.05), (0, .112, .0)):
         s = len(t.v)
-        one_carrot(t)
+        one_carrot(t, seg=8, leaves=4)
         t.move(s, 1, a, 0, 0, (-.05, y, z))
-    t.tube(spline([(.09, -.085, .03), (.09, -.06, .125), (.09, 0, .16), (.09, .06, .125), (.09, .085, .03)], 11), [(.013, .004)] * 11, color('blue'), 6, up=(1, 0, 0))
+    t.tube(spline([(.09, -.085, .03), (.09, -.06, .125), (.09, 0, .16), (.09, .06, .125), (.09, .085, .03)], 7), [(.013, .004)] * 7, color('blue'), 4, up=(1, 0, 0))
 
 
 def one_berry(t, r=.062):
-    uv = skin('berry', lambda p, a, b: b / 8, lambda p, a, b: (p[2] + .08) / .14)
-    t.lathe([(0, -.078), (.022, -.07), (.045, -.04), (r, .005), (r * .97, .032), (.034, .052), (0, .055)], uv, 8, sharp=80)
-    for k in range(5):
-        a = k * TAU / 5
-        t.leaf([(0, 0, .055), (math.cos(a) * .028, math.sin(a) * .028, .064), (math.cos(a) * .054, math.sin(a) * .054, .05)], .015, color('leaf'), n=4)
+    uv = skin('berry', lambda p, a, b: b / 7, lambda p, a, b: (p[2] + .08) / .14)
+    t.lathe([(0, -.078), (.022, -.07), (.045, -.04), (r, .01), (.034, .052), (0, .055)], uv, 7, sharp=80)
+    for k in range(3):
+        a = k * TAU / 3
+        t.leaf([(0, 0, .055), (math.cos(a) * .028, math.sin(a) * .028, .064), (math.cos(a) * .054, math.sin(a) * .054, .05)], .02, color('leaf'), n=3, sides=3)
 
 
 @thing('products')
@@ -416,26 +456,26 @@ def strawberry(t):
 @thing('products')
 def lemon(t):
     s = len(t.v)
-    prof = [(0, -.14), (.022, -.135), (.03, -.118), (.07, -.09), (.098, -.04), (.103, 0), (.098, .04), (.07, .09), (.03, .118), (.022, .135), (0, .14)]
-    t.lathe(prof, color('lemon'), 18, sharp=80)
+    prof = [(0, -.14), (.026, -.125), (.07, -.09), (.098, -.04), (.103, 0), (.098, .04), (.07, .09), (.026, .125), (0, .14)]
+    t.lathe(prof, color('lemon'), 12, sharp=80)
     t.move(s, 1, .25, 0, math.pi / 2, (.03, .05, .1))
     t.leaf([(.165, .09, .11), (.2, .08, .16), (.18, .05, .215)], .034, color('leaf'), (0, 1, 0))
     t.shine((-.02, -.04, .148), .026, .9, .2)
     s = len(t.v)
-    t.lathe([(0, .0), (.045, .012), (.08, .045), (.095, .092)], color('lemon'), 20, sharp=80)
-    t.lathe([(.095, .092), (0, .0925)], skin('lemon', lambda p, a, b: .5 + p[0] / .19, lambda p, a, b: .5 + p[1] / .19), 20)
+    t.lathe([(0, .0), (.045, .012), (.08, .045), (.095, .092)], color('lemon'), 14, sharp=80)
+    t.lathe([(.095, .092), (0, .0925)], skin('lemon', lambda p, a, b: .5 + p[0] / .19, lambda p, a, b: .5 + p[1] / .19), 14)
     t.move(s, 1, -.3, 1.05, 0, (-.07, -.02, .082))
 
 
 @thing('products')
 def pineapple(t):
-    uv = skin('pine', lambda p, a, b: (b / 20), lambda p, a, b: p[2] / .28)
-    t.lathe([(0, 0), (.07, .004), (.1, .035), (.116, .09), (.12, .14), (.112, .2), (.09, .25), (.05, .278), (0, .28)], uv, 20, sharp=80)
-    for ring, (n, out, up, w) in enumerate(((7, .1, .075, .03), (6, .075, .13, .029), (5, .045, .18, .027), (3, .015, .21, .024))):
+    uv = skin('pine', lambda p, a, b: (b / 14), lambda p, a, b: p[2] / .28)
+    t.lathe([(0, 0), (.07, .004), (.1, .035), (.119, .11), (.112, .2), (.09, .25), (.05, .278), (0, .28)], uv, 14, sharp=80)
+    for ring, (n, out, up, w) in enumerate(((7, .1, .075, .03), (6, .075, .13, .029), (4, .035, .19, .027))):
         for k in range(n):
             a = k * TAU / n + ring * .5
             c, s = math.cos(a), math.sin(a)
-            t.leaf([(c * .018, s * .018, .265), (c * out * .55, s * out * .55, .275 + up * .6), (c * out, s * out, .275 + up)], w, color('leaf' if (ring + k) % 2 else 'green2'), (c, s, .3))
+            t.leaf([(c * .018, s * .018, .265), (c * out * .55, s * out * .55, .275 + up * .6), (c * out, s * out, .275 + up)], w, color('leaf' if (ring + k) % 2 else 'green2'), (c, s, .3), n=3)
 
 
 @thing('products')
@@ -467,18 +507,18 @@ def croissant(t):
 
 
 def one_donut(t, icing='pink'):
-    def ring(R, r, uv, lo, hi, n=18, m=8):
+    def ring(R, r, uv, lo, hi, n=14, m=8):
         t.grid([[np.array([(R + r * math.cos(b)) * math.cos(a), (R + r * math.cos(b)) * math.sin(a), r * math.sin(b)]) for a in [TAU * j / n for j in range(n)]]
                 for b in [lo + (hi - lo) * i / m for i in range(m + 1)]], uv)
-    ring(.092, .052, color('crust'), -math.pi, .3, m=5)
-    ring(.092, .057, color(icing), -.12, math.pi + .12, m=6)
+    ring(.092, .052, color('crust'), -math.pi, .3, m=3)
+    ring(.092, .057, color(icing), -.12, math.pi + .12, m=4)
     rnd = random.Random(2)
-    for k in range(13):
-        a, b = k * TAU / 13 + rnd.uniform(-.1, .1), rnd.uniform(.7, 2.4)
+    for k in range(8):
+        a, b = k * TAU / 8 + rnd.uniform(-.1, .1), rnd.uniform(.7, 2.4)
         p = np.array([(.092 + .058 * math.cos(b)) * math.cos(a), (.092 + .058 * math.cos(b)) * math.sin(a), .058 * math.sin(b)])
         q = rnd.uniform(0, TAU)
         e = np.array([math.cos(q), math.sin(q), 0]) * .011
-        t.tube([p - e, p + e], [(.0055, .0055)] * 2, color(('white', 'lemon', 'sea', 'mint')[k % 4]), 3, up=(0, 0, 1))
+        t.tube([p - e, p + e], [(.0065, .0065)] * 2, color(('white', 'lemon', 'sea', 'mint')[k % 4]), 3, up=(0, 0, 1))
 
 
 @thing('products', 'donut-sprinkles')
@@ -493,35 +533,35 @@ def donut(t):
 
 @thing('products')
 def cupcake(t):
-    n = 32
-    t.lathe([(0, 0), (.075, 0), (.108, .1), (.1, .105)], bands(lambda p, a, b: 'teal' if b % 4 < 2 else 'aqua'), n, lobes=16, depth=.035)
+    n = 20
+    t.lathe([(0, 0), (.075, 0), (.108, .1), (.1, .105)], bands(lambda p, a, b: 'teal' if b % 4 < 2 else 'aqua'), n, lobes=10, depth=.035)
     path, rr = [], []
-    for k in range(40):
-        u = k / 39
+    for k in range(22):
+        u = k / 21
         a = u * TAU * 3.1
         r = .078 * (1 - u) ** .8
         path.append((r * math.cos(a), r * math.sin(a), .115 + .135 * u))
         rr.append((.046 * (1 - u * .62),) * 2)
-    t.tube(path, rr, color('pink'), 7, up=(0, 0, 1))
-    t.ball((0, 0, .122), (.1, .1, .035), color('rose'), 16, 6)
-    t.ball((0, 0, .275), .031, color('red'), 12, 8)
-    t.tube([(0, 0, .3), (.012, 0, .33), (.035, 0, .345)], [(.004, .004)] * 3, color('green2'), 5)
+    t.tube(path, rr, color('pink'), 6, up=(0, 0, 1))
+    t.ball((0, 0, .122), (.1, .1, .035), color('rose'), 10, 4)
+    t.ball((0, 0, .275), .031, color('red'), 7, 5)
+    t.tube([(0, 0, .3), (.012, 0, .33), (.035, 0, .345)], [(.004, .004)] * 3, color('green2'), 3)
     t.shine((-.014, -.027, .284), .009)
 
 
 def one_cookie(t, seed, chips=9):
-    t.lathe([(0, -.02), (.105, -.02), (.122, -.006), (.12, .01), (.1, .021), (0, .026)], color('crust'), 15, sharp=70, lobes=5, depth=.02)
+    t.lathe([(0, -.02), (.105, -.02), (.122, -.006), (.12, .01), (.1, .021), (0, .026)], color('crust'), 12 if chips else 10, sharp=70, lobes=5, depth=.02)
     rnd = random.Random(seed)
     for k in range(9)[-chips:] if chips else ():
         a, r = k * 2.4, .1 * math.sqrt((k + .5) / 9)
-        t.ball((math.cos(a) * r, math.sin(a) * r, .022), (.017, .015, .011), color('choc'), 6, 3)
+        t.ball((math.cos(a) * r, math.sin(a) * r, .022), (.017, .015, .011), color('choc'), 4, 3)
 
 
 @thing('products', 'cookie-chocolate')
 def cookie(t):
     for k, (x, y) in enumerate(((.03, .03), (.045, .02), (.025, .035))):
         s = len(t.v)
-        one_cookie(t, k, 9 if k == 2 else 0)
+        one_cookie(t, k, 7 if k == 2 else 0)
         t.move(s, 1, k, 0, 0, (x, y, .021 + k * .043))
     s = len(t.v)
     one_cookie(t, 5)
@@ -535,9 +575,9 @@ def cheese(t):
     arc = [(-.19 + r * math.cos(a), -.06 + r * math.sin(a)) for r, seq in ((.385, range(7)), (.362, range(6, -1, -1))) for a in [k / 6 * .85 for k in seq]]
     t.poly(arc, -.0, .174, color('orange2'))
     for x, z, r in ((-.03, .11, .03), (.055, .05, .036), (.1, .125, .021), (-.085, .045, .018)):
-        t.ball((x, -.06, z), (r, .004, r), color('cheese2'), 12, 6)
+        t.ball((x, -.06, z), (r, .004, r), color('cheese2'), 9, 3)
     for x, y, r in ((.03, .02, .032), (.1, .06, .024), (-.05, -.02, .017)):
-        t.ball((x, y, .17), (r, r, .004), color('cheese2'), 12, 6)
+        t.ball((x, y, .17), (r, r, .005), color('cheese2'), 9, 3)
 
 
 @thing('products')
@@ -546,21 +586,21 @@ def egg(t):
     for i in range(3):
         for j in range(2):
             x, y = -.125 + i * .125, -.062 + j * .124
-            t.lathe([(.062, .06), (.066, .085), (.058, .088)], color('lilac'), 10, (x, y, 0))
-            t.lathe([(0, .045), (.035, .055), (.054, .09), (.055, .115), (.046, .15), (.026, .178), (0, .187)], color('egg' if (i + j) % 2 else 'egg2'), 10, (x, y, 0), sharp=80)
+            t.lathe([(.062, .06), (.066, .088)], color('lilac'), 8, (x, y, 0))
+            t.lathe([(.046, .072), (.056, .105), (.047, .15), (.027, .178), (0, .187)], color('egg' if (i + j) % 2 else 'egg2'), 9, (x, y, 0), sharp=80)
             t.shine((x - .025, y - .04, .14), .014, -.3, -.5)
 
 
 @thing('products')
 def honey(t):
-    n = 24
+    n = 16
     uv = skin('honey', lambda p, a, b: ((b / n) * 2.4 + .5) % 1.0001 if True else 0, lambda p, a, b: (p[2] - .055) / .12)
     t.lathe([(0, 0), (.1, 0), (.13, .02), (.137, .055)], color('honey'), n, sharp=60)
     front = lambda p, a, b: skin('honey', lambda q, i, j: q[0] / .24 + .5, lambda q, i, j: (q[2] - .055) / .12)(p) if p[1] < -.055 else color('honey')(p)
     t.lathe([(.137, .055), (.137, .175)], front, n)
     t.lathe([(.137, .175), (.125, .205), (.1, .222)], color('honey'), n, sharp=80)
     t.lathe([(.1, .222), (.116, .224), (.116, .262), (.105, .272), (0, .278)], color('yellow'), n)
-    t.lathe([(.119, .236), (.122, .246), (.119, .256)], color('white'), n)
+    t.lathe([(.1185, .236), (.1185, .256)], color('white'), n)
     t.shine((-.1, -.098, .19), .02, -.2, -.75)
     t.tube([(.02, 0, .27), (.06, 0, .33), (.085, 0, .37)], [(.009, .009)] * 3, color('wood'), 7)
     for k in range(4):
@@ -569,13 +609,13 @@ def honey(t):
 
 @thing('products', 'coconut-half')
 def coconut(t):
-    t.ball((.06, .07, .128), (.122, .122, .128), color('cocoa'), 16, 10)
+    t.ball((.06, .07, .128), (.122, .122, .128), color('cocoa'), 12, 7)
     for a, z in ((.35, .2), (.75, .2), (.55, .165)):
-        t.ball((.06 + math.sin(a) * .1, .07 - math.cos(a) * .1, z), (.017, .015, .017), color('dark'), 7, 4)
+        t.ball((.06 + math.sin(a) * .1, .07 - math.cos(a) * .1, z), (.017, .015, .017), color('dark'), 5, 3)
     s = len(t.v)
-    t.lathe([(0, -.115), (.06, -.1), (.1, -.055), (.118, 0), (.106, .0)], color('cocoa'), 22, sharp=80)
-    t.lathe([(.106, 0), (.085, 0)], color('white'), 22)
-    t.lathe([(.085, 0), (.07, -.04), (.035, -.065), (0, -.072)], color('foam'), 22, sharp=80)
+    t.lathe([(0, -.115), (.06, -.1), (.1, -.055), (.118, 0), (.106, .0)], color('cocoa'), 14, sharp=80)
+    t.lathe([(.106, 0), (.085, 0)], color('white'), 14)
+    t.lathe([(.085, 0), (.07, -.04), (.035, -.065), (0, -.072)], color('foam'), 14, sharp=80)
     t.move(s, .92, -.25, .95, 0, (-.06, -.11, .105))
 
 
@@ -586,18 +626,18 @@ def mussel(t):
         prof = [(.0, .002), (.05, .016), (.075, .045), (.082, .075)]
         rings = []
         for i, (r, h) in enumerate(prof):
-            rings.append([np.array([r * 1.45 * math.cos(a) + .02 * r / .08, r * math.sin(a) * (1 - .32 * math.cos(a)), h * .62]) for a in [TAU * j / 12 for j in range(12)]])
+            rings.append([np.array([r * 1.45 * math.cos(a) + .02 * r / .08, r * math.sin(a) * (1 - .32 * math.cos(a)), h * .62]) for a in [TAU * j / 9 for j in range(9)]])
         t.grid(rings, bands(lambda p, a, b: 'shell' if a % 2 == 0 else 'shell2'), cap0=True)
-        inner = [[q * [.94, .94, 1] + [0, 0, .004 - k * .012] for q in rings[-1]] if k == 0 else [q * [1 - k * .3, 1 - k * .3, 1] + [0, 0, -k * .013] for q in rings[-1]] for k in range(3)]
+        inner = [[q * [.94, .94, 1] + [0, 0, .004 - k * .012] for q in rings[-1]] if k == 0 else [q * [.55, .55, 1] + [0, 0, -.022] for q in rings[-1]] for k in range(2)]
         t.grid([rings[-1]] + inner, color('lilac'), cap1=True)
         return s
     for x, y, turn, k in ((-.09, -.05, .3, 1), (.09, -.04, -.5, .95), (.0, .08, 1.2, .95)):
         s0 = half(0)
-        t.ball((.01, 0, .046), (.07, .045, .024), color('flesh'), 7, 4)
+        t.ball((.01, 0, .046), (.07, .045, .024), color('flesh'), 6, 3)
         s1 = half(1)
         t.move(s1, 1, 0, math.pi, -1.0, (-.085, 0, .155))  # hinged at the narrow end
         t.move(s0, k, turn, 0, 0, (x, y, .012))
-    t.lathe([(0, 0), (.2, 0), (.215, .012), (.2, .016), (0, .012)], color('ice'), 26)
+    t.lathe([(0, 0), (.2, 0), (.215, .012), (.2, .016), (0, .012)], color('ice'), 16)
 
 
 # ---- Fixtures ----
@@ -606,18 +646,21 @@ def shelf(t):
     t.rbox((0, 0, .075), (1.7, 2.7, .15), color('teal2'), .03)
     t.rbox((0, 0, .9), (.09, 2.66, 1.52), color('cream'), .02)
     for z in (.52, 1.0, 1.48):
-        t.rbox((0, 0, z - .035), (1.72, 2.72, .07), color('wood'), .018)
+        t.rbox((0, 0, z - .035), (1.72, 2.72, .07), color('wood'), 0, 1)
         for s in (1, -1):  # a striped rail along each edge
-            t.rbox((s * .868, 0, z - .04), (.036, 2.7, .1), color('white'), .012)
+            t.rbox((s * .868, 0, z - .04), (.036, 2.7, .1), color('white'), 0, 1)
             for k in range(8):
-                t.rbox((s * .873, -1.19 + k * .34, z - .04), (.04, .17, .104), color('coral'), 0, 1)
+                y, x0, x1 = -1.19 + k * .34, s * .848, s * .894
+                for a, b in (((x1, z - .092), (x1, z + .012)), ((x1, z + .012), (x0, z + .012))):  # front and top only
+                    q = [(a[0], y - .085, a[1]), (a[0], y + .085, a[1]), (b[0], y + .085, b[1]), (b[0], y - .085, b[1])]
+                    t.face([t.vert(p) for p in (q if s > 0 else q[::-1])], [color('coral')(p) for p in q])
         for s in (1, -1):
             for y in (1, -1):
-                t.tube([(s * .06, y * 1.3, z - .27), (s * .35, y * 1.3, z - .1), (s * .6, y * 1.3, z - .07)], [(.02, .025)] * 3, color('teal'), 6, up=(0, 1, 0))
+                t.tube([(s * .06, y * 1.3, z - .27), (s * .5, y * 1.3, z - .07)], [(.024, .03)] * 2, color('teal'), 4, up=(0, 1, 0), cap0=False, cap1=False)
     for sx in (1, -1):
         for sy in (1, -1):
-            t.tube([(sx * .87, sy * 1.37, 0), (sx * .87, sy * 1.37, 1.6)], [(.03, .03)] * 2, color('teal'), 10)
-            t.ball((sx * .85, sy * 1.35, 1.62), .05, color('yellow'), 12, 8)
+            t.tube([(sx * .87, sy * 1.37, 0), (sx * .87, sy * 1.37, 1.6)], [(.03, .03)] * 2, color('teal'), 6, cap0=False, cap1=False)
+            t.ball((sx * .85, sy * 1.35, 1.62), .05, color('yellow'), 8, 5)
     t.rbox((0, 0, 1.65), (.26, 2.72, .06), color('teal'), .02)
     fit(t, 1.8, 2.8)
 
@@ -626,9 +669,9 @@ def shelf(t):
 def checkout(t):
     """Belt on the left, till on the right; the game turns it round, lowers it to 78% and adds the screen."""
     t.rbox((0, 0, .06), (2.38, 1.18, .12), color('teal2'), .03)
-    t.rbox((0, 0, .55), (2.4, 1.2, .94), color('teal'), .07, 3)
+    t.rbox((0, 0, .55), (2.4, 1.2, .94), color('teal'), .07)
     for y in (1, -1):  # painted waves along both long sides
-        n, z0, z1 = 36, .16, .52
+        n, z0, z1 = 25, .16, .52
         for name, off, top in (('white', .004, .5), ('sea', .008, .43), ('navy', .012, .29)):
             ids = [[t.vert((-1.12 + 2.24 * k / n, y * (.6 + off), z), None, (0, y, 0)) for k in range(n + 1) for z in ((z0,) if e == 0 else (top + .035 * math.sin(k / n * TAU * 5 + (0 if name != 'navy' else 2)),))] for e in (0, 1)]
             for k in range(n):
@@ -638,11 +681,11 @@ def checkout(t):
     t.rbox((-.35, 0, 1.105), (1.72, .92, .07), color('silver'), .02)
     t.rbox((-.35, 0, 1.115), (1.64, .8, .07), color('dark'), .025)
     for k in range(9):
-        t.rbox((-1.05 + k * .175, 0, 1.151), (.014, .78, .004), color('grey'), .002)
+        t.rbox((-1.05 + k * .175, 0, 1.151), (.014, .78, .004), color('grey'), 0, 1)
     t.rbox((.68, .16, 1.115), (.3, .6, .05), color('white'), .02)       # scanner
-    t.rbox((.68, .16, 1.14), (.2, .42, .012), color('red2'), .005)
-    t.rbox((.68, .16, 1.146), (.16, .014, .006), color('pink'), .003)
-    t.rbox((.86, -.34, 1.16), (.54, .42, .13), color('cream'), .04, 3)   # till
+    t.rbox((.68, .16, 1.14), (.2, .42, .012), color('red2'), 0, 1)
+    t.rbox((.68, .16, 1.146), (.16, .014, .006), color('pink'), 0, 1)
+    t.rbox((.86, -.34, 1.16), (.54, .42, .13), color('cream'), .04)   # till
     s = len(t.v)
     t.rbox((0, 0, 0), (.44, .2, .04), color('white'), .012)
     for i in range(4):
@@ -655,21 +698,21 @@ def checkout(t):
 @thing('fixtures')
 def freezer(t):
     t.rbox((0, 0, .05), (2.24, .76, .1), color('navy'), .03)
-    t.rbox((0, 0, .44), (2.4, .9, .74), color('ice'), .1, 4)
+    t.rbox((0, 0, .44), (2.4, .9, .74), color('ice'), .1, 3)
     t.rbox((0, 0, .5), (2.39, .912, .1), color('pink2'), .03)
     t.rbox((0, 0, .62), (2.39, .908, .04), color('white'), .015)
     for x in (-.8, -.27, .27, .8):  # little scoops along the front and back
         for y in (1, -1):
-            t.ball((x, y * .447, .31), (.075, .02, .07), color('rose' if x in (-.8, .27) else 'mint'), 12, 7)
-            t.tube([(x, y * .45, .27), (x, y * .452, .16)], [(.055, .012), (.006, .008)], color('crust'), 8, up=(0, 1, 0))
+            t.ball((x, y * .447, .31), (.075, .02, .07), color('rose' if x in (-.8, .27) else 'mint'), 10, 4)
+            t.tube([(x, y * .45, .27), (x, y * .452, .16)], [(.055, .012), (.006, .008)], color('crust'), 4, up=(0, 1, 0))
     for y in (1, -1):
         t.rbox((0, y * .42, .81), (2.38, .06, .06), color('white'), .02)
     for x in (1, -1):
         t.rbox((x * 1.165, 0, .81), (.07, .88, .06), color('white'), .02)
     t.rbox((0, 0, .8), (2.28, .8, .05), color('foam'), .01)
     rnd = random.Random(9)
-    for k in range(26):
-        t.ball((rnd.uniform(-1.08, 1.08), rnd.uniform(-.36, .36), .823), (rnd.uniform(.03, .07), rnd.uniform(.03, .06), .014), color('white'), 7, 3)
+    for k in range(14):
+        t.ball((rnd.uniform(-1.08, 1.08), rnd.uniform(-.36, .36), .823), (rnd.uniform(.03, .07), rnd.uniform(.03, .06), .014), color('white'), 6, 3)
     fit(t, 2.4, .9)
 
 
@@ -685,14 +728,14 @@ def scallop(t, c, r=.08, uv='pink', uv2='rose', turn=0, tilt=-.5):
     for k in range(n):
         a = (k / (n - 1) - .5) * 2.2
         e = np.array([math.sin(a) * r, -math.cos(a) * r, 0])
-        t.tube([(0, 0, .0), e * .55 + [0, 0, .022], e + [0, 0, .006]], [(.006, .006), (r * .13, .012), (r * .17, .009)], color(uv if k % 2 else uv2), 6, up=(0, 0, 1))
+        t.tube([(0, 0, .0), e * .55 + [0, 0, .022], e + [0, 0, .006]], [(.006, .006), (r * .13, .012), (r * .17, .009)], color(uv if k % 2 else uv2), 4, up=(0, 0, 1))
     t.rbox((0, .004, .004), (r * .55, r * .25, .016), color(uv), .006)
     t.move(s, 1, turn, tilt, 0, c)
 
 
 @thing('fixtures', 'display-shells')
 def shells(t):
-    n = 32
+    n = 20
     t.lathe([(0, 0), (.3, 0), (.33, .03), (.25, .1), (.2, .3), (.24, .56), (.34, .7)], color('wood'), n, sharp=70)
     t.lathe([(.215, .3), (.225, .33), (.215, .36)], color('coral'), n)
     t.lathe([(.34, .68), (.39, .69), (.4, .72), (.4, .77), (.385, .785), (.36, .785), (.355, .76), (0, .76)], color('teal'), n, sharp=50)
@@ -702,14 +745,14 @@ def shells(t):
     scallop(t, (.02, .17, .805), .1, 'lilac', 'foam', .1)
     for k in range(5):  # starfish
         a = k * TAU / 5 + .3
-        t.tube([(.2, .08, .805), (.2 + math.cos(a) * .045, .08 + math.sin(a) * .045, .803), (.2 + math.cos(a) * .09, .08 + math.sin(a) * .09, .796)], [(.024, .02), (.02, .015), (.007, .006)], color('orange'), 6, up=(0, 0, 1))
+        t.tube([(.2, .08, .805), (.2 + math.cos(a) * .045, .08 + math.sin(a) * .045, .803), (.2 + math.cos(a) * .09, .08 + math.sin(a) * .09, .796)], [(.024, .02), (.02, .015), (.007, .006)], color('orange'), 4, up=(0, 0, 1))
     path, rr = [], []  # a spiral sea snail
-    for k in range(40):
-        u = k / 39
+    for k in range(27):
+        u = k / 26
         a = u * TAU * 3
         path.append((-.19 + (1 - u) * .055 * math.cos(a), .1 + (1 - u) * .055 * math.sin(a), .825 + u * .085))
         rr.append((.036 * (1 - u * .85),) * 2)
-    t.tube(path, rr, bands(lambda p, a, b: 'sky' if a % 6 < 3 else 'white'), 8, up=(0, 0, 1))
+    t.tube(path, rr, bands(lambda p, a, b: 'sky' if a % 4 < 2 else 'white'), 6, up=(0, 0, 1))
     fit(t, .8, .8)
 
 
@@ -718,28 +761,28 @@ def basket(t):
     t.rbox((0, 0, .012), (.29, .21, .024), color('coral'), .01)
     for k, z in enumerate((.07, .125)):
         g = 1 + z * .9
-        loop = [(math.copysign(abs(math.cos(a)) ** .5, math.cos(a)) * .145 * g, math.copysign(abs(math.sin(a)) ** .5, math.sin(a)) * .105 * g, z) for a in [TAU * j / 24 for j in range(25)]]
-        t.tube(loop, [(.008, .014)] * 25, color('coral'), 6, up=(0, 0, 1), cap0=False, cap1=False)
-    loop = [(math.copysign(abs(math.cos(a)) ** .5, math.cos(a)) * .172, math.copysign(abs(math.sin(a)) ** .5, math.sin(a)) * .127, .175) for a in [TAU * j / 24 for j in range(25)]]
-    t.tube(loop, [(.012, .016)] * 25, color('red2'), 8, up=(0, 0, 1), cap0=False, cap1=False)
-    for j in range(20):
-        a = TAU * j / 20
+        loop = [(math.copysign(abs(math.cos(a)) ** .5, math.cos(a)) * .145 * g, math.copysign(abs(math.sin(a)) ** .5, math.sin(a)) * .105 * g, z) for a in [TAU * j / 16 for j in range(17)]]
+        t.tube(loop, [(.008, .014)] * 17, color('coral'), 4, up=(0, 0, 1), cap0=False, cap1=False)
+    loop = [(math.copysign(abs(math.cos(a)) ** .5, math.cos(a)) * .172, math.copysign(abs(math.sin(a)) ** .5, math.sin(a)) * .127, .175) for a in [TAU * j / 16 for j in range(17)]]
+    t.tube(loop, [(.012, .016)] * 17, color('red2'), 4, up=(0, 0, 1), cap0=False, cap1=False)
+    for j in range(14):
+        a = TAU * j / 14
         c, s = math.copysign(abs(math.cos(a)) ** .5, math.cos(a)), math.copysign(abs(math.sin(a)) ** .5, math.sin(a))
-        t.tube([(c * .143, s * .103, .02), (c * .17, s * .125, .17)], [(.007, .007)] * 2, color('coral'), 5)
-    t.tube(spline([(-.165, 0, .17), (-.13, 0, .28), (0, 0, .32), (.13, 0, .28), (.165, 0, .17)], 13), [(.009, .012)] * 13, color('white'), 8, up=(0, 1, 0))
+        t.tube([(c * .143, s * .103, .02), (c * .17, s * .125, .17)], [(.008, .008)] * 2, color('coral'), 3, cap0=False, cap1=False)
+    t.tube(spline([(-.165, 0, .17), (-.13, 0, .28), (0, 0, .32), (.13, 0, .28), (.165, 0, .17)], 9), [(.009, .012)] * 9, color('white'), 5, up=(0, 1, 0))
 
 
 def crate(t, w=.54, h=.2, z=0.0):
     r = .012
-    t.rbox((0, 0, z + .015), (w - .03, w - .03, .03), color('wood2'), r)
+    t.rbox((0, 0, z + .015), (w - .03, w - .03, .03), color('wood2'), 0, 1)
     for k in range(2):
         zz = z + .055 + k * .1
         for s in (1, -1):
             t.rbox((0, s * (w / 2 - .014), zz), (w, .028, .078), color('wood'), r)
-            t.rbox((s * (w / 2 - .014), 0, zz), (.028, w - .05, .078), color('straw'), r)
+            t.rbox((s * (w / 2 - .014), 0, zz), (.028, w - .05, .078), color('straw'), 0, 1)
     for sx in (1, -1):
         for sy in (1, -1):
-            t.rbox((sx * (w / 2 - .045), sy * (w / 2 - .045), z + h / 2), (.05, .05, h), color('wood2'), r)
+            t.rbox((sx * (w / 2 - .045), sy * (w / 2 - .045), z + h / 2), (.05, .05, h), color('wood2'), 0, 1)
 
 
 def heap(t, n, r, z, f, w=.4, seed=1):
@@ -755,7 +798,7 @@ def heap(t, n, r, z, f, w=.4, seed=1):
 
 @thing('fixtures', 'display-fruit')
 def fruit_display(t):
-    n = 28
+    n = 16
     t.lathe([(0, 0), (.19, 0), (.2, .02), (.225, .2), (.22, .4), (.205, .5), (.18, .5), (0, .44)], bands(lambda p, a, b: 'wood' if b % 4 < 2 else 'straw'), n, sharp=50)
     for z in (.1, .4):
         t.lathe([(.212, z - .02), (.232, z - .015), (.232, z + .015), (.212, z + .02)], color('teal'), n)
@@ -763,7 +806,7 @@ def fruit_display(t):
         a = k * TAU / 6
         x, y, z = (math.cos(a) * .118, math.sin(a) * .118, .5) if k < 6 else (0, 0, .585)
         s = len(t.v)
-        fruit(t, .072, color(('red', 'orange', 'lime')[k % 3]), .95, 5, .02, .18, 12)
+        fruit(t, .072, color(('red', 'orange', 'lime')[k % 3]), .95, 5, .02, .18, 9)
         t.tube([(0, 0, .11), (.005, 0, .15)], [(.006, .006)] * 2, color('bark'), 5)
         t.leaf([(.004, 0, .135), (.03, 0, .15), (.055, 0, .14)], .017, color('leaf'), n=4)
         t.move(s, 1, a, 0, .25 if k < 6 else 0, (x, y, z - .02))
@@ -780,11 +823,10 @@ def crate_tomatoes(t):
     crate(t)
 
     def f(t, k, rnd):
-        s = len(t.v)
-        fruit(t, .062, color('red'), .84, 5, .04, .14, 10)
+        t.lathe([(0, .001), (.044, .006), (.061, .034), (.058, .068), (.032, .092), (0, .09)], color('red'), 9, sharp=80)
         for q in range(4):
             a = q * TAU / 4
-            t.leaf([(0, 0, .092), (math.cos(a) * .02, math.sin(a) * .02, .1), (math.cos(a) * .042, math.sin(a) * .042, .09)], .012, color('leaf'), n=3)
+            t.leaf([(0, 0, .092), (math.cos(a) * .02, math.sin(a) * .02, .1), (math.cos(a) * .042, math.sin(a) * .042, .09)], .014, color('leaf'), n=3, sides=3)
     heap(t, 9, .06, .13, f)
 
 
@@ -793,7 +835,7 @@ def crate_carrots(t):
     crate(t)
     for k in range(6):
         s = len(t.v)
-        one_carrot(t, .3, .04)
+        one_carrot(t, .3, .04, 6, 0, 4)
         t.move(s, 1, math.pi / 2 + (k % 2) * .08 - .04, 0, .0, (-.19 + k * .075, .0, .17 + (k % 2) * .035))
 
 
@@ -802,7 +844,7 @@ def crate_onions(t):
     crate(t)
 
     def f(t, k, rnd):
-        t.lathe([(0, .0), (.03, .004), (.062, .035), (.068, .062), (.055, .095), (.022, .118), (.01, .15), (0, .152)], bands(lambda p, a, b: 'onion' if b % 4 else 'crust2'), 12, sharp=80)
+        t.lathe([(0, .0), (.03, .004), (.062, .035), (.068, .062), (.055, .095), (.022, .118), (.01, .15), (0, .152)], bands(lambda p, a, b: 'onion' if b % 3 else 'crust2'), 9, sharp=80)
     heap(t, 9, .06, .12, f, seed=3)
 
 
@@ -811,8 +853,8 @@ def crate_potatoes(t):
     crate(t)
 
     def f(t, k, rnd):
-        t.ball((0, 0, .06), (.082, .06, .055), color('potato'), 12, 8)
-        for q in range(3):
+        t.ball((0, 0, .06), (.082, .06, .055), color('potato'), 9, 5)
+        for q in range(0):
             a = q * 2.1
             t.ball((math.cos(a) * .045, math.sin(a) * .03, .102), (.007, .006, .004), color('bark'), 5, 3)
     heap(t, 9, .06, .13, f, seed=5)
@@ -823,18 +865,18 @@ def crate_lettuce(t):
     crate(t)
 
     def f(t, k, rnd):
-        t.ball((0, 0, .07), (.07, .07, .068), color('lime'), 12, 8)
-        for q in range(8):
-            a = q * TAU / 8
+        t.ball((0, 0, .07), (.07, .07, .068), color('lime'), 8, 5)
+        for q in range(7):
+            a = q * TAU / 7
             c, s = math.cos(a), math.sin(a)
-            t.leaf([(c * .02, s * .02, .01), (c * .098, s * .098, .055), (c * .1, s * .1, .125)], .052, color('green' if q % 2 else 'lime'), (c, s, 0), 5)
+            t.leaf([(c * .02, s * .02, .01), (c * .098, s * .098, .055), (c * .1, s * .1, .125)], .052, color('green' if q % 2 else 'lime'), (c, s, 0), 4)
     heap(t, 4, .1, .12, f, .42, 2)
 
 
 def jar(t, r, h, fill, lid):
-    t.lathe([(0, 0), (r * .85, 0), (r, .012), (r, h * .72), (r * .8, h * .82)], color(fill), 18, sharp=60)
-    t.lathe([(r * 1.01, h * .24), (r * 1.01, h * .55)], color('cream'), 18)
-    t.lathe([(r * .78, h * .82), (r * .92, h * .83), (r * .92, h * .97), (r * .8, h), (0, h)], color(lid), 18)
+    t.lathe([(0, 0), (r * .85, 0), (r, .012), (r, h * .72), (r * .8, h * .82)], color(fill), 12, sharp=60)
+    t.lathe([(r * 1.01, h * .24), (r * 1.01, h * .55)], color('cream'), 12)
+    t.lathe([(r * .78, h * .82), (r * .92, h * .83), (r * .92, h * .97), (r * .8, h), (0, h)], color(lid), 12)
     t.shine((-r * .6, -r * .84, h * .66), r * .18, 0, -.6)
 
 
@@ -866,7 +908,7 @@ def frame(t, w, h):
         t.rbox((0, -.037, s * (h / 2 - b / 2)), (w, .074, b), color('wood'), .018)
         t.rbox((s * (w / 2 - b / 2), -.037, 0), (b, .07, h - b * 1.6), color('wood'), .018)
         for q in (1, -1):
-            t.ball((s * (w / 2 - b * .55), -.07, q * (h / 2 - b * .55)), (b * .36, .012, b * .36), color('yellow'), 10, 6)
+            t.ball((s * (w / 2 - b * .55), -.07, q * (h / 2 - b * .55)), (b * .36, .012, b * .36), color('yellow'), 7, 3)
 
 
 @thing('decor')
@@ -889,7 +931,7 @@ def shelf_a_small(t):
     t.rbox((0, -.19, .08), (.9, .38, .04), color('wood'), .014)
     t.rbox((0, -.012, .0), (.8, .024, .1), color('wood2'), .008)
     for s in (1, -1):
-        t.tube(spline([(s * .3, -.02, -.2), (s * .3, -.09, -.08), (s * .3, -.3, .055)], 8), [(.018, .016)] * 8, color('teal'), 8, up=(1, 0, 0))
+        t.tube(spline([(s * .3, -.02, -.2), (s * .3, -.09, -.08), (s * .3, -.3, .055)], 5), [(.018, .016)] * 5, color('teal'), 5, up=(1, 0, 0))
         t.rbox((s * .3, -.015, -.07), (.045, .03, .28), color('teal'), .01)
 
 
@@ -899,8 +941,8 @@ def book_set(t):
     for c, w, h, lean in (('coral', .05, .2, 0), ('navy', .042, .18, 0), ('yellow', .055, .195, 0), ('mint', .04, .17, 0), ('lilac', .046, .185, .22)):
         s = len(t.v)
         t.rbox((0, 0, h / 2), (w, .14, h), color(c), .008)
-        t.rbox((0, .006, h / 2), (w * .74, .136, h + .002), color('white'), .003)
-        t.rbox((0, -.0712, h * .74), (w * .8, .003, .02), color('cream'), .001)
+        t.rbox((0, .006, h / 2), (w * .74, .136, h + .002), color('white'), 0, 1)
+        t.rbox((0, -.0712, h * .74), (w * .8, .003, .02), color('cream'), 0, 1)
         t.move(s, 1, 0, 0, -lean, (x + w / 2 + (.03 if lean else 0), 0, 0))
         x += w + .003
     t.move(0, 1, at=(0, 0, -.1))  # hangs from its middle, like the frames
@@ -908,7 +950,7 @@ def book_set(t):
 
 @thing('decor')
 def palm(t):
-    H, n = 4.6, 15
+    H, n = 4.6, 10
     trunk = [(.55 * (k / (n - 1)) ** 1.8, 0, H * k / (n - 1)) for k in range(n)]
     # Each ring of the trunk flares a little, so the outline steps like real palm bark.
     path, rr = [], []
@@ -917,12 +959,12 @@ def palm(t):
         r = .17 - .07 * k / (n - 2) + (.05 if k == 0 else 0)
         path += [a, a * .06 + b * .94]
         rr += [(r * .86, r * .86), (r * 1.1, r * 1.1)]
-    t.tube(path, rr, bands(lambda p, a, b: 'wood2' if a % 2 == 0 else 'bark'), 10, up=(0, 1, 0))
+    t.tube(path, rr, bands(lambda p, a, b: 'wood2' if a % 2 == 0 else 'bark'), 7, up=(0, 1, 0))
     top = np.array([.55, 0, H - .05])
-    for k in range(11):
-        a, high = k * TAU / 11 + (k % 2) * .12, k % 2
+    for k in range(10):
+        a, high = k * TAU / 10 + (k % 2) * .12, k % 2
         out, side = np.array([math.cos(a), math.sin(a), 0]), np.array([-math.sin(a), math.cos(a), 0])
-        L, m = 2.15 - .25 * high, 15
+        L, m = 2.15 - .25 * high, 13
         rings = []
         for i in range(m):
             u = i / (m - 1)
@@ -931,9 +973,9 @@ def palm(t):
             back = -out * w * .35
             rings.append([rib - side * w + back * -1 - [0, 0, w * .5], rib, rib + side * w + back * -1 - [0, 0, w * .5]])
         t.grid(rings, bands(lambda p, i, j, h=high: ('lime' if h else 'green') if j else ('green' if h else 'leaf')), closed=False)
-    for k in range(4):
-        a = k * TAU / 4 + .4
-        t.ball(top + [math.cos(a) * .17, math.sin(a) * .17, -.08], (.13, .13, .14), color('cocoa'), 9, 6)
+    for k in range(3):
+        a = k * TAU / 3 + .4
+        t.ball(top + [math.cos(a) * .17, math.sin(a) * .17, -.08], (.13, .13, .14), color('cocoa'), 6, 4)
 
 
 # ---- Blender: mesh and GLB ----
@@ -987,6 +1029,7 @@ def build(name, out):
     folder, f = THINGS[name]
     t = Thing()
     f(t)
+    t.outward(closed=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     me = bpy.data.meshes.new(name)
     me.from_pydata(t.v, [], t.f)
@@ -1011,7 +1054,7 @@ def build(name, out):
     bsdf.inputs['Metallic'].default_value = 0
     bsdf.inputs['Roughness'].default_value = 1
     mat.node_tree.links.new(img.outputs['Color'], bsdf.inputs['Base Color'])
-    mat.use_backface_culling = False
+    mat.use_backface_culling = name != 'palm'  # its leaves are thin sheets; elsewhere hidden insides cost time
     me.materials.append(mat)
     path = os.path.join(out, folder, name + '.glb')
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_animations=False, export_normals=True, export_tangents=False)
