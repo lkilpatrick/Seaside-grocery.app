@@ -23,7 +23,7 @@ export function setupShopFile(root, { storage = window.localStorage, onLoaded = 
   const box = document.createElement('div');
   box.className = 'shop-file';
   box.innerHTML = `<p class="last-saved"></p>
-    <p class="shop-file-help">Keep a postcard of your shop: a small file you can save, so your shop is safe even if this device forgets it.</p>
+    <p class="shop-file-help">A shop postcard is a file you can keep as a backup or use on another device.</p>
     <button type="button" class="postcard-save">📮 Save shop to a file</button>
     <button type="button" class="postcard-load">📬 Load a shop from a file</button>
     <input type="file" class="postcard-file" accept=".json,application/json" hidden>
@@ -31,12 +31,22 @@ export function setupShopFile(root, { storage = window.localStorage, onLoaded = 
     <p class="postcard-note" role="status"></p>`;
   root.append(box);
   const $ = c => box.querySelector(c), note = t => { $('.postcard-note').textContent = t; };
-  let pending = null;
+  let pending = null, selection = 0;
+  function cancelImport() {
+    selection++;
+    note('');
+    pending = null;
+    $('.postcard-confirm').hidden = true;
+  }
   const current = () => { try { return loadProgress(storage); } catch (_) { return { progress: null, source: 'new' }; } };
   function refresh() {
     const saved = (() => { try { return lastSaved(storage); } catch (_) { return null; } })();
-    $('.last-saved').textContent = saved ? 'Last saved: ' + ago(saved.savedAt, now()) : 'Not saved on this device yet.';
-    $('.postcard-save').disabled = !current().progress;
+    const { progress, source } = current();
+    $('.last-saved').textContent = source === 'backup' ? 'Backup available on this device.'
+      : source === 'corrupt' ? 'This shop couldn’t be read.'
+      : saved?.savedAt ? 'Last saved: ' + ago(saved.savedAt, now())
+      : progress ? 'Shop saved on this device.' : 'Not saved on this device yet.';
+    $('.postcard-save').disabled = !progress;
   }
   $('.postcard-save').onclick = () => {
     const { progress } = current();
@@ -54,8 +64,15 @@ export function setupShopFile(root, { storage = window.localStorage, onLoaded = 
   $('.postcard-file').onchange = async e => {
     const file = e.target.files?.[0]; e.target.value = '';
     if (!file) return;
+    // Picking another file must retire the previous confirmation, even if this file is bad.
+    cancelImport();
+    const id = selection;
     if (file.size > POSTCARD_MAX) { note('That file is too big to be a shop postcard.'); return; }
-    const r = importShop(await file.text());
+    let text;
+    try { text = await file.text(); }
+    catch { if (id === selection) note('That file couldn’t be read. Try choosing it again.'); return; }
+    if (id !== selection) return;
+    const r = importShop(text);
     if (!r.ok) { note(r.reason); return; }
     pending = r.progress;
     const mine = current().progress;
@@ -64,14 +81,14 @@ export function setupShopFile(root, { storage = window.localStorage, onLoaded = 
       : `Open the postcard shop (${describe(pending)})?`;
     $('.postcard-confirm').hidden = false; note('');
   };
-  $('.postcard-no').onclick = () => { pending = null; $('.postcard-confirm').hidden = true; note('Your shop stays as it is.'); };
+  $('.postcard-no').onclick = () => { cancelImport(); note('Your shop stays as it is.'); };
   $('.postcard-yes').onclick = () => {
     if (!pending) return;
     const r = saveProgress(storage, pending, now());
-    pending = null; $('.postcard-confirm').hidden = true;
+    cancelImport();
     if (!r.ok) { note('This browser would not let us save. Your shop is unchanged.'); return; }
     note('📬 Postcard shop loaded!'); track('shop_postcard', { action: 'load' }); refresh(); onLoaded();
   };
   refresh();
-  return { refresh, element: box };
+  return { refresh, cancelImport, element: box };
 }

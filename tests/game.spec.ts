@@ -6,10 +6,10 @@ async function ready(page: Page, view: 'walk'|'manager' = 'walk') {
   page.on('pageerror', e => errors.push(e.message));
   const response = await page.goto('/', { waitUntil: 'load' });
   expect(response?.ok()).toBeTruthy();
-  await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
+  await expect(page.getByRole('heading', {name:'Seaside Groceries', exact:true})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
-  await expect(page.getByText('Version 0.36.0 · Seaside stamp book')).toBeVisible();
-  await page.getByRole('link', {name:'Play game', exact:false}).first().click();
+  await expect(page.getByText('Version 0.36.1 · Pelly’s new look')).toBeVisible();
+  await page.getByRole('link', {name:/^(Play game|Continue your shop, Day [0-9]+)$/}).click();
   await expect(page).toHaveTitle('Seaside Groceries');
   await expect(page.locator('#game')).toBeVisible();
   await expect(page.locator('#loading')).toBeHidden({timeout:30000});
@@ -122,8 +122,13 @@ for (const card of [true,false]) {
 test('homepage tutorial and return navigation', async ({page}) => {
   await ready(page);
   await page.getByRole('link', {name:'Return to homepage (progress is saved at the end of each day)'}).click();
-  await expect(page.getByRole('heading',{name:'How to play'})).toBeVisible();
-  await expect(page.getByRole('heading',{name:/Practice the checkout math/})).toBeVisible();
+  await page.getByRole('button', {name:'How to play'}).click();
+  await expect(page.getByRole('heading', {name:'How to play'})).toBeVisible();
+  await expect(page.getByText('Step into Pip’s shoes')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', {name:'How to play'})).toBeFocused();
+  await page.getByRole('button', {name:'Math practice'}).click();
+  await expect(page.getByRole('heading', {name:'Math practice'})).toBeVisible();
   await expect(page.locator('#game')).toHaveCount(0);
 });
 
@@ -1154,6 +1159,7 @@ test('a brand new manager follows Pelly: look, a shelf, help, serve, Pip helps, 
 
 test('practice math on the home page: a hint for a wrong answer, a sticker after 5 right', async ({page}) => {
   await page.goto('/');
+  await page.getByRole('button', {name:'Math practice'}).click();
   await page.getByRole('button',{name:'🍎 One thing'}).click();
   await expect(page.locator('#practice-prompt')).toContainText('How much is the');
   await page.locator('#practice-answer').fill('0.01');
@@ -1365,6 +1371,7 @@ test('@smoke shop postcard: save to a file, refuse a bad file, load a good one a
   await page.goto('/');
   await page.evaluate(s => localStorage.setItem('seaside-groceries-save-v2', JSON.stringify({ ...s, savedAt: Date.now() - 3 * 60000 })), fixture);
   await page.reload();
+  await page.getByRole('button', {name:'My shop'}).click();
   const box = page.locator('#home-shop-file');
   await expect(box.locator('.last-saved')).toHaveText('Last saved: 3 minutes ago');
   // Save: a small JSON file with only the shop in it.
@@ -1385,12 +1392,20 @@ test('@smoke shop postcard: save to a file, refuse a bad file, load a good one a
   await box.getByRole('button', { name: 'Keep my shop' }).click();
   expect(await page.evaluate(() => localStorage.getItem('seaside-groceries-save-v2'))).toBe(before);
   await box.locator('.postcard-file').setInputFiles({ name: 'shop.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(other)) });
+  // A second, invalid file must not leave the previous import ready to confirm.
+  await expect(box.locator('.postcard-confirm')).toBeVisible();
+  await box.locator('.postcard-file').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
+  await expect(box.locator('.postcard-note')).toHaveText('That file is not a shop postcard.');
+  await expect(box.locator('.postcard-confirm')).toBeHidden();
+  await box.locator('.postcard-file').setInputFiles({ name: 'shop.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(other)) });
   await box.getByRole('button', { name: 'Yes, load it' }).click();
-  await expect(page.locator('#my-shop')).toBeVisible();
+  await expect(box.locator('.postcard-note')).toContainText('Postcard shop loaded!');
+  await page.getByRole('button', {name:'Close', exact:true}).click();
+  await expect(page.locator('#my-shop')).toHaveText('Day 9 · $987.65');
   const saved = await page.evaluate(() => ({ main: JSON.parse(localStorage.getItem('seaside-groceries-save-v2')!), backup: JSON.parse(localStorage.getItem('seaside-groceries-save-v2-backup')!) }));
   expect([saved.main.day, saved.main.cash, saved.backup.day]).toEqual([9, 98765, 4]);
-  // And the game opens the postcard shop.
-  await page.goto('/game.html');
+  // Continue opens the newly loaded postcard shop, without a page refresh.
+  await page.getByRole('link', {name:'Continue your shop, Day 9'}).click();
   await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
   await expect(page.locator('#day')).toHaveText('9');
 });
@@ -1405,7 +1420,7 @@ test('a damaged save with a good backup opens the backup, and Settings shows whe
   await expect(page.locator('#day')).toHaveText(String(fixture.day));
   await expect(page.locator('#money')).toHaveText('$312.75');
   await page.locator('#settings-open').click();
-  await expect(page.locator('.settings-dialog .last-saved')).toHaveText(/Last saved: just now|Not saved/);
+  await expect(page.locator('.settings-dialog .last-saved')).toHaveText(/Last saved: just now|Backup available on this device/);
 });
 
 test("What's new appears once after an update, for a returning player", async ({page}) => {
@@ -1417,7 +1432,7 @@ test("What's new appears once after an update, for a returning player", async ({
   const card = page.getByRole('dialog', { name: /What's new/ });
   await expect(card).toBeVisible();
   await expect(card).toContainText('Seaside stamp book');
-  await expect(card).toContainText('Pip now remembers Auto serve');
+  await expect(card).toContainText('Pelly has a new look!');
   await card.getByRole('button', { name: "Let's go!" }).click();
   await expect(card).toBeHidden();
   await page.reload();
@@ -1741,9 +1756,10 @@ test('daylight follows the clock: golden light at closing time', async ({page}) 
 
 test.describe('offline', () => {
   test.use({ serviceWorkers: 'allow' });
-  test('after one visit the whole game opens with no internet, and nothing is loaded from another site', async ({page, context}) => {
+  test('after one visit the whole game opens with no internet, and nothing is loaded from another site', async ({page, context, baseURL}) => {
+    const origin = new URL(baseURL!).origin;
     const offsite: string[] = [];
-    page.on('request', r => { if (/^https?:/.test(r.url()) && !r.url().startsWith('http://127.0.0.1:8000/')) offsite.push(r.url()); });
+    page.on('request', r => { if (/^https?:/.test(r.url()) && new URL(r.url()).origin !== origin) offsite.push(r.url()); });
     // First visit: the home page installs the service worker, which caches every file of the game.
     await page.goto('/');
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), {timeout:30000}).toBe(true);
@@ -1752,10 +1768,10 @@ test.describe('offline', () => {
     // Now the internet goes away: the home page, the game and its 3D models all come from the cache.
     await context.setOffline(true);
     await page.reload();
-    await expect(page.getByRole('heading', {name:'Welcome to Seaside Groceries!'})).toBeVisible();
+    await expect(page.getByRole('heading', {name:'Seaside Groceries', exact:true})).toBeVisible();
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
-    await page.getByRole('link', {name:'Play game', exact:false}).first().click();
+    await page.getByRole('link', {name:'Play game', exact:true}).click();
     await expect(page.locator('#loading')).toBeHidden({timeout:30000});
     await expect.poll(() => page.evaluate(() => {
       const s = (window as any).BABYLON?.EngineStore?.LastCreatedScene;
