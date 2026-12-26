@@ -3,7 +3,7 @@
 // The PRECACHE block is written by `npm run sw` (scripts/precache.mjs). A unit test fails when it
 // is out of date, so run `npm run sw` after changing any file in public/.
 // BEGIN PRECACHE
-const VERSION = '642be44bfe15';
+const VERSION = '6f9f1f5a574f';
 const FILES = [
   '/analytics.js',
   '/art/kingtide/book1-cover.webp',

@@ -35,6 +35,14 @@ export function drawPelly(host, look) {
   }
 }
 
+// The little smile from the pier also works on touch screens, where there is no hover.
+const smiles = new WeakMap();
+export function smile(host) {
+  clearTimeout(smiles.get(host));
+  host.classList.add('pelly-happy');
+  smiles.set(host, setTimeout(() => host.classList.remove('pelly-happy'), 1100));
+}
+
 // Keep edits local until Save. A dialog pauses the simulation, so the editor never
 // loses typed names when a customer arrives or a sale updates the selection card.
 export function createGuideEditor({ guide, apply, changeLessons }) {
@@ -61,6 +69,7 @@ export function createGuideEditor({ guide, apply, changeLessons }) {
       b.onclick = () => {
         choice[key] = value;
         update();
+        smile(preview);
       };
       row.append(b);
     }
@@ -104,6 +113,7 @@ export function createGuideEditor({ guide, apply, changeLessons }) {
   };
   name.oninput = () => { error.textContent = ''; };
   return () => {
+    preview.classList.remove('pelly-happy');
     name.value = guide.name;
     choice.color = guide.color;
     choice.hat = guide.hat;

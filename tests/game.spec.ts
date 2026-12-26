@@ -1756,9 +1756,10 @@ test('daylight follows the clock: golden light at closing time', async ({page}) 
 
 test.describe('offline', () => {
   test.use({ serviceWorkers: 'allow' });
-  test('after one visit the whole game opens with no internet, and nothing is loaded from another site', async ({page, context}) => {
+  test('after one visit the whole game opens with no internet, and nothing is loaded from another site', async ({page, context, baseURL}) => {
+    const origin = new URL(baseURL!).origin;
     const offsite: string[] = [];
-    page.on('request', r => { if (/^https?:/.test(r.url()) && !r.url().startsWith('http://127.0.0.1:8000/')) offsite.push(r.url()); });
+    page.on('request', r => { if (/^https?:/.test(r.url()) && new URL(r.url()).origin !== origin) offsite.push(r.url()); });
     // First visit: the home page installs the service worker, which caches every file of the game.
     await page.goto('/');
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), {timeout:30000}).toBe(true);

@@ -16,7 +16,7 @@ import { createBuildMode } from './ui/build-mode.js';
 import { createOrders } from './ui/orders.js';
 import { createStaffRoom } from './ui/staff-room.js';
 import { createDayEnd } from './ui/day-end.js';
-import { drawPelly, createGuideEditor } from './ui/pelly.js';
+import { drawPelly, smile, createGuideEditor } from './ui/pelly.js';
 import { refreshStamp, stampChoices } from './ui/stamps.js';
 import { track, trackSim } from './analytics.js';
 (async () => {
@@ -769,7 +769,7 @@ function onEvent(e){
     case 'signal':case 'guideChanged':break;
     case 'guideSkipped':toast('The guide is off. All your tools are showing.',2400);break;
     case 'guideReplayed':toast(S.guide.name+' will show you around again!',2200);break;
-    case 'objectiveDone':persist();chime([784,988]);if(e.reward)floatText('+'+money(e.reward),'money');
+    case 'objectiveDone':smile($('guide-face'));persist();chime([784,988]);if(e.reward)floatText('+'+money(e.reward),'money');
       toast('🎉 '+S.guide.name+': Great job!'+(e.reward?' Here is '+money(e.reward)+' for the shop.':''),2200);break;
     case 'priceReaction':say(meshOf(e.shopper),REACTION[e.feel]+' '+products[e.product].emoji+(e.feel==='tooPricey'?' too pricey!':''));break;
     case 'priceSet':
