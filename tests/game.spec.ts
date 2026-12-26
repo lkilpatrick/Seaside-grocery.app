@@ -1620,6 +1620,22 @@ test('Auto serve is one tap from the HUD on a touch screen, and stays on after a
   await expect(page.locator('#auto-serve')).toHaveText(/Auto serve: On/);
 });
 
+test('the register card saves Auto serve both ways before any other action @mobile', async ({page},info) => {
+  await seedStock(page, 18);
+  const errors = await ready(page, 'manager');
+  for (const on of [true, false]) {
+    await openRegister(page, info);
+    const card = page.locator('#sel-actions');
+    await card.getByRole('button', { name: /^Auto serve:/ }).click();
+    await expect(page.locator('#auto-serve')).toHaveAttribute('aria-pressed', String(on));
+    await page.reload();
+    await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
+    await expect(page.locator('#auto-serve')).toHaveAttribute('aria-pressed', String(on));
+    await expect(page.locator('#sales')).toHaveText('0');
+  }
+  expect(errors).toEqual([]);
+});
+
 test('the register card holds still while a finger is on it, so a tap is never lost to a rebuild', async ({page}) => {
   await seedStock(page, 18);
   await ready(page, 'manager');

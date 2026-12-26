@@ -783,7 +783,7 @@ function onEvent(e){
       },1500);
       break;
     case 'upgradeBought':applyUpgrades();chime([784,988,1175]);break;
-    case 'autoServe':{const c=registerWorker(S);toast(e.on?(c?'Auto serve is on: '+c.name+' will serve the line (smaller tips).':'Auto serve is on, but nobody is on the register. Hire a cashier or put one there.'):'Auto serve is off: you serve the line.',2600);break;}
+    case 'autoServe':{persist();const c=registerWorker(S);toast(e.on?(c?'Auto serve is on: '+c.name+' will serve the line (smaller tips).':'Auto serve is on, but nobody is on the register. Hire a cashier or put one there.'):'Auto serve is off: you serve the line.',2600);break;}
     case 'autoServeStarted':say(meshOf(e.shopper),'💳 '+e.worker.name+' is helping me');if(!e.lane)monitor(e.worker.name.toUpperCase()+' SERVING',e.shopper.name.toUpperCase());break;
     case 'laneCalled':say(meshOf(e.shopper),'🛒 Over to checkout '+(checkoutsOf(S.layout).findIndex(f=>f.id===e.lane)+2)+'!');break;
     // Interview answers are saved straight away, so the same people say the same things after a reload.
@@ -1214,7 +1214,7 @@ function returnToManager(){
 $('center-view').onclick=()=>{centerCamera();updateCutaway();};
 // One tap to turn Auto serve on or off. On Day 1 it appears when the guide reaches its Auto serve step
 // (Day 1 first teaches serving by hand); from Day 2 it is always there when there is a cashier.
-$('auto-serve').onclick=()=>{run('setAutoServe',!S.register.auto);persist();updateAutoButton();};
+$('auto-serve').onclick=()=>run('setAutoServe',!S.register.auto);
 function autoServeShown(){return S.day>1||!S.guide||S.guide.skipped||S.guide.done.includes('auto')||currentObjective(S)?.id==='auto'||S.register.auto;}
 function updateAutoButton(){const b=$('auto-serve');b.hidden=!S.staff?.some(w=>w.role==='cashier')||!autoServeShown();b.textContent='🧾 Auto serve: '+(S.register.auto?'On':'Off');b.setAttribute('aria-pressed',String(S.register.auto));b.classList.toggle('on',S.register.auto);}
 $('speed').onclick=()=>{simClock.speed=simClock.speed===1?2:1;const speed=simClock.speed+'×';$('speed').textContent=speed;$('speed').setAttribute('aria-label','Speed: '+speed);};
