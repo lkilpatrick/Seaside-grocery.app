@@ -189,3 +189,20 @@ test('Day 22 shop with a fish tank keeps its shelves, stock and extra checkout t
   assert.equal(back.stock.storeroom.fish, 12);
   assert.deepEqual(progressOf(back).layout, progressOf(s).layout);
 });
+
+test('an expanded shop can save over 200 empty slots without creating free stock', () => {
+  const s = createState({ seed:123, progress:{day:26, cash:90000, owned:['freezer'], plots:['annex','dock','garden'], guide:{skipped:true}} });
+  C.beginBuild(s);
+  for (const [x,z] of [[-6,10],[-3,10],[0,10],[3,10],[6,10],[9,10],[12,10],[9,5],[12,5],[6,1],[9,1],[12,1]]) {
+    const r = C.placeFixture(s, 'shelf', {x,z,product:17});
+    assert.ok(r.ok,r.reason);
+  }
+  C.endBuild(s);
+  assert.equal(s.stock.empty.length, 216);
+  const store = memory();
+  assert.ok(saveProgress(store, progressOf(s)).ok);
+  const b = createState({ progress:importShop(exportShop(loadProgress(store).progress)).progress });
+  assert.deepEqual(b.stock.empty, s.stock.empty);
+  assert.deepEqual(stockTotals(b), stockTotals(s));
+  assert.equal(b.cash, s.cash);
+});
