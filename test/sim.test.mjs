@@ -250,6 +250,73 @@ test('Alex waits a long time for help (90 seconds on Day 1), then shops by himse
   assert.equal(s.shoppers.length, 1, 'Sam only comes after Alex is served');
 });
 
+// Sam's tomato bubble used to hide the missing bread for the rest of a 90-second wait.
+function tomatoShop() {
+  const s = createState({ seed: 58, starter: [11, 1, 3] });
+  function give(product) {
+    const slot = allSlots(s.layout).find(x => x.product === product && !takenSlots(s).has(x.id) && !s.stock.empty.includes(x.id));
+    const result = C.collect(s, slot.id);
+    assert.ok(result.ok, result.reason);
+    return slot.id;
+  }
+  C.setAutoServe(s, true);
+  run(s, 0.1);
+  give(3); // Alex gets the bananas.
+  let sam;
+  for (let i = 0; i < 300 && !(sam?.helpWait > 0); i++) {
+    C.tick(s, 0.1);
+    sam = s.shoppers.find(sh => sh.tutorial && sh.name === 'Sam');
+  }
+  assert.deepEqual(sam.todo, [1, 11]);
+  assert.equal(sam.helpWait, 0.1);
+  return { s, sam, give };
+}
+
+test('Sam gets the missing item after ten seconds and pays for each item once', () => {
+  for (const [first, missing] of [[11, 1], [1, 11]]) {
+    const { s, sam, give } = tomatoShop();
+    run(s, 3);
+    const given = give(first);
+    run(s, 9.9);
+    assert.equal(sam.state, 'waiting-help');
+    assert.deepEqual(sam.todo, [missing]);
+    run(s, 0.1);
+    assert.equal(sam.state, 'shopping');
+    const events = run(s, 120).filter(e => e.shopper === sam);
+    const picks = events.filter(e => e.type === 'picked');
+    assert.deepEqual(picks.map(e => e.product), [missing]);
+    const sales = events.filter(e => e.type === 'sale');
+    assert.equal(sales.length, 1);
+    assert.equal(sales[0].total, 425);
+    assert.deepEqual(sales[0].slots, [given, picks[0].slotId]);
+    assert.equal(s.dayDone, true);
+    assert.equal(s.today.sales, 4);
+  }
+});
+
+test('Sam waits at most twenty seconds, even after a late handoff or undo', () => {
+  for (const late of [false, true]) {
+    const { s, sam, give } = tomatoShop();
+    run(s, 18);
+    if (late) {
+      give(11);
+      give(1);
+      assert.equal(sam.state, 'queued');
+      assert.ok(C.undo(s).ok);
+      assert.deepEqual(sam.todo, [1]);
+    }
+    run(s, 1.8);
+    assert.equal(sam.state, 'waiting-help');
+    run(s, 0.1);
+    assert.equal(sam.state, 'shopping');
+    if (late) {
+      give(1);
+      assert.ok(C.undo(s).ok);
+      assert.equal(sam.state, 'shopping', 'undo cannot send Sam back to the door');
+    }
+  }
+});
+
 test('helping crosses the item off the list, so a shopper never picks it twice', () => {
   const s = day2(25);
   let sh;

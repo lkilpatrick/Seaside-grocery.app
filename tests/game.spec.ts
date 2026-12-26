@@ -493,10 +493,45 @@ test('Alex asks for help, and shops by himself if nobody helps', async ({page},i
   await ready(page,'manager');
   await expect.poll(() => page.evaluate(() => (window as any).seaside.state().shoppers[0]?.state), {timeout:20000}).toBe('waiting-help');
   await tapUntil(page,info,'customer',1,'Needs help finding');
-  // Day 1 shoppers wait 90 game seconds for help; skip most of that wait to keep the test short.
+  // Alex waits 90 game seconds for help. Skip most of that wait to keep the test short.
   await page.evaluate(() => (window as any).seaside.waitedForHelp(85));
   await expect.poll(() => page.evaluate(() => (window as any).seaside.state().queue.length), {timeout:60000}).toBe(1);
   await expect(page.locator('#hint')).toContainText('Alex is ready to pay');
+});
+
+test('Sam shows the missing item and finds it after a partial handoff @mobile', async ({page}) => {
+  test.setTimeout(120000);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/game.html?starter=tomatoes,bread,bananas&seed=58&guide=skip');
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  await expect(page.locator('#customer-name')).toContainText('Alex');
+  await page.locator('#auto-serve').click();
+  await chooseFromShopList(page,'Bananas');
+  await page.getByRole('button',{name:'Pick 1 for Alex'}).click();
+  await expect(page.locator('#customer-name')).toContainText('Sam',{timeout:45000});
+  await page.locator('#pause').click();
+  await chooseFromShopList(page,'Tomatoes');
+  await page.getByRole('button',{name:'Pick 1 for Sam'}).click();
+  await chooseFromShopList(page,'Register');
+  await expect(page.locator('#sel-text')).toHaveText('Sam still needs 🍞 Bread.');
+  await expect(page.locator('#sel-note')).toContainText('Sam will find the rest');
+  await page.getByRole('button',{name:'Show Bread shelf'}).click();
+  await page.getByRole('button',{name:'Pick 1 for Sam'}).click();
+  await chooseFromShopList(page,'Register');
+  await expect(page.locator('#sel-text')).toContainText("Sam's order is ready");
+  await page.getByRole('button',{name:'Undo last item'}).click();
+  await page.locator('#sel-actions').getByRole('button',{name:'Close',exact:true}).click();
+  await chooseFromShopList(page,'Sam');
+  await expect(page.locator('#sel-text')).toHaveText('Needs help finding 🍞 Bread · basket 1 of 2');
+  await expect(page.getByRole('button',{name:'Show Bread shelf'})).toBeEnabled();
+  await page.locator('#sel-actions').getByRole('button',{name:'Close',exact:true}).click();
+  await page.locator('#speed').click();
+  await page.locator('#pause').click();
+  const sam = async () => (await S(page)).shoppers.find((sh:any) => sh.tutorial && sh.name === 'Sam');
+  await expect.poll(async () => (await sam())?.state, {timeout:30000}).toBe('shopping');
+  await expect.poll(async () => (await S(page)).today.sales, {timeout:45000}).toBeGreaterThanOrEqual(2);
+  expect(errors).toEqual([]);
 });
 
 // ---- The register as a station (issue #7) ----
