@@ -66,13 +66,18 @@ function panel(n,x,y,z,w,h,m,rotation=0,parent=null){
   const o=mesh(n,'CreatePlane',{width:w,height:h},x,y,z,m,parent);o.rotation.y=rotation;return o;
 }
 function sign(n,label,sub,x,y,z,w,h,rotation=0,theme='#216361',parent=null){
-  const tm=texMaterial(n,768,192,(ctx,W,H)=>{
+  const draw=(ctx,W,H)=>{
     ctx.fillStyle=theme;ctx.fillRect(0,0,W,H);ctx.strokeStyle='#f9df94';ctx.lineWidth=5;ctx.strokeRect(9,9,W-18,H-18);
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff9e9';
     fitText(ctx,label,W/2,sub?76:96,W-60,sub?100:150,58,30);
     if(sub){ctx.fillStyle='#f9df94';fitText(ctx,sub,W/2,136,W-60,40,30,20,{lines:1});}
-  },true);
-  return panel(n,x,y,z,w,h,tm.material,rotation,parent);
+  };
+  const {texture,material}=texMaterial(n,768,192,draw,true);
+  const plane=panel(n,x,y,z,w,h,material,rotation,parent);
+  // Shelf meshes are merged. Repaint the existing texture without rebuilding
+  // the shelf or adding new materials every time a price button is pressed.
+  plane.setSubtitle=value=>{sub=value;draw(texture.getContext(),768,192);texture.update();};
+  return plane;
 }
 // A plant's leaves are one mesh, so they are drawn in one go.
 function plant(x,z){const leaves=[];const p=node('potted plant',x,0,z);cylinder('pot',0,.24,0,.48,.33,.48,M.coral,p);cylinder('soil',0,.49,0,.40,.40,.025,M.edge,p);for(let i=0;i<6;i++){const a=i*Math.PI/3;const o=sphere('leaf',Math.cos(a)*.19,.75+(i%2)*.14,Math.sin(a)*.19,.19,.64,.12,M.plant,p);o.rotation.z=Math.cos(a)*.5;o.rotation.x=Math.sin(a)*.5;leaves.push(o);}

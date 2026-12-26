@@ -30,6 +30,8 @@ test('wholesale prices are whole cents at about 55% of retail, and margins are p
   }
   assert.equal(caseCost(MILK), 1140, 'a box of 6 milk costs $11.40');
   assert.equal(marginOf(MILK), 160, 'you keep $1.60 on each milk');
+  assert.equal(marginOf(MILK, {prices:{milk:400}}), 210);
+  assert.equal(marginOf(MILK, {prices:{milk:175}}), -15);
 });
 
 test('buy one box of milk: exact cost, delivery after the wait, clerk fills the shelf, a shopper buys it', () => {

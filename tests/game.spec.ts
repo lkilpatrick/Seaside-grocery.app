@@ -805,7 +805,7 @@ async function orderMilk(page: Page) {
   await expect(page.getByRole('dialog',{name:'Order stock'})).toBeVisible();
   const milkRow = page.locator('.supply-row').filter({hasText:'Milk · box of 6'});
   await expect(milkRow).toContainText('$11.40 a box ($1.90 each)');
-  await expect(milkRow).toContainText('You sell for $3.50: you keep $1.60 each');
+  await expect(milkRow).toContainText('You sell for $3.50 · you keep $1.60 each');
   await page.getByRole('button',{name:'More Milk boxes'}).click();
   await expect(page.locator('#cart-summary')).toContainText('1 box · $11.40');
   const place = page.locator('#order-place');
@@ -1029,6 +1029,9 @@ test('set a price, hire a helper, close the day: payday, the money story, then b
   await expect(page.locator('.price-row small')).toContainText('You keep $2.10 each · suggested $3.50');
   expect((await S(page)).prices.milk).toBe(400);
   await page.getByRole('button',{name:'Close'}).click();
+  await page.locator('#order-btn').click();
+  await expect(page.locator('.supply-row').filter({hasText:'Milk · box of 6'})).toContainText('You sell for $4.00 · you keep $2.10 each');
+  await page.locator('#order-close').click();
   await page.getByRole('button',{name:/Staff/}).click();
   const cand = await page.evaluate(() => (window as any).seaside.state().candidates[0]);
   await interviewAndHire(page, cand);
@@ -1940,5 +1943,35 @@ test('a relief cashier serves on a day off, survives reload and gives the regist
   await page.getByRole('button', { name: /Open Day 7/ }).click();
   expect((await worker(page, 's0')).station).toBe('register');
   expect((await worker(page, 's1')).station).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('price labels repaint in place, including the freezer, and orders show losses after reload', async ({ page }) => {
+  await seedStock(page, 18, false, 30, { owned:['freezer'], prices:{ milk:200 } });
+  const errors = await ready(page, 'manager');
+  const labels = () => page.evaluate(() => {
+    const scene = (window as any).BABYLON.EngineStore.LastCreatedScene;
+    return ['label Milk A', 'label Milk B', 'end label Milk', 'freezer sign'].map(name => {
+      const tex = scene.textures.find((t:any) => t.name === name);
+      const pixels = tex.getContext().getImageData(0, 110, 768, 72).data;
+      return [tex.uniqueId, pixels.reduce((n:number, x:number, i:number) => (n + x * i) >>> 0, 0)];
+    });
+  });
+  const before = await labels();
+  for (const name of ['Milk', 'Ice cream']) {
+    await chooseFromShopList(page, name);
+    await page.getByRole('button', { name:'Lower the price of ' + name }).click();
+    await page.keyboard.press('Escape');
+  }
+  const updated = await labels();
+  for (const [i, [id, pixels]] of updated.entries()) {
+    expect(id).toBe(before[i][0]);
+    expect(pixels).not.toBe(before[i][1]);
+  }
+  await page.reload();
+  await expect(page.locator('#loading')).toBeHidden({timeout:30000});
+  expect((await labels()).map(row => row[1])).toEqual(updated.map(row => row[1]));
+  await page.locator('#order-btn').click();
+  await expect(page.locator('.supply-row').filter({hasText:'Milk · box of 6'})).toContainText('You sell for $1.75 · you lose $0.15 each');
   expect(errors).toEqual([]);
 });

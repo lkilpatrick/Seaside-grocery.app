@@ -296,11 +296,13 @@ function drawShelf(f,root){
     for(const y of [.46,.94,1.42]){box('wood shelf',0,y,0,1.8,.10,2.8,M.wood,root);for(const side of [-1,1])box('shelf lip',side*.87,y+.03,0,.07,.10,2.75,M.edge,root);}
     box('shelf top',0,1.93,0,1.86,.12,2.86,M.teal,root);
   }
-  sign('label '+p.name+' A',p.name.toUpperCase(),money(p.price)+' EACH',.12,2.24,0,2.68,.5,-Math.PI/2,p.theme,root);
-  sign('label '+p.name+' B',p.name.toUpperCase(),money(p.price)+' EACH',-.12,2.24,0,2.68,.5,Math.PI/2,p.theme,root);
+  const price=money(priceOf(S,f.product));
+  const front=sign('label '+p.name+' A',p.name.toUpperCase(),price+' EACH',.12,2.24,0,2.68,.5,-Math.PI/2,p.theme,root).setSubtitle;
+  const back=sign('label '+p.name+' B',p.name.toUpperCase(),price+' EACH',-.12,2.24,0,2.68,.5,Math.PI/2,p.theme,root).setSubtitle;
   const signBase=curated?1.68:1.99;
   box('sign post',0,(signBase+2.49)/2,0,.2,2.49-signBase,2.6,M.deep,root);
-  sign('end label '+p.name,p.name.toUpperCase(),money(p.price),0,1.2,-1.411,1.62,.53,0,p.theme,root);
+  const end=sign('end label '+p.name,p.name.toUpperCase(),price,0,1.2,-1.411,1.62,.53,0,p.theme,root).setSubtitle;
+  return value=>{front(value+' EACH');back(value+' EACH');end(value);};
 }
 // An extra checkout: a counter with a till, the cashier's side at local +z (see laneSpots).
 function drawCheckout(f,root){
@@ -320,7 +322,8 @@ function drawDecor(f,root){
 function buildFixture(f){
   const before=new Set(scene.materials);
   const root=node('fixture '+f.id,f.x,0,f.z);root.rotation.y=f.rot===90?-Math.PI/2:0;
-  if(f.kind==='shelf')drawShelf(f,root);else if(f.kind==='checkout')drawCheckout(f,root);else drawDecor(f,root);
+  let updatePrice;
+  if(f.kind==='shelf')updatePrice=drawShelf(f,root);else if(f.kind==='checkout')drawCheckout(f,root);else drawDecor(f,root);
   const {w,d}=sizeOf(f);
   const parts=[shadow(f.x,f.z,w+.15,d+.05)];
   root.computeWorldMatrix(true);
@@ -333,7 +336,7 @@ function buildFixture(f){
   parts.push(proxy);
   for(const slot of slotsOfFixture(f))addSlotModel(slot);
   const mats=scene.materials.filter(m=>!before.has(m));
-  built.set(f.id,{sig:sigOf(f),parts,mats});
+  built.set(f.id,{sig:sigOf(f),parts,mats,updatePrice});
 }
 function disposeFixture(id){
   const b=built.get(id);if(!b)return;
@@ -425,7 +428,7 @@ function buildFreezer(){
     box('freezer body',x,.42,z,2.4,.84,.9,M.white);box('freezer trim',x,.84,z,2.46,.06,.96,M.pink);
     box('freezer inside',x,.81,z,2.2,.04,.72,material('frost','#D9F3F6'));
   }
-  sign('freezer sign','ICE CREAM',money(225)+' EACH',x,1.35,z+.38,2.2,.5,0,'#b0577d');
+  decor.freezerPrice=sign('freezer sign','ICE CREAM',money(priceOf(S,6))+' EACH',x,1.35,z+.38,2.2,.5,0,'#b0577d').setSubtitle;
   freezerSlots().forEach(addSlotModel);pickProxy('freezer pick',x,.6,z,2.5,1.2,1.1,{kind:'shelf',product:6,fixture:'freezer'});decor.freezer=true;
 }
 function buildBell(){if(decor.bell)return;const b=node('shop bell',0,2.12,-7.25);cylinder('bell',0,0,0,.05,.2,.18,M.gold,b,14);sphere('bell clapper',0,-.1,0,.05,.05,.05,M.edge,b);decor.bell=b;}
@@ -746,7 +749,10 @@ function onEvent(e){
     case 'objectiveDone':persist();chime([784,988]);if(e.reward)floatText('+'+money(e.reward),'money');
       toast('🎉 '+S.guide.name+': Great job!'+(e.reward?' Here is '+money(e.reward)+' for the shop.':''),2200);break;
     case 'priceReaction':say(meshOf(e.shopper),REACTION[e.feel]+' '+products[e.product].emoji+(e.feel==='tooPricey'?' too pricey!':''));break;
-    case 'priceSet':persist();toast(products[e.product].name+' now '+money(e.price)+' '+REACTION[e.feel]+' '+{bargain:'Shoppers will love it!',fair:'A fair price.',pricey:'A bit pricey: shoppers grumble.',tooPricey:"Too pricey: shoppers won't buy it."}[e.feel],2200);if(selected)renderSelection();break;
+    case 'priceSet':
+      for(const f of S.layout.fixtures)if(f.product===e.product)built.get(f.id)?.updatePrice?.(money(e.price));
+      if(e.product===6)decor.freezerPrice?.(money(e.price)+' EACH');
+      persist();toast(products[e.product].name+' now '+money(e.price)+' '+REACTION[e.feel]+' '+{bargain:'Shoppers will love it!',fair:'A fair price.',pricey:'A bit pricey: shoppers grumble.',tooPricey:"Too pricey: shoppers won't buy it."}[e.feel],2200);if(selected)renderSelection();break;
     case 'helpingHand':toast('🎁 Harbor Wholesale sent a free box of '+products[e.product].name+(e.stacked?' and put it on the shelf':'')+' to help you get going!',3200);break;
     case 'plotBought':syncPlots();persist();confetti();chime([523,659,784,1047]);
       toast('The '+e.plot.name.toLowerCase()+' is open!'+(e.plot.unlocks.length?' Build a shelf there for '+e.plot.unlocks.map(i=>products[i].emoji+' '+products[i].name).join(' and ')+'.':' Build something there!'),3200);refresh();break;
@@ -758,7 +764,7 @@ function onEvent(e){
       renderBuild();break;
     case 'leftEmpty':say(meshOf(e.shopper),'😕 Maybe next time');break;
     case 'arrived':say(meshOf(e.shopper),'⏳ Ready to pay!');break;
-    case 'collected':{const p=products[e.product];showHeld(p);tone();toast('Gave '+e.shopper.name+' '+p.name+' • '+money(p.price));say(meshOf(e.shopper),p.emoji+' Thank you!');break;}
+    case 'collected':{const p=products[e.product];showHeld(p);tone();toast('Gave '+e.shopper.name+' '+p.name+' • '+money(itemPrice(S,e.shopper,e.slotId)));say(meshOf(e.shopper),p.emoji+' Thank you!');break;}
     case 'orderReady':chime([660,880],'sine',.1);say(meshOf(e.shopper),'🛒 Done! To the register');if(S.queue.length===1)toast(e.shopper.name+' is ready to pay! Head to the checkout.',1800);else if(mode==='walk'&&!S.register.auto)toast('🧾 '+S.queue.length+' waiting at the register',1800);break;
     case 'returned':{const p=products[e.product];const last=S.assisted.at(-1);showHeld(last?products[last.product]:null);tone();toast('Returned '+p.name+' to its shelf.');break;}
     case 'checkoutOpened':showCheckout(e.checkout);break;
@@ -1449,7 +1455,7 @@ function tick(){
       else if(atStoreroom()){hint('Storeroom: interact to grab a box for the emptiest shelf',true);$('action-text').textContent='Grab box';}
       else if(!S.shoppers.length){hint(S.dayDone?'Shop closed! Great work today.':'Your next customer is on the way…');$('action-text').textContent='Interact';}
       else if(checking){hint('Checkout ready! Serve '+head().name+': interact to pay.',true);$('action-text').textContent='Checkout';}
-      else if(target){hint(target.p.name+' · '+money(target.p.price)+' · Interact to collect',true);$('action-text').textContent='Pick up';}
+      else if(target){hint(target.p.name+' · '+money(priceOf(S,target.slot.product))+' · Interact to collect',true);$('action-text').textContent='Pick up';}
       else if(validOrder()){hint(head().name+' is ready to pay! Head to the checkout near the front.');$('action-text').textContent='Interact';}
       else{const h=S.shoppers.find(isHelpable);hint(h?'Help '+h.name+': find '+h.todo.map(i=>products[i].emoji).join(' ')+' · drag to look':'Shoppers are busy shopping · drag to look');$('action-text').textContent='Interact';}
     }
