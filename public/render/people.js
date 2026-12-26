@@ -1,6 +1,7 @@
 // People: one shared model per body shape, with a face, hair and clothes painted for each person
 // (render/paint.js), and their speech bubble. Shoppers and staff both come from makeCustomer.
 import { SIZE, paintPicture } from './paint.js';
+import { followTarget, movePerson } from './motion.js';
 export function createPeople(ctx) {
 const { B, scene, material, M, mesh, box, sphere, cylinder, node, shadow, fitText, DOOR, BUBBLE_LAYER, pickProxy } = ctx;
 const C = B.Color3;
@@ -83,15 +84,18 @@ function followHead(a){
   const hp=a.head.getAbsolutePosition(),r=a.root,dx=hp.x-r.position.x,dz=hp.z-r.position.z,c=Math.cos(-r.rotation.y),sn=Math.sin(-r.rotation.y);
   tmpV.set(dx*c+dz*sn,hp.y-r.position.y,-dx*sn+dz*c);a.acc.position.copyFrom(tmpV);
 }
-function setupClips(model,assetId,name){
+function setupClips(model,assetId,name,kid=false){
   const clips={};
   const names=ctx.assets.manifest.assets[assetId].animations;
   for(const group of model.animations){
     const role=Object.keys(names).find(key=>group.name===name+' '+names[key]);
-    if(!role){group.dispose();continue;}
+    if(!role||(!kid&&role==='kidWalk')||(kid&&!['idle','walk','kidWalk'].includes(role))){group.dispose();continue;}
+    // Blending copies each bone's current value first. Converted rigs may lack a quaternion.
     for(const t of group.targetedAnimations){const n=t.target;if(t.animation.targetProperty==='rotationQuaternion'&&n&&!n.rotationQuaternion)n.rotationQuaternion=B.Quaternion.FromEulerVector(n.rotation||B.Vector3.Zero());}
     group.enableBlending=!ctx.reduceMotion;group.blendingSpeed=.16;clips[role]=group;
   }
+  // Older cached GLBs still have the original Walk. Keep using it until the new clip loads.
+  if(kid&&clips.kidWalk){clips.walk?.dispose();clips.walk=clips.kidWalk;delete clips.kidWalk;}
   model.animations=Object.values(clips);
   return clips;
 }
@@ -102,7 +106,7 @@ function makeKid(look,assetId){
   const root=node('kid',DOOR.x,0,-8.4),body=node('kid body',0,0,0,root);body.scaling.setAll(KID_SCALE);
   const name='kid '+root.uniqueId,model=ctx.assets.instantiate(assetId,body,name);
   if(!model){root.dispose();return null;}
-  const clips=setupClips(model,assetId,name);
+  const clips=setupClips(model,assetId,name,true);
   model.assetId=assetId;paintPerson(model,assetId,lookColors(look.kidLook),look.kidLook.eyes);
   const acc=look.kidLook.hat==='cap'?accessorize(model,look.kidLook,body):null;
   const ground=shadow(0,0,.45,.35);ground.parent=root;ground.position.y=.016;
@@ -111,19 +115,11 @@ function makeKid(look,assetId){
 function updateKid(c,dt,pace,play,stride){
   followHead(c.acc);
   const k=c.kid;if(!k)return;
-  const t=c.trail||(c.trail=[{x:c.x,z:c.z}]),last=t[t.length-1];
-  if(Math.hypot(c.x-last.x,c.z-last.z)>.06){t.push({x:c.x,z:c.z});if(t.length>60)t.shift();}
-  // The spot about 0.8 m back along the grown-up's footsteps.
-  let need=.8,tx=t[0].x,tz=t[0].z;
-  for(let i=t.length-1;i>0;i--){const a=t[i],b=t[i-1],seg=Math.hypot(a.x-b.x,a.z-b.z);if(seg>=need){tx=a.x+(b.x-a.x)*need/seg;tz=a.z+(b.z-a.z)*need/seg;need=0;break;}need-=seg;}
-  if(need>0&&t.length===1){tx=c.x;tz=c.z-.8;}
-  const dx=tx-k.x,dz=tz-k.z,d=Math.hypot(dx,dz),max=(pace*1.3+Math.max(0,d-.2)*4)*dt+(d>4?d:0);
-  if(d>max){k.x+=dx/d*max;k.z+=dz/d*max;}else{k.x=tx;k.z=tz;}
+  const target=followTarget(k,c.x,c.z,ctx.isBlocked);
+  const moved=movePerson(k,target.x,target.z,pace,dt,k.walkFor>0?undefined:Math.atan2(c.x-k.x,c.z-k.z));
+  k.walkFor=moved ? .16 : Math.max(0,(k.walkFor||0)-dt);
   k.root.position.set(k.x,0,k.z);
-  const moving=d>.04;
-  if(moving){let diff=Math.atan2(dx,dz)-k.root.rotation.y;diff=Math.atan2(Math.sin(diff),Math.cos(diff));k.root.rotation.y+=diff*Math.min(1,dt*9);}
-  else{let diff=Math.atan2(c.x-k.x,c.z-k.z)-k.root.rotation.y;diff=Math.atan2(Math.sin(diff),Math.cos(diff));k.root.rotation.y+=diff*Math.min(1,dt*4);}
-  play(k,moving?'walk':'idle',moving?stride/KID_SCALE:1);
+  play(k,k.walkFor>0?'walk':'idle',k.walkFor>0?stride:1);
   followHead(k.acc);
 }
 function makeCustomer(look,assetId,role){
@@ -131,20 +127,8 @@ function makeCustomer(look,assetId,role){
   const body=node('customer body',0,0,0,root);
   const name='person '+root.uniqueId;
   const model=ctx.assets.instantiate(assetId,body,name);
-  const clips={};let acc=null;
+  const clips=model?setupClips(model,assetId,name):{};let acc=null;
   if(model){
-    const names=ctx.assets.manifest.assets[assetId].animations;
-    for(const group of model.animations){
-      const role=Object.keys(names).find(key=>group.name===name+' '+names[key]);
-      if(!role){group.dispose();continue;}
-      // Blending copies each bone's current value first; a bone with no rotation quaternion yet
-      // (some converted rigs) made Safari throw "null is not an object (s.clone)". Give them one.
-      for(const t of group.targetedAnimations){const n=t.target;if(t.animation.targetProperty==='rotationQuaternion'&&n&&!n.rotationQuaternion)n.rotationQuaternion=B.Quaternion.FromEulerVector(n.rotation||B.Vector3.Zero());}
-      group.enableBlending=!ctx.reduceMotion;
-      group.blendingSpeed=.16;
-      clips[role]=group;
-    }
-    model.animations=Object.values(clips);
     model.assetId=assetId;paintPerson(model,assetId,lookColors(look,role),look.eyes);
     if(!role){body.scaling.setAll(look.scale||1);acc=accessorize(model,look,body);}
   }

@@ -1511,6 +1511,42 @@ test('build mode: the chosen spot stays put, footprints sit on the grid, Enter p
   await page.getByRole('button',{name:'✓ Done'}).click();
 });
 
+test('Build shows all five fixtures and pages through groceries without horizontal bars @mobile', async ({page},info) => {
+  await seedStock(page, 18, true, 30, { plots: ['annex'] });
+  const errors = await ready(page, 'manager');
+  const click = async (id: string) => info.project.name === 'mobile-chromium'
+    ? page.locator(id).tap() : page.locator(id).click();
+  await click('#build-btn');
+  await page.getByRole('button',{name:/Build a shelf/}).click();
+  const stock = page.locator('#build-products'), active = stock.locator('[aria-pressed=true]');
+  await stock.getByRole('button',{name:'🍎 Apples'}).click();
+  await expect(page.locator('#build-prev')).toBeDisabled();
+  await expect(active).toBeInViewport({ratio:.95});
+  await expect(page.locator('#build-catalog button')).toHaveCount(5);
+  expect(await page.locator('#build-catalog').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(stock).toHaveCSS('scrollbar-width','none');
+  await click('#build-next');
+  await expect(active).not.toBeInViewport();
+  await expect(active).toHaveText('🍎 Apples');
+  await click('#build-prev');
+  await expect(active).toBeInViewport({ratio:.95});
+  const last = stock.getByRole('button').last();
+  await last.focus();
+  await page.keyboard.press('Space');
+  await expect(last).toBeFocused();
+  await expect(last).toHaveAttribute('aria-pressed','true');
+  await expect(last).toBeInViewport({ratio:.95});
+  await expect(page.locator('#build-next')).toBeDisabled();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#game')).toBeFocused();
+  await expect(last).toBeInViewport({ratio:.95});
+  await page.setViewportSize({width:844,height:390});
+  await expect(last).toBeInViewport({ratio:.95});
+  await expect(page.getByRole('button',{name:/✓ Place/})).toBeInViewport({ratio:.95});
+  await click('#build-done');
+  expect(errors).toEqual([]);
+});
+
 test('a new shop opens with three shelves, can add three more, then the Shelf card locks until a new room is bought', async ({page}) => {
   await ready(page, 'manager');
   const shelves = await page.evaluate(() => (window as any).seaside.state().layout.fixtures.filter((f: any) => f.kind === 'shelf').map((f: any) => f.product));
@@ -1557,6 +1593,48 @@ test('people play a steady walk cycle while they walk, not a flicker of restarts
   const people = (await page.evaluate(() => (window as any).seaside.state().shoppers.length)) + 1;
   // A few starts per person (walk in, stop at a shelf, walk on), not ten a second.
   expect(starts).toBeLessThanOrEqual(people * 4);
+});
+
+test('a child follows the adult with a continuous walking stride on a fast screen', async ({page}) => {
+  await seedStock(page, 6, true, 30, {shopSeed:123, rng:20, autoServe:true});
+  const errors = await ready(page,'manager');
+  const result = await page.evaluate(() => {
+    const scene = (window as any).BABYLON.EngineStore.LastCreatedScene, engine = scene.getEngine();
+    // Drive the real person updates at 120 Hz even on a slow software renderer.
+    const original = engine.getDeltaTime;
+    engine.getDeltaTime = () => 1000 / 120;
+    const seen = new Map(), sample = {backwards:0, distance:0, steps:0, restarts:0, rate:0};
+    try {
+      for (let i = 0; i < 120 * 12; i++) {
+        scene.onBeforeRenderObservable.notifyObservers(scene);
+        for (const node of scene.transformNodes) {
+          if (node.name !== 'kid' && node.name !== 'customer') continue;
+          const {x,z} = node.position, last = seen.get(node);
+          const walking = node.name === 'kid' && scene.getAnimationGroupByName('kid '+node.uniqueId+' Walk_Kid');
+          if (walking?.isPlaying) {
+            if (!last?.active) sample.restarts++;
+            sample.rate = Math.max(sample.rate, walking.speedRatio);
+          }
+          if (last) {
+            const dx = x - last.x, dz = z - last.z, d = Math.hypot(dx,dz);
+            if (dx * Math.sin(node.rotation.y) + dz * Math.cos(node.rotation.y) < -1e-5) sample.backwards += d;
+            if (node.name === 'kid') {
+              sample.distance += d;
+              if (walking?.isPlaying) sample.steps += d;
+            }
+          }
+          seen.set(node, {x,z,active:walking?.isPlaying});
+        }
+      }
+    } finally { engine.getDeltaTime = original; }
+    return sample;
+  });
+  expect(result.distance).toBeGreaterThan(5);
+  expect(result.steps).toBeGreaterThan(result.distance * .98);
+  expect(result.restarts).toBeLessThan(10);
+  expect(result.rate).toBeCloseTo(1.8);
+  expect(result.backwards).toBeLessThan(.01);
+  expect(errors).toEqual([]);
 });
 
 test('people still walk with their legs when the device asks for reduced motion', async ({page}) => {

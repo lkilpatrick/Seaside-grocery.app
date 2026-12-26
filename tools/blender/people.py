@@ -632,6 +632,7 @@ def leg_pose(pose, n, fy, fz, pitch, hip_z, tilt=0):
 
 WALK_S, CYCLE = 1.2, 1.55 * 1.2 / 1.8  # seconds per loop and metres it covers at the game's walking pace
 STANCE = .56
+KID_SCALE = .6  # same as render/people.js
 
 
 def walk_foot(ph):
@@ -647,15 +648,36 @@ def walk_foot(ph):
     return half - 2 * half * e, ANKLE + .055 * (1 - u) + .085 * math.sin(u * math.pi) + .012 * u, .62 * (1 - smooth(0, .55, u)) - .28 * smooth(.5, 1, u)
 
 
-def walk(t, carry=False):
+def kid_foot(ph):
+    """Travel a whole adult step at child scale. Roll from heel to toe to keep the sole planted."""
+    u = (ph % 1) * 2
+    if u <= 1:
+        progress = u
+        pitch = -.30 * (1 - smooth(0, .16, u)) + .68 * smooth(.58, 1, u)
+        lift = 0
+    else:
+        progress = 1 - smooth(1, 2, u)
+        pitch = .68 * (1 - smooth(1.12, 1.68, u)) - .30 * smooth(1.65, 2, u)
+        lift = .105 * math.sin(math.pi * u) ** 2
+    # The points at the ends of the sole in shoe(), relative to the ankle.
+    pivot = .063 if pitch < 0 else -.156
+    co, si = math.cos(pitch), math.sin(pitch)
+    y = (progress - .5) * CYCLE / (2 * KID_SCALE) + .03
+    return y + pivot * (1 - co) - ANKLE * si, ANKLE * co - pivot * si + lift, pitch
+
+
+def walk(t, carry=False, kid=False):
     ph = t / WALK_S
     c = TAU * ph
     pose = {}
     bob_z = .016 * math.cos(2 * c - 1.9) - .028
+    if kid:
+        # Bend the knees as the feet reach apart. The child uses the same tempo as the adult.
+        bob_z = -.064 - .043 * math.cos(2 * c)
     sway, twist = .035 * math.sin(c), .09 * math.cos(c)
     pose['Hips'] = rot(z=twist, y=sway * .5)
     for n, o in (('L', 0), ('R', .5)):
-        y, z, pt = walk_foot(ph + o)
+        y, z, pt = kid_foot(ph + o) if kid else walk_foot(ph + o)
         leg_pose(pose, n, y, z, pt, HIP + bob_z)
     pose['Spine'] = rot(x=-.03, z=-twist * .8, y=-sway * .4)
     pose['Chest'] = rot(z=-twist * (.3 if carry else .8), x=.05 if carry else 0)
@@ -729,7 +751,7 @@ def wave(t):
 
 
 CLIPS = {'Idle': (3.2, lambda t: stand(t, 3.2)), 'Walk': (WALK_S, walk), 'Walk_Carry': (WALK_S, lambda t: walk(t, True)), 'Carry': (3.2, lambda t: stand(t, 3.2, True)), 'Serve': (1.6, serve), 'Wave': (1.2, wave)}
-STEP = {'Idle': 8, 'Carry': 8, 'Walk': 2, 'Walk_Carry': 2, 'Serve': 4, 'Wave': 2}
+STEP = {'Idle': 8, 'Carry': 8, 'Walk': 2, 'Walk_Carry': 2, 'Walk_Kid': 2, 'Serve': 4, 'Wave': 2}
 
 
 # ---- Blender: mesh, rig, clips, GLB ----
@@ -823,7 +845,10 @@ def build(name, out):
     for pb in rig.pose.bones:
         pb.rotation_mode = 'QUATERNION'
     rig.animation_data_create()
-    for clip, (T, f) in CLIPS.items():
+    clips = CLIPS.copy()
+    if not name.startswith('worker-'):
+        clips['Walk_Kid'] = (WALK_S, lambda t: walk(t, kid=True))
+    for clip, (T, f) in clips.items():
         act = bpy.data.actions.new(clip)
         rig.animation_data.action = act
         frames, last = round(T * FPS), {}

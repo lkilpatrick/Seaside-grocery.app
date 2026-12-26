@@ -173,6 +173,7 @@ entering -> shopping -> queued -> paying -> leaving
   - Shelves and decorations are drawn per fixture (merged into one mesh each), and `syncFixtures()` only rebuilds fixtures whose kind, position, turn or product changed. Product models, stock signs and pick proxies follow.
   - Build mode shows a 0.5 m grid with the reserved areas in red, a green or red ghost with the shelf's two access spots marked, a catalog with a product chooser, Turn, Place, Cancel, Undo and Done, and a two-tap Sell.
   - **Touch:** tap to preview, then Place. **Mouse:** hover to preview, click to place. Dragging always pans the camera.
+  - The five fixture choices fit on one row. The grocery picker supports swipes, previous/next buttons and keyboard focus. When it changes size it brings the selected grocery back into view.
   - First-person collision uses the same layout rectangles.
 
 ## Expanding the shop (v0.11.0, issue #13)
@@ -322,6 +323,8 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
 - **Products are stored by index** in saves, so new ones are only ever appended. New types without a drawn shape get a coloured box until their model loads.
 - **Daylight:** `lightAt(hour)` blends four keyframes (9, 12.5, 15, 17): sun direction, colour and strength, sky light, clear colour (also the fog), window tint and a warm colour grade (Babylon colour curves). `createSky().update(decorKit.clockShown)` runs each frame and skips work when the hour hasn't moved. Test hook: `seaside.daylight(hour?)` (with an hour, it shows that hour).
 - **People:** a look number's bits pick skin, hair, shirt, shorts, hat, sunglasses, height and cap colour (see `lookFor`). Hats and glasses are built on the person's root and moved to the Head bone each frame (`followHead`), because the rig's bone space is mirrored and parenting to the bone misplaced them. Models with their own hat (the classy gent) keep it. About a quarter of shoppers bring a kid: a 0.6-scale model, never in the simulation, that follows the grown-up's recent footsteps (`updateKid`), so they go round shelves the same way. The grown-up walks a little further out of the door before both go.
+
+- **Movement:** `render/motion.js` turns toward actual displacement at any frame rate and pauses steps for sharp reversals. Children follow an interpolated point 80 cm along the adult’s trail, stepping aside if there is room to pass. The view never changes simulation routes or sales.
 
 ## Dressed-up rooms (v0.33.0)
 

@@ -54,7 +54,17 @@
   </form>
 </dialog>
 <div id="build-chip" role="status" hidden>🔨 Building: time is paused</div>
-<div id="build-bar" role="region" aria-label="Build mode" hidden><div class="build-top"><strong>🔨 Build</strong><span id="build-cash"></span><button id="build-undo" type="button">↶ Undo</button><button id="build-done" type="button">✓ Done</button></div><div id="build-catalog"></div><select id="build-fixture" aria-label="Choose a fixture"></select><div id="build-products" hidden></div><p id="build-status" role="status"></p><p id="build-tip" class="build-tip"></p><div id="build-actions"></div></div>
+<div id="build-bar" role="region" aria-label="Build mode" hidden>
+  <div class="build-top"><strong>🔨 Build</strong><span id="build-cash">Store money <b id="build-balance"></b></span><button id="build-undo" type="button">↶ Undo</button><button id="build-done" type="button">✓ Done</button></div>
+  <div id="build-catalog"></div>
+  <select id="build-fixture" aria-label="Choose a fixture"></select>
+  <div id="build-picker" role="group" aria-label="Shelf groceries" hidden>
+    <button id="build-prev" type="button" aria-label="Previous groceries" aria-controls="build-products"></button>
+    <div id="build-products"></div>
+    <button id="build-next" type="button" aria-label="Next groceries" aria-controls="build-products"></button>
+  </div>
+  <p id="build-status" role="status"></p><p id="build-tip" class="build-tip"></p><div id="build-actions"></div>
+</div>
 <section id="select-card" hidden aria-live="polite"><div class="sel-body"><strong id="sel-title"></strong><p id="sel-text"></p><p id="sel-note" hidden></p></div><div id="sel-actions"></div></section>
 <div id="cross" aria-hidden="true"></div>
 <div id="hint">Opening the shop…</div>

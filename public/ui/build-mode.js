@@ -56,14 +56,32 @@ function showGhost(){
   ghostPorts.forEach((p,i)=>{p.setEnabled(!!ports[i]);if(ports[i])p.position.set(ports[i].x,.06,ports[i].z);});
   return chk;
 }
-function renderBuild(){
-  if(!building)return;
-  $('build-cash').textContent='Store money '+money(S.cash);
-  $('build-undo').disabled=!S.building?.undo.length;
+// Keep all five fixtures on screen. Groceries scroll by touch, keyboard or a page at a time.
+const prods=$('build-products'),prev=$('build-prev'),next=$('build-next');
+function updateArrows(){
+  prev.disabled=prods.scrollLeft<=1;
+  next.disabled=prods.scrollLeft+prods.clientWidth>=prods.scrollWidth-1;
+}
+function revealProduct(){
+  if(document.body.hasAttribute('data-placing')){
+    prods.querySelector('[aria-pressed=true]')?.scrollIntoView({inline:'center',block:'nearest'});
+    updateArrows();
+  }
+}
+prev.onclick=()=>{prods.scrollLeft-=prods.clientWidth;updateArrows();};
+next.onclick=()=>{prods.scrollLeft+=prods.clientWidth;updateArrows();};
+prods.addEventListener('scroll',updateArrows);
+new ResizeObserver(revealProduct).observe(prods);
+// Redrawing the preview on each tile should not reset the player's scroll or focus.
+let lastTool,lastProduct,lastRevision;
+function renderChoices(placing){
+  if(tool&&tool===lastTool&&tool.product===lastProduct&&S.layout.rev===lastRevision)return;
+  lastTool=tool;lastProduct=tool?.product;lastRevision=S.layout.rev;
   const cat=$('build-catalog');cat.replaceChildren();
   for(const k of BUILDABLE){
     const kind=FIXTURE_KINDS[k],b=document.createElement('button');b.type='button';b.className='build-card';
-    const i=document.createElement('b');i.textContent=kind.emoji;const n=document.createElement('span');n.textContent=kind.name;const c=document.createElement('small');c.textContent=money(kind.cost);
+    const i=document.createElement('b');i.textContent=kind.emoji;const n=document.createElement('span');const c=document.createElement('small');c.textContent=money(kind.cost);
+    n.textContent=placing?({plant:'Plant',shells:'Shells'}[k]??kind.name):kind.name;
     b.append(i,n,c);b.setAttribute('aria-pressed',String(tool?.mode==='new'&&tool.kind===k));b.setAttribute('aria-label','Build a '+kind.name.toLowerCase()+', '+money(kind.cost));
     b.onclick=()=>{buildSel=null;sellConfirm=null;tool={mode:'new',kind:k,rot:0,x:null,z:null,product:kind.needsProduct?buildProduct:undefined};showGhost();renderBuild();};
     // The first room fits three more shelves than a new shop opens with; then the Shelf card locks
@@ -75,16 +93,30 @@ function renderBuild(){
       c.textContent='🔒 Buy a room first';b.classList.add('locked');b.setAttribute('aria-label',kind.name+', locked: buy a new room first');
       b.onclick=()=>{tool=null;showGhost();renderBuild();setBuildStatus(k==='shelf'?'Your shop is full! Buy a new room, then you can add more shelves.':'Grow your shop first! Buy a new room, then you can add another checkout.');};
     }
-    cat.append(b);
+    b.title=b.getAttribute('aria-label');cat.append(b);
   }
   // Shelves sell one product: choose it here.
-  const prods=$('build-products');prods.replaceChildren();prods.hidden=!(tool?.mode==='new'&&FIXTURE_KINDS[tool.kind].needsProduct);
+  const picker=$('build-picker');picker.hidden=!(tool?.mode==='new'&&FIXTURE_KINDS[tool.kind].needsProduct);
+  prods.replaceChildren();
   // Grouped by department, so a fruit stand, a bakery or a deli is easy to plan.
   const DEPTS=['Produce','Bakery','Chilled','Drinks','Pantry','Freezer','Clothing','Beach','Seafood','Books'],deptRank=d=>{const r=DEPTS.indexOf(d);return r<0?99:r;};
-  if(!prods.hidden)for(const i of products.map((p,i)=>i).filter(isUnlocked).sort((a,b)=>deptRank(products[a].dept)-deptRank(products[b].dept)||a-b)){
+  if(!picker.hidden)for(const i of products.map((p,i)=>i).filter(isUnlocked).sort((a,b)=>deptRank(products[a].dept)-deptRank(products[b].dept)||a-b)){
     const b=document.createElement('button');b.type='button';b.textContent=products[i].emoji+' '+products[i].name;b.title=products[i].dept;b.setAttribute('aria-pressed',String(tool.product===i));
-    b.onclick=()=>{tool.product=i;buildProduct=i;showGhost();renderBuild();};prods.append(b);
+    b.onclick=()=>{
+      const keyboard=b.matches(':focus-visible');
+      tool.product=i;buildProduct=i;showGhost();renderBuild();
+      if(keyboard)prods.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+    };prods.append(b);
   }
+  if(!picker.hidden)revealProduct();
+}
+function renderBuild(){
+  if(!building)return;
+  $('build-balance').textContent=money(S.cash);
+  $('build-undo').disabled=!S.building?.undo.length;
+  const placing=!!tool&&!(FIXTURE_KINDS[tool.kind].needsProduct&&tool.product==null);
+  document.body.toggleAttribute('data-placing',placing);
+  renderChoices(placing);
   const fixtureSelect=$('build-fixture');
   fixtureSelect.hidden=!!tool;
   fixtureSelect.replaceChildren(new Option('Choose a fixture',''));
@@ -97,12 +129,10 @@ function renderBuild(){
   fixtureSelect.value=buildSel??'';
   const st=$('build-status'),acts=$('build-actions');acts.replaceChildren();st.className='';
   const btn=(label,fn,{primary=false,enabled=true,cls=''}={})=>{const b=cardButton(label,fn,enabled,primary);if(cls)b.classList.add(cls);acts.append(b);return b;};
-  // While placing, fold the catalog away so more of the floor can be tapped.
-  document.body.toggleAttribute('data-placing',!!tool&&!(FIXTURE_KINDS[tool.kind].needsProduct&&tool.product==null));
   $('build-tip').textContent='';
   if(tool){
     const kind=FIXTURE_KINDS[tool.kind],chk=showGhost();
-    if(kind.needsProduct&&tool.product==null)st.textContent='What will this shelf sell? Choose below.';
+    if(kind.needsProduct&&tool.product==null)st.textContent='What will this shelf sell? Choose a grocery above.';
     else if(tool.x==null)st.textContent=(tool.mode==='move'?'Tap where the ':'Tap the floor where the ')+kind.name.toLowerCase()+' should go. You can use the arrow keys.';
     else if(chk.ok){st.textContent='✓ Fits here'+(chk.cost?' · '+money(chk.cost):' · moving is free');st.className='good';}
     else{st.textContent='✕ '+chk.reason;st.className='bad';}
@@ -134,6 +164,7 @@ function placeTool(){
 function buildTapAt(clientX,clientY){
   if(tool){
     const p=floorPoint(clientX,clientY);if(!p)return;
+    canvas.focus({preventScroll:true});
     const was={x:tool.x,z:tool.z};snapTool(p.x,p.z);
     // Tapping the same spot again places it (when it fits); otherwise the spot stays put
     // until the next tap, so reaching for the Place button can't drag it somewhere else.
