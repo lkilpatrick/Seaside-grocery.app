@@ -771,7 +771,7 @@
         0.27,
         0.54
       ],
-      "tris": 4644
+      "tris": 4248
     },
     "decor.crate-carrots": {
       "url": "decor/crate-carrots.glb",
@@ -1360,8 +1360,8 @@
     "clerk": "character.worker-male"
   },
   "fallbacks": {
-    "shirt": "No folded T-shirt in Food Kit, Mini Market or Mini Characters. Keeps the procedural folded tee.",
-    "sunscreen": "No sunscreen bottle in the approved packs. Keeps the procedural coral bottle.",
+    "shirt": "Keeps the drawn folded tee, which takes the shop's colours.",
+    "sunscreen": "Keeps the drawn coral bottle.",
     "book": "Book 1 of Mia Kingtide (The Octopus' Gift) by Luke Kilpatrick: a drawn book with the real cover art from public/art/kingtide."
   },
   "packs": {

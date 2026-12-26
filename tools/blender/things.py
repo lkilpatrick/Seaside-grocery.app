@@ -781,7 +781,7 @@ def crate_tomatoes(t):
 
     def f(t, k, rnd):
         s = len(t.v)
-        fruit(t, .062, color('red'), .84, 5, .04, .14, 12)
+        fruit(t, .062, color('red'), .84, 5, .04, .14, 10)
         for q in range(4):
             a = q * TAU / 4
             t.leaf([(0, 0, .092), (math.cos(a) * .02, math.sin(a) * .02, .1), (math.cos(a) * .042, math.sin(a) * .042, .09)], .012, color('leaf'), n=3)
@@ -938,7 +938,8 @@ def palm(t):
 
 # ---- Blender: mesh and GLB ----
 def slim(path, uri):
-    """Point the material at the shared colour sheet beside the file instead of a packed copy."""
+    """Point the material at the shared colour sheet beside the file instead of a packed copy, and
+    store normals and texture coordinates as 16-bit numbers (a quarter smaller, looks the same)."""
     raw = open(path, 'rb').read()
     n = struct.unpack('<I', raw[12:16])[0]
     j, blob = json.loads(raw[20:20 + n]), raw[28 + n:]
@@ -946,14 +947,31 @@ def slim(path, uri):
     for im in j['images']:
         im.pop('mimeType', None)
         im['uri'] = uri
+    short = {}
+    for mesh in j['meshes']:
+        for part in mesh['primitives']:
+            for key, kind, comp, top in (('NORMAL', '<i2', 5122, 32767), ('TEXCOORD_0', '<u2', 5123, 65535)):
+                a = j['accessors'][part['attributes'][key]]
+                v, n = j['bufferViews'][a['bufferView']], 3 if key == 'NORMAL' else 2
+                at = v.get('byteOffset', 0) + a.get('byteOffset', 0)
+                data = np.frombuffer(blob, '<f4', a['count'] * n, at).reshape(-1, n)
+                q = np.zeros((len(data), n + n % 2), kind)  # padded to 4 bytes a step
+                q[:, :n] = np.round(np.clip(data, -1 if n == 3 else 0, 1) * top)
+                short[a['bufferView']] = q.tobytes()
+                a.update(componentType=comp, normalized=True)
+                a.pop('min', None), a.pop('max', None)
+                if n % 2:
+                    v['byteStride'] = 8
+    for key in ('extensionsUsed', 'extensionsRequired'):
+        j[key] = sorted({*j.get(key, []), 'KHR_mesh_quantization'})
     out, views, new = b'', [], {}
     for i, v in enumerate(j['bufferViews']):
         if i in drop:
             continue
-        part = blob[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]
+        part = short.get(i) or blob[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]
         out += b'\0' * (-len(out) % 4)
         new[i] = len(views)
-        views.append({**v, 'byteOffset': len(out)})
+        views.append({**v, 'byteOffset': len(out), 'byteLength': len(part)})
         out += part
     out += b'\0' * (-len(out) % 4)
     for a in j['accessors']:

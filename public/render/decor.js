@@ -1,9 +1,9 @@
-// Shop dressing: KayKit props, painted pictures, the produce stand, the wall clock and the
+// Shop dressing: modelled props, painted pictures, the produce stand, the wall clock and the
 // decor of each bought room. Scene-only: footprints that block walking live in sim/layout.js.
 // ctx.S and ctx.assets are read when used (the state and the model loader arrive later).
 export function createDecor(ctx) {
 const { B, M, mesh, box, sphere, cylinder, node, texMaterial, fitText, panel, plant, wallGroups, baseWalls, BASE_WALL, DECOR, decorShown, fixtureRect, dayGoal, updateCutaway, syncPlots, PAPERS, wallpaper, lifeRing } = ctx;
-// ---- Shop dressing (art pass): KayKit props, painted pictures, a clock and a surfboard ----
+// ---- Shop dressing (art pass): modelled props, painted pictures, a clock and a surfboard ----
 // Loaded after the shop opens, so it never delays play. Floor pieces follow DECOR in
 // sim/layout.js (they block walking and pack away when a fixture is built on them);
 // wall pieces join their wall's group, so the cutaway hides them with the wall.

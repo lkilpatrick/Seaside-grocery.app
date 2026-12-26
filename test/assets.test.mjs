@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { validateManifest, duplicateIds } from '../public/render/manifest.js';
 import { createAssets } from '../public/render/assets.js';
 import { checkAssets } from '../scripts/check-assets.mjs';
@@ -83,12 +83,29 @@ test('without the glTF loader the drawn shapes stay', async () => {
   assert.equal(a.has('product.apple'), false);
 });
 
-test('character roles point at fitted Quaternius people with the required clips and palettes', () => {
+test('only official CC0 packs or our own Blender work may be registered', () => {
+  const pack = Object.keys(manifest.packs).find(p => manifest.packs[p].original);
+  const using = change => { const m = structuredClone(manifest); change(m); return validateManifest(m); };
+  assert.deepEqual(using(() => {}), []);
+  assert.deepEqual(using(m => { m.packs.extra = { name: 'Kenney Food Kit', version: '2.0', url: 'https://kenney.nl/assets/food-kit', license: 'CC0 1.0' }; }), []);
+  for (const [what, bad] of [
+    ['an unknown site', { name: 'X', version: '1', url: 'https://example.com/', license: 'CC0 1.0' }],
+    ['an official site without CC0', { name: 'X', version: '1', url: 'https://kenney.nl/assets/x', license: 'All rights reserved' }],
+    ['someone else calling their work original', { name: 'X', version: '1', url: 'https://example.com/', license: 'Made for this game', original: true }],
+    ['our address without the original mark', { ...manifest.packs[pack], original: undefined }],
+  ]) assert.ok(using(m => { m.packs.extra = bad; }).some(e => e.includes('pack extra')), what);
+  // Our own models have to name the script that makes them, and the script has to exist.
+  assert.ok(using(m => { m.assets['product.apple'].file = 'apple.blend'; }).some(e => e.includes('product.apple: name the script')));
+  for (const [id, a] of Object.entries(manifest.assets)) if (manifest.packs[a.pack].original) assert.ok(existsSync(new URL('../' + a.file, import.meta.url)), id);
+});
+
+test('character roles point at fitted people with the required clips and palettes', () => {
   const { shoppers, cashier, clerk } = manifest.characters;
   assert.ok(new Set(shoppers).size >= 3);
   for (const id of [...shoppers, cashier, clerk]) {
     const model = manifest.assets[id];
-    assert.equal(model.pack, 'ultimate-animated-characters');
+    assert.ok(model.tris <= 10000, id + ' triangles');
+    assert.ok(model.art?.face, id + ' has a painted face');
     assert.ok(model.palette.some(([name]) => name === 'Skin') && model.palette.length <= 8, id + ' palette');
     assert.ok(model.bounds[1] >= 1.65 && model.bounds[1] <= 1.9, id);
     assert.deepEqual(model.offset, [0, 0, 0]);
@@ -101,7 +118,6 @@ test('curated fixtures match their existing floor footprints', () => {
   for (const kind of ['shelf', 'register', 'freezer', 'shells']) {
     const asset = manifest.assets[manifest.fixtures[kind]];
     const { w, d } = sizeOf({ kind, rot: 0 });
-    assert.equal(asset.pack, 'mini-market', kind);
     assert.deepEqual([asset.bounds[0], asset.bounds[2]], [w, d], kind);
   }
 });

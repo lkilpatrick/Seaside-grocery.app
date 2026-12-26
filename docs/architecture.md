@@ -246,7 +246,7 @@ entering -> shopping -> queued -> paying -> leaving
 
 ### v0.16.0 · Character rendering
 
-The asset manifest maps shopper looks and staff roles to character rigs (Mini Characters until v0.25.0, Quaternius people since v0.26.0). Each visual root follows its simulation walker and keeps the existing selection proxy, bubble and possession behavior. Idle, walk, carry, serve and cheer clips run on per-person animation groups and skeletons. The walk clip moves the rig vertically for its stride while the simulation supplies all horizontal movement. Despawning disposes the groups, body and skeleton. Staff share one material per uniform color (since v0.26.0, one palette material per look). The procedural model fills in for unavailable assets.
+The asset manifest maps shopper looks and staff roles to character rigs (Mini Characters until v0.25.0, Quaternius people since v0.26.0, our own Blender people since the anime look). Each visual root follows its simulation walker and keeps the existing selection proxy, bubble and possession behavior. Idle, walk, carry, serve and cheer clips run on per-person animation groups and skeletons. The walk clip moves the rig vertically for its stride while the simulation supplies all horizontal movement. Despawning disposes the groups, body and skeleton. Staff share one material per uniform color (since v0.26.0, one palette material per look). The procedural model fills in for unavailable assets.
 
 ### v0.17.0 · Fixture rendering and shelf stock
 
@@ -334,7 +334,7 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
 
 - **Floor and walls:** `drawShopFloor` paints one 1024×960 canvas for the whole base floor (64 px per metre, seeded `rnd`), including sun patches under the windows and wall shade. `wallpaper()` makes the plank-and-stripe wall textures (`seaPaper` front and back, `creamPaper` sides).
 - **Outside:** a 120 m beach ground with a painted sea, wet sand and foam lines, the boardwalk, palms (`palm()`) and grass. Outdoor meshes are merged by material and frozen, and linear fog hides the far edge.
-- **Decor:** KayKit GLBs live in `public/assets/decor` and the manifest's `decor` map (the validator accepts KayKit's pack URL). `loadDecor()` loads them after the shop opens; `placeDecor()` builds each group and `bakeDecor()` merges it into one mesh per material. Wall groups join `wallGroups`/`baseWalls`, so the cutaway hides them and a wall opened for a plot takes them with it (a wall already gone is skipped).
+- **Decor:** GLBs live in `public/assets/decor` and the manifest's `decor` map. `loadDecor()` loads them after the shop opens; `placeDecor()` builds each group and `bakeDecor()` merges it into one mesh per material. Wall groups join `wallGroups`/`baseWalls`, so the cutaway hides them and a wall opened for a plot takes them with it (a wall already gone is skipped).
 - **Floor decor in the sim:** `DECOR` in `sim/layout.js` lists the produce stand and crates. `decorShown(layout)` drops any piece a fixture overlaps, and `obstacleRects` blocks the rest. The produce stand is a shallow bench against the front wall, because staff idle spots are just in front of it.
 - **Paintings:** `framed()` measures the frame model and puts a painted canvas (`PAINTINGS`) inside it.
 - **Product jitter:** `addSlotModel` turns and nudges each slot by a hash of its id, so it is the same every visit and the thin-instance batches still work.
@@ -379,7 +379,18 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
 - **Safari fix:** before blending, any bone targeted by a rotationQuaternion track gets a quaternion (Babylon's blend copies the current value and threw on null).
 - **CI:** see `playwright.config.ts`: tests default to the Classic look via `tests/classic-look.json`, the phone project runs only `@mobile` and `@smoke` tests, video is off, and the workflow runs unit tests, 4 browser shards and a WebKit job in parallel.
 
-## New people (v0.26.0)
+## Anime look (Unreleased)
+
+The style guide is `docs/anime-look.md`. It replaces the comic look below; the notes on where the code hooks in still hold.
+
+- **Shading:** `BANDS` in `render/look.js` is two tones with one crisp edge that follows the sun (`seasideSun`, updated each frame). Shade is multiplied by a lavender tint. No halftone. Round shapes get a thin rim of light (WebGL 2 only).
+- **Lines:** the same single full-screen pass, but each line is a dark version of the nearer object's colour mixed with plum (`INK`), 1.2 to 2.3 pixels wide (`LINE_WIDTH`).
+- **Models:** made by `tools/blender/` (see its README). Products, fixtures and decor share one colour sheet, so they share a material.
+- **People:** `render/paint.js` paints a 512 x 256 picture per look (face, hair shine, clothes). `paintPerson()` in `render/people.js` shares it between matching people and frees it when the last one leaves. Hats and sunglasses are still simple shapes fitted to the head.
+- **Scenery:** `render/scenery.js` paints the sky, clouds, sea and beach for the windows, the door and the ground. Window views are tinted by the time of day (`sky.js`). The simple palms from `outside.js` are swapped for modelled ones when the decor loads.
+- **Walls:** use `wallBox()` from the kit, which keeps wallpaper upright on every side.
+
+## New people (v0.26.0, models replaced since)
 
 - **Models:** eight bodies from Quaternius's Ultimate Animated Character Pack (CC0), converted from FBX with three.js (`FBXLoader` then `GLTFExporter`) and cleaned with glTF-Transform (weld, resample, dedup, prune, quantize). About 260 to 470 KB each, about 3 MB for all people.
 - **One draw call per person:** each body's colours are baked into an 8 x 1 palette texture; every vertex points at its colour's pixel. `manifest.json` lists the palette as `[name, hex]` pairs (Skin is skin and hands, Face is the eyes).
@@ -401,7 +412,7 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
 - **Toon shading:** a `MaterialPluginBase` (`SeasideToon`) registered for every `StandardMaterial`. It bands `diffuseBase` with smoothsteps (`BANDS`, mirrored by `toonBand()` for tests) and tints shade and light, and makes specular a small crisp highlight. `isFlat(m)` skips unlit materials and names like sign, label, bubble, screen, ghost or grid.
 - **Ink outlines:** one `PostProcess` per camera reading the `GeometryBufferRenderer` depth and normals. Edges come from relative depth jumps and normal changes, faded with distance. Cost is per pixel, not per mesh, and skinned characters work without extra geometry.
 - **Image processing:** while drawn, tone mapping is off with slightly more exposure and contrast; classic restores the previous settings.
-- **Why not inverted hulls or CellMaterial:** tried first. Hulls doubled draw calls and broke on skinned characters and windows; CellMaterial replaces materials and loses the Kenney textures.
+- **Why not inverted hulls or CellMaterial:** tried first. Hulls doubled draw calls and broke on skinned characters and windows; CellMaterial replaces materials and loses the models' textures.
 - **Cost (swiftshader, start of day):** classic 88 draw calls, 3.1 ms; drawn 177 draw calls (the geometry buffer pass), 3.9 ms.
 - **Assets:** `soften()` in `assets.js` now shares one material per texture, color and culling key.
 

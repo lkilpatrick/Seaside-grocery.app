@@ -1165,7 +1165,7 @@ test('practice math on the home page: a hint for a wrong answer, a sticker after
   await expect(page.locator('#practice-stickers')).toHaveText('⭐');
 });
 
-test('curated Kenney models dress shelves, belt and hand, and a missing one falls back', async ({page},info) => {
+test('modelled products dress shelves, belt and hand, and a missing one falls back', async ({page},info) => {
   const glbs: string[] = [];
   page.on('request', r => { if (r.url().endsWith('.glb')) glbs.push(new URL(r.url()).pathname); });
   // Pretend the apple model is gone: apples must still be on the shelf, drawn by the game.

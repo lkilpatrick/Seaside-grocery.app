@@ -105,7 +105,7 @@ The site is static, deployed by Cloudflare from `main`.
 - No real-device test yet. Performance numbers are from software rendering.
 - The very first visit needs an internet connection. After that the game opens offline (see docs/architecture.md, Offline).
 - Safari may clear a website's saves after 7 days without a visit, unless the game is on the Home Screen. Postcards are the backup.
-- T-shirt and sunscreen are still drawn shapes (no matching Kenney model).
+- T-shirt and sunscreen are still drawn shapes (no Blender model yet).
 
 ## Playtest with Mia (to do before 1.0.0)
 Give her the game cold and say only "This is your shop." Watch for 15 minutes without helping, and note:

@@ -30,12 +30,12 @@ All made by Python scripts in `tools/blender/` run with headless Blender (`bpy` 
 | Staff (2) | cashier with a ponytail, visor and apron; stock clerk with short hair, cap and apron |
 | Products (24 files for 23 products) | every product that has a model today, plus the spare round loaf |
 | Fixtures (6) | shelf, checkout, freezer, seashell table, basket, fruit display |
-| Decor (14) | crates, jars, cactus, picture frames, wall shelf, books |
+| Decor (15) | crates, jars, cactus, picture frames, wall shelf, books, and the palms on the beach |
 
 People: about 1.7 m tall and 4.5 heads, feet at the origin, facing +Z in the game, clips Idle, Walk, Walk_Carry, Serve and Wave. The game paints each person's face, hair and clothes onto one small texture, so a person is still one draw call.
 
 ## Budgets
-Product or decor 100 KB, fixture 500 KB, character 1 MB, everything 5 MB (unchanged, in `manifest.json`). A person stays under 9,000 triangles and a product under 1,500. The look adds no extra full-screen pass, so phones do no more work than before.
+Product or decor 100 KB, fixture 500 KB, character 1 MB, everything 5 MB (unchanged, in `manifest.json`). A person stays under 10,000 triangles and a product under 1,800 (most are under 1,200). The look adds no extra full-screen pass, so phones do no more work than before.
 
 ## Order of work
 1. Shading, lines, sky and sea (`render/look.js`, `sky.js`, `outside.js`, `shell.js`).
@@ -43,3 +43,13 @@ Product or decor 100 KB, fixture 500 KB, character 1 MB, everything 5 MB (unchan
 3. Products, then fixtures, then decor.
 4. Asset registry: a "made for this game" pack, tests, licences, inventory.
 5. Before and after pictures at `game.html?seed=123`: manager view, first person, close-ups, phone, sunset. The **Classic 3D look** setting must keep working with the new models.
+
+## Before and after
+Same shop, same seed, same camera. The hat that floated beside people's heads was a fault of the old models.
+
+![The shop from above, before and after](anime-look/shop.jpg)
+![A shopper up close, before and after](anime-look/face.jpg)
+![At the checkout, before and after](anime-look/counter.jpg)
+![The milk shelf, before and after](anime-look/shelf.jpg)
+![Sunset, before and after](anime-look/sunset.jpg)
+![On a phone, before and after](anime-look/phone.jpg)

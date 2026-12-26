@@ -54,7 +54,7 @@ box('entry mat',0,.02,-6.7,3.3,.04,1.0,M.deep);sign('entry sign','WELCOME','FRES
 const products=PRODUCTS;
 // Mia Kingtide art (Luke's own books): Book 1's cover on storybooks, the series logo on T-shirts.
 const KINGTIDE={book:artMaterial('kingtide book','/art/kingtide/book1-cover.webp'),tee:artMaterial('kingtide tee','/art/kingtide/tee-print.webp')};
-// Curated Kenney models replace the drawn shapes when they load (see docs/assets.md).
+// Modelled products replace the drawn shapes when they load (see docs/assets.md).
 let assets={has:()=>false,instantiate:()=>null,stats:()=>({off:true}),manifest:{products:{}}};
 function productModel(p,parent,scale=1){
   const o=node(p.name+' model',0,0,0,parent);o.scaling.setAll(scale);
@@ -948,7 +948,7 @@ const mgr=new B.ArcRotateCamera('manager',-Math.PI/2,.95,17,new V(.4,0,-.6),scen
 mgr.inputs.clear();mgr.minZ=.1;mgr.maxZ=120;mgr.fov=.9;
 mgr.lowerBetaLimit=.55;mgr.upperBetaLimit=1.15;mgr.lowerRadiusLimit=8;mgr.upperRadiusLimit=32;
 mgr.layerMask=0x0FFFFFFF;
-// Speech bubbles and stock tags are drawn by overlay cameras after the comic ink pass, so they keep
+// Speech bubbles and stock tags are drawn by overlay cameras after the line pass, so they keep
 // only their own drawn border (the ink pass used to add a second thick outline around them).
 const overlayMgr=new B.ArcRotateCamera('bubble overlay',0,1,10,V.Zero(),scene);overlayMgr.inputs.clear();overlayMgr.layerMask=BUBBLE_LAYER;
 const overlayCam=new B.UniversalCamera('bubble overlay walk',V.Zero(),scene);overlayCam.inputs.clear();overlayCam.layerMask=BUBBLE_LAYER;
