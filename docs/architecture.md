@@ -265,6 +265,16 @@ The fixed-step simulation clock scales elapsed time at 1× or 2× and caps the t
 
 `public/settings.js` stores preferences under `seaside-groceries-settings-v1`. It leaves gameplay data on the existing save key. Shop list routes to existing manager selection cards. Build supports the arrow keys for placement and a fixture picker for moving or selling. Place and Move here explicitly commit changes. Interrupted gestures clear the pointer state and cancel a held worker without moving them.
 
+### Touch menus (v0.36.1, issues #100–104)
+
+The shared `.menu-head` keeps the title and a labelled close button above scrolling content. Staff and Order scroll inside `.menu-body`. The order total and payment button have their own space below the list. On short screens checkout puts the ticket beside the keypad. A player pause survives opening and closing panels.
+
+Reopening Order clears payment and cancellation confirmations and removes draft lines for products that have lost their last shelf. The van and outstanding order limits come from the simulation. The day report collapses to a summary that keeps the shop closed. Only the next-day button opens tomorrow. Closing save recovery leaves the damaged data in place and plays without saving.
+
+The manager's Shop list and floor taps both pass a selection to `select`. Extra checkouts use the fixture ID to find the lane and its cashier. The register counts as the first checkout. `laneNo` and `fixtureLabel` keep signs, selection cards and the Build picker consistent after layout edits.
+
+`tests/menus.spec.ts` checks touch targets, scrolling, orientation changes and safe exits at phone and tablet widths. `tests/game.spec.ts` covers the corresponding game actions, including checkout, leaving the shop and recovery.
+
 ### Phone verification checklist
 
 - Use widths from 320 to 430 CSS px in portrait and rotate to landscape during play. Check that the manager buttons, context card, Build controls and checkout keypad fit and scroll.

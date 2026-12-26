@@ -20,3 +20,70 @@ body[data-setting-large] .play{white-space:normal!important}
 .postcard-confirm[hidden]{display:none}.postcard-note:empty{display:none}
 #home-tip{background:#fff3c4;border-radius:10px;padding:8px 10px}#home-tip[hidden]{display:none}
 .whats-new ul{list-style:none;padding:0;margin:0 0 12px}.whats-new li{display:flex;gap:10px;align-items:flex-start;margin:8px 0;font-weight:650}.whats-new li span{font-size:1.3em;line-height:1}
+
+/* A shared, reachable exit on the shop and home menus. */
+.menu-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  flex:none;
+  background:#fffaeb;
+  color:#163d46;
+  border-bottom:1px solid #d7e4da;
+}
+.menu-head h2 {
+  margin:0;
+  font-size:clamp(1.2em,4vw,1.45em);
+  line-height:1.12;
+  overflow-wrap:anywhere;
+}
+.menu-head h2:focus { outline:0; }
+:is(dialog,article,section) .menu-head button.menu-close {
+  display:grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  flex:none;
+  border-radius:50%;
+  background:#e1eee7;
+  color:#17484c;
+  font:700 28px/1 system-ui,sans-serif;
+  margin:0;
+  padding:0 0 3px;
+  border:0;
+  touch-action:manipulation;
+}
+:is(dialog,article,section) .menu-head .menu-close:is(:hover,:active) { background:#c6e2d6; }
+/* Centre native dialogs between the camera cutout and the home indicator. */
+dialog {
+  --menu-width:calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 16px);
+  --menu-height-safe:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);
+  inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+:is(.shop-dialog,.settings-dialog) {
+  --gutter:clamp(14px,4vw,20px);
+  padding:0 var(--gutter) var(--gutter);
+  max-width:var(--menu-width);
+  max-height:min(90dvh,var(--menu-height-safe));
+  overscroll-behavior:contain;
+  scroll-padding:72px 0 12px;
+}
+:is(.shop-dialog,.settings-dialog) .menu-head {
+  position:sticky;
+  top:0;
+  z-index:2;
+  padding:9px var(--gutter);
+  margin:0 calc(-1 * var(--gutter)) 12px;
+}
+:is(.shop-dialog,.settings-dialog) .menu-head h2 { margin:0; }
+.settings-dialog .settings-help { margin:0 0 12px 32px; font-size:.88em; line-height:1.32; color:#406168; }
+.settings-dialog label { cursor:pointer; }
+.settings-dialog label input { flex:none; margin:0; }
+.settings-dialog #settings-reset,.settings-dialog .settings-done { margin:14px 0 0; }
+.settings-dialog #settings-reset { background:#e1eee7; color:#17484c; }
+.settings-dialog .settings-done { float:right; min-width:28%; }
+.settings-dialog form { display:flow-root; }
+@media(max-height:480px) {
+  :is(.shop-dialog,.settings-dialog) .menu-head { padding-block:4px; }
+}

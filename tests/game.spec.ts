@@ -96,7 +96,7 @@ for (const card of [true,false]) {
     await place(page, .5, 0);
     await expect(page.locator('#hint')).toContainText('Milk');
     await page.getByRole('button',{name:'Interact (E)'}).click();
-    await expect(page.locator('#basket')).toHaveText('Basket: 1 item(s)');
+    await expect(page.locator('#basket')).toHaveText('Basket: 1 item');
   await expect(page.locator('#order-list')).toContainText('Milk 1/1');
     await place(page, 5.4, -2);
     await expect(page.locator('#hint')).toContainText('Checkout');
@@ -320,6 +320,11 @@ test('a damaged save is not overwritten without asking', async ({page}) => {
   await page.evaluate(() => localStorage.setItem('seaside-groceries-save-v2', '{broken'));
   await page.goto('/game.html');
   await expect(page.locator('#save-notice')).toBeVisible({timeout:30000});
+  await page.locator('#save-new').click();
+  await expect(page.locator('#save-new')).toHaveText('Replace the damaged save');
+  await page.locator('#save-notice .menu-close').click();
+  expect(await page.evaluate(() => localStorage.getItem('seaside-groceries-save-v2'))).toBe('{broken');
+  await page.reload();
   await page.getByRole('button',{name:'Play without saving'}).click();
   await expect(page.locator('#save-notice')).toBeHidden();
   expect(await page.evaluate(() => localStorage.getItem('seaside-groceries-save-v2'))).toBe('{broken');
@@ -357,7 +362,14 @@ test('fresh game opens in manager view and serves Alex without walking', async (
   await expect(page.locator('#order-list')).toContainText('Milk 1/1');
   await openRegister(page,info);
   await expect(page.locator('#select-card')).toContainText("Alex's order is ready to pay");
+  await page.locator('#home-link').click();
+  await expect(page.locator('#leave-dialog')).toBeVisible();
+  await page.locator('#leave-dialog .menu-close').click();
+  await expect(page.locator('#basket')).toHaveText('Basket: 1 item');
   await page.evaluate(() => (window as any).seaside.forcePayment('card'));
+  await page.getByRole('button',{name:'Serve customer'}).click();
+  await page.locator('#panel .menu-close').click();
+  await expect(page.locator('#sales')).toHaveText('0');
   await page.getByRole('button',{name:'Serve customer'}).click();
   await page.locator('#answer').fill('3.50');
   await page.getByRole('button',{name:'Confirm'}).click();
@@ -370,17 +382,17 @@ test('switching views keeps the same order, basket and money', async ({page},inf
   await ready(page,'manager');
   await tapScreen(page,info,'shelf',2);
   await page.getByRole('button',{name:/^Pick 1 for/}).click();
-  await expect(page.locator('#basket')).toHaveText('Basket: 1 item(s)');
+  await expect(page.locator('#basket')).toHaveText('Basket: 1 item');
   await page.getByRole('button',{name:'Walk in'}).click();
   await expect(page.locator('body')).toHaveAttribute('data-mode','walk');
-  await expect(page.locator('#basket')).toHaveText('Basket: 1 item(s)');
+  await expect(page.locator('#basket')).toHaveText('Basket: 1 item');
   await expect(page.locator('#order-list')).toContainText('Milk 1/1');
   expect(await page.evaluate(() => (window as any).seaside.seen('ceiling'))).toBe(true);
   expect(await page.evaluate(() => (window as any).seaside.seen('wall-front'))).toBe(true);
   await page.getByRole('button',{name:'Switch to manager view'}).click();
   await expect(page.locator('body')).toHaveAttribute('data-mode','manager');
   expect(await page.evaluate(() => (window as any).seaside.seen('wall-front'))).toBe(false);
-  await expect(page.locator('#basket')).toHaveText('Basket: 1 item(s)');
+  await expect(page.locator('#basket')).toHaveText('Basket: 1 item');
   await expect(page.locator('#money')).toHaveText('$100.00');
 });
 
@@ -416,12 +428,12 @@ test('dragging pans and zooming changes the view without selecting anything @mob
 
 test('pause freezes customer patience until play', async ({page}) => {
   await ready(page,'manager');
-  await page.getByRole('button',{name:'⏸ Pause'}).click();
+  await page.getByRole('button',{name:'Pause',exact:true}).click();
   await expect(page.locator('#paused-chip')).toBeVisible();
   const t1 = await page.evaluate(() => (window as any).seaside.state().time);
   await page.waitForTimeout(700);
   expect(await page.evaluate(() => (window as any).seaside.state().time)).toBe(t1);
-  await page.getByRole('button',{name:'▶ Play'}).click();
+  await page.getByRole('button',{name:'Play',exact:true}).click();
   await expect.poll(() => page.evaluate(() => (window as any).seaside.state().time)).toBeGreaterThan(t1);
 });
 
@@ -521,11 +533,11 @@ test('Sam shows the missing item and finds it after a partial handoff @mobile', 
   await chooseFromShopList(page,'Register');
   await expect(page.locator('#sel-text')).toContainText("Sam's order is ready");
   await page.getByRole('button',{name:'Undo last item'}).click();
-  await page.locator('#sel-actions').getByRole('button',{name:'Close',exact:true}).click();
+  await page.locator('#select-card').getByRole('button',{name:'Close',exact:true}).click();
   await chooseFromShopList(page,'Sam');
   await expect(page.locator('#sel-text')).toHaveText('Needs help finding 🍞 Bread · basket 1 of 2');
   await expect(page.getByRole('button',{name:'Show Bread shelf'})).toBeEnabled();
-  await page.locator('#sel-actions').getByRole('button',{name:'Close',exact:true}).click();
+  await page.locator('#select-card').getByRole('button',{name:'Close',exact:true}).click();
   await page.locator('#speed').click();
   await page.locator('#pause').click();
   const sam = async () => (await S(page)).shoppers.find((sh:any) => sh.tutorial && sh.name === 'Sam');
@@ -613,7 +625,7 @@ const screenOf = (page: Page, kind: string, arg?: any) => page.evaluate(([k,a]) 
 test('hire a cashier, drop them on the register, cheer them, and say goodbye', async ({page},info) => {
   test.setTimeout(150000);
   const errors = await ready(page,'manager');
-  await page.getByRole('button',{name:'👥 Staff (1)'}).click();
+  await page.getByRole('button',{name:'Staff (1)'}).click();
   await expect(page.locator('#staff-panel')).toContainText('Pip');
   const t1 = await page.evaluate(() => (window as any).seaside.state().time);
   await page.waitForTimeout(600);
@@ -623,7 +635,7 @@ test('hire a cashier, drop them on the register, cheer them, and say goodbye', a
   test.skip(!cand, 'no cashier among this seed\'s candidates');
   await interviewAndHire(page, cand, 'cashier');
   await page.getByRole('button',{name:'Back to the shop'}).click();
-  await expect(page.getByRole('button',{name:'👥 Staff (2)'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Staff (2)'})).toBeVisible();
   const id = await page.evaluate(n => (window as any).seaside.state().staff.find((w: any) => w.name===n).id, cand.name);
   await expect.poll(() => page.evaluate(i => (window as any).seaside.state().staff.find((w: any) => w.id===i).status, id), {timeout:30000}).toBe('idle');
   // Take Pip off the register, then pick the new cashier up and drop them on it.
@@ -650,12 +662,18 @@ test('hire a cashier, drop them on the register, cheer them, and say goodbye', a
 
 test('your team is saved: hire, rename, reload', async ({page},info) => {
   await ready(page,'manager');
-  await page.getByRole('button',{name:'👥 Staff (1)'}).click();
+  await page.getByRole('button',{name:'Staff (1)'}).click();
   const cand = await page.evaluate(() => (window as any).seaside.state().candidates[0]);
   await interviewAndHire(page, cand);
   await page.getByRole('button',{name:'Back to the shop'}).click();
   await tapUntil(page,info,'register',undefined as any,'Register');
   await page.getByRole('button',{name:'🧾 Pip'}).click();
+  await page.getByRole('button',{name:'Rename'}).click();
+  await page.getByRole('textbox',{name:'New name for Pip'}).fill('!!!');
+  await page.getByRole('button',{name:'Save'}).click();
+  await expect(page.locator('.rename [role=alert]')).toContainText('Names need');
+  await page.getByRole('button',{name:'Cancel'}).click();
+  await expect(page.locator('#sel-title')).toContainText('Pip');
   await page.getByRole('button',{name:'Rename'}).click();
   await page.getByRole('textbox',{name:'New name for Pip'}).fill('Captain Pip');
   await page.getByRole('button',{name:'Save'}).click();
@@ -960,12 +978,15 @@ test('build mode: pause, place and turn a new milk shelf, refuse the entrance, u
   await page.getByRole('button',{name:'↶ Undo'}).click();
   await expect.poll(async () => (await S(page)).layout.fixtures.length).toBe(8);
   expect(await cash(page)).toBe(cash0 - 3000);
-  await page.getByRole('button',{name:'✓ Done'}).click();
+  await page.getByRole('button',{name:'Done building'}).click();
   await expect(page.locator('#build-bar')).toBeHidden();
   // The new shelf is empty; Ravi stocks it and the first-person walls match the layout.
   await expect.poll(async () => (await page.evaluate(() => (window as any).seaside.stock('shelf6'))).onShelf, {timeout:15000}).toBe(0);
   await page.evaluate(() => (window as any).seaside.state()); // keep the shop running
   await expect.poll(async () => (await page.evaluate(() => (window as any).seaside.stock('shelf6'))).onShelf, {timeout:60000}).toBeGreaterThan(0);
+  await chooseFromShopList(page,'Milk 2');
+  await expect(page.locator('#sel-title')).toContainText('Milk 2');
+  await page.locator('#sel-close').click();
   await page.getByRole('button',{name:'Walk in'}).click();
   await page.evaluate(() => (window as any).seaside.place(6.0, 3.5, 0));
   await page.waitForTimeout(300);
@@ -1010,7 +1031,7 @@ test('build mode: move a stocked shelf (stock goes with it) and sell a shelf for
   await expect.poll(async () => (await S(page)).layout.fixtures.some((f: any) => f.id === pick.id)).toBe(false);
   expect(await cash(page)).toBe(cash0 + 2250);
   expect((await S(page)).stock.storeroom[pick.key]).toBe(store0 + pick.units);
-  await page.getByRole('button',{name:'✓ Done'}).click();
+  await page.getByRole('button',{name:'Done building'}).click();
   // The layout is saved.
   await page.reload();
   await expect(page.locator('#loading')).toBeHidden({timeout:30000});
@@ -1018,6 +1039,36 @@ test('build mode: move a stocked shelf (stock goes with it) and sell a shelf for
   expect(ids).not.toContain(pick.id);
   expect((await S(page)).layout.fixtures.find((f: any) => f.id === 'shelf2').x).toBe(6);
   expect(errors).toEqual([]);
+});
+
+test('selling the last shelf removes only its boxes from a draft order @mobile', async ({page}) => {
+  await seedStock(page,18,false);
+  await ready(page,'manager');
+  await page.locator('#pause').click();
+  // Choose a shelf the first arriving shopper is not using.
+  const s=await S(page),names=['Apples','Bread','Milk','Bananas','Peas','T-shirt'];
+  const free=s.layout.fixtures.find((f:any)=>f.kind==='shelf'&&f.product!==2&&
+    !s.shoppers.some((sh:any)=>[...sh.basket,sh.target?.slotId].some(id=>id?.startsWith(f.id+'-'))));
+  await page.locator('#order-btn').click();
+  for(const product of ['Milk',names[free.product]]){
+    await page.getByRole('button',{name:'More '+product+' boxes'}).click();
+  }
+  await expect(page.locator('#cart-summary')).toContainText('2 boxes');
+  await page.locator('#order-panel .menu-close').click();
+  await page.locator('#build-btn').click();
+  await page.locator('#build-fixture').selectOption(free.id);
+  await page.locator('#build-actions .bye').click();
+  await page.locator('#build-actions .confirm').click();
+  await page.locator('#build-done').click();
+  const bank=await cash(page);
+  await page.locator('#order-btn').click();
+  await expect(page.getByRole('button',{name:'More '+names[free.product]+' boxes'})).toHaveCount(0);
+  await expect(page.locator('#cart-summary')).toContainText('1 box · $11.40');
+  await expect(page.locator('#order-note')).toContainText(names[free.product]);
+  await page.locator('#order-place').click();
+  await page.locator('#order-place').click();
+  await expect(page.locator('#order-history')).toContainText('PO-001');
+  expect(await cash(page)).toBe(bank-1140);
 });
 
 // ---- Expanding the shop (issue #13) ----
@@ -1045,7 +1096,7 @@ test('buy the seaside annex, build a sunscreen shelf in it, and it is still ther
   await expect(page.locator('#build-status')).toHaveText('✓ Fits here · $30.00');
   await placeHere(page, info, 11, 2);
   await expect.poll(async () => (await S(page)).layout.fixtures.some((f: any) => f.product === 7 && f.x === 11)).toBe(true);
-  await page.getByRole('button',{name:'✓ Done'}).click();
+  await page.getByRole('button',{name:'Done building'}).click();
   // You can walk into the annex where the wall used to be.
   await page.getByRole('button',{name:'Walk in'}).click();
   await page.evaluate(() => (window as any).seaside.place(7.8, -1, Math.PI / 2));
@@ -1093,7 +1144,7 @@ test('set a price, hire a helper, close the day: payday, the money story, then b
   await aimAt(page, info, 6.5, -0.5);
   await placeHere(page, info, 6.5, -0.5);
   await expect.poll(() => cash(page)).toBe(before - 300);
-  await page.getByRole('button',{name:'✓ Done'}).click();
+  await page.getByRole('button',{name:'Done building'}).click();
   expect(errors).toEqual([]);
 });
 
@@ -1362,7 +1413,7 @@ test('speed switches to fast and build mode still pauses the clock', async ({pag
   const time=(await S(page)).time;
   await page.waitForTimeout(500);
   expect((await S(page)).time).toBe(time);
-  await page.getByRole('button',{name:'✓ Done'}).click();
+  await page.getByRole('button',{name:'Done building'}).click();
   await expect(page.getByRole('button',{name:'Speed: 2×'})).toBeVisible();
   await expect.poll(async ()=>(await S(page)).time).toBeGreaterThan(time);
 });
@@ -1508,7 +1559,7 @@ test('build mode: the chosen spot stays put, footprints sit on the grid, Enter p
     await tap(tool.x, tool.z);
   }
   await expect.poll(async () => (await S(page)).layout.fixtures.some((f: any) => f.kind === 'shelf' && f.x === tool.x && f.z === tool.z)).toBe(true);
-  await page.getByRole('button',{name:'✓ Done'}).click();
+  await page.getByRole('button',{name:'Done building'}).click();
 });
 
 test('Build shows all five fixtures and pages through groceries without horizontal bars @mobile', async ({page},info) => {
@@ -1564,7 +1615,7 @@ test('a new shop opens with three shelves, can add three more, then the Shelf ca
   // Decorations are fine.
   await page.getByRole('button',{name:/Build a potted plant/}).click();
   await expect(page.locator('#build-status')).toContainText('Tap the floor');
-  await page.getByRole('button',{name:'✓ Done'}).click();
+  await page.getByRole('button',{name:'Done building'}).click();
 });
 
 test('speech bubble text always fits inside the bubble', async ({page}) => {
@@ -1704,16 +1755,24 @@ test('after growing the shop, build a second checkout, hire a cashier for it, an
   await expect(page.locator('#build-status')).toHaveText('✓ Fits here · $120.00');
   await placeHere(page, info, 10.5, -2);
   await expect.poll(async () => (await S(page)).layout.fixtures.some((f: any) => f.kind === 'checkout')).toBe(true);
-  await page.getByRole('button',{name:'✓ Done'}).click();
+  await page.getByRole('button',{name:'Done building'}).click();
   const lane = (await S(page)).layout.fixtures.find((f: any) => f.kind === 'checkout').id;
+  await tapScreen(page,info,'fixture',lane);
+  await expect(page.locator('#sel-title')).toContainText('Checkout 2');
+  await expect(page.locator('#sel-text')).toContainText('needs a cashier');
   // Hire a cashier: Pip has the main register, so they go to checkout 2.
-  await page.getByRole('button',{name:/Staff/}).click();
+  await page.getByRole('button',{name:'Open Staff'}).click();
   await expect(page.locator('#staff-count')).toContainText('of 6');
   const cand = await page.evaluate(() => (window as any).seaside.state().candidates[0]);
   await interviewAndHire(page, cand, 'cashier');
   await page.getByRole('button',{name:'Back to the shop'}).click();
   const station = (await S(page)).staff.find((w: any) => w.name === cand.name).station;
   expect(station).toBe(lane);
+  await chooseFromShopList(page,'Checkout 2');
+  await expect(page.locator('#sel-text')).toContainText(cand.name);
+  await page.getByRole('button',{name:'Find '+cand.name}).click();
+  await expect(page.locator('#sel-title')).toContainText(cand.name);
+  await page.locator('#sel-close').click();
   // They call someone from the line and serve them.
   await expect.poll(async () => { const s = await S(page); return !!(s.lanes?.[lane]?.serving || s.lanes?.[lane]?.calling); }, { timeout: 90000 }).toBe(true);
   await expect.poll(async () => (await S(page)).today.sales, { timeout: 60000 }).toBeGreaterThan(0);

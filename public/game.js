@@ -17,6 +17,7 @@ import { createBuildMode } from './ui/build-mode.js';
 import { createOrders } from './ui/orders.js';
 import { createStaffRoom } from './ui/staff-room.js';
 import { createDayEnd } from './ui/day-end.js';
+import { el } from './ui/dom.js';
 import { drawPelly, smile, createGuideEditor } from './ui/pelly.js';
 import { refreshStamp, stampChoices } from './ui/stamps.js';
 import { track, trackSim } from './analytics.js';
@@ -288,7 +289,15 @@ function syncPlots(){
 // Shelves and decorations are drawn per fixture, so Build mode only rebuilds what changed.
 // Each fixture's pieces are merged into one mesh to keep draw calls low on phones.
 const built=new Map();
-const sigOf=f=>[f.kind,f.x,f.z,f.rot,f.product].join('|');
+// Checkout 1 is the permanent register. Renumber the signs too if a lane is sold.
+const laneNo=id=>checkoutsOf(S.layout).findIndex(f=>f.id===id)+2;
+const sigOf=f=>[f.kind,f.x,f.z,f.rot,f.product,f.kind==='checkout'?laneNo(f.id):''].join('|');
+function fixtureLabel(f){
+  const name=f.product!=null?products[f.product].name:FIXTURE_KINDS[f.kind].name;
+  const sameKind=x=>f.product!=null?x.product===f.product:x.kind===f.kind;
+  const number=f.kind==='checkout'?laneNo(f.id):S.layout.fixtures.filter(sameKind).findIndex(x=>x.id===f.id)+1;
+  return number>1?name+' '+number:name;
+}
 function drawShelf(f,root){
   const p=products[f.product];
   const curated=fixtureModel('shelf',root);
@@ -311,7 +320,7 @@ function drawShelf(f,root){
 function drawCheckout(f,root){
   {const model=fixtureModel('register',root);if(model)model.root.scaling.y*=COUNTER_K;else{box('checkout counter',0,.37,0,2,.75,.8,M.teal,root);box('checkout top',0,.77,0,2.06,.06,.86,M.wood,root);box('till',.5,.94,.15,.45,.3,.35,M.deep,root);}}
   box('checkout belt',-.35,1.02-DROP,0,.9,.03,.5,M.deep,root);
-  const n=checkoutsOf(S.layout).findIndex(x=>x.id===f.id)+2;
+  const n=laneNo(f.id);
   sign('checkout sign '+f.id,'CHECKOUT '+n,null,0,2.1-DROP,0,1.2,.32,0,'#216361',root);
 }
 function drawDecor(f,root){
@@ -335,7 +344,8 @@ function buildFixture(f){
   const merged=B.Mesh.MergeMeshes(meshes,true,true,undefined,false,true);
   if(merged){merged.isPickable=false;merged.name='fixture '+f.id;parts.push(merged);}
   parts.push(root);
-  const proxy=pickProxy(f.kind+' pick',f.x,f.kind==='shelf'?1:.5,f.z,w+.15,f.kind==='shelf'?2.1:1.1,d+.1,f.kind==='shelf'?{kind:'shelf',product:f.product,fixture:f.id}:{kind:'decor',fixture:f.id});
+  const pick=f.kind==='shelf'?{kind:'shelf',product:f.product,fixture:f.id}:{kind:f.kind==='checkout'?'checkout':'decor',fixture:f.id};
+  const proxy=pickProxy(f.kind+' pick',f.x,f.kind==='shelf'?1:.5,f.z,w+.15,f.kind==='shelf'?2.1:1.1,d+.1,pick);
   parts.push(proxy);
   for(const slot of slotsOfFixture(f))addSlotModel(slot);
   const mats=scene.materials.filter(m=>!before.has(m));
@@ -543,8 +553,12 @@ function syncHandBox(){
   if(want&&!handBox){handBox=cardboardBox(arms,0,-.36,.62,.9);}
   if(!want&&handBox){handBox.dispose();handBox=null;}
 }
-// Bottom-bar buttons: an icon over a short label on phones, side by side on bigger screens.
-function barLabel(id,icon,text){const b=$(id);if(b.dataset.label===icon+text)return;b.dataset.label=icon+text;const i=document.createElement('b');i.textContent=icon;b.replaceChildren(i,' '+text);}
+function dockCount(id,count,label){
+  const button=$(id),badge=button.querySelector('.dock-count');
+  if(badge.textContent===String(count))return;
+  badge.textContent=String(count);badge.hidden=!count;
+  button.setAttribute('aria-label',label);
+}
 function shellsHtml(n){const f=document.createDocumentFragment();for(let i=0;i<5;i++){const e=document.createElement('span');e.textContent='🐚';if(i>=n)e.className='dim';f.append(e);}return f;}
 function refreshRating(){const n=shellsFor(S.reputation),b=$('rating-btn');if(b.dataset.n!==String(n)){b.dataset.n=String(n);b.replaceChildren(shellsHtml(n));b.setAttribute('aria-label','Shop rating: '+n+' of 5 shells. Tap to see why.');}}
 $('rating-btn').onclick=()=>{if(mode==='manager'&&!buildMode.building)select({kind:'rating'});};
@@ -633,10 +647,11 @@ $('guide-editor').onclose=()=>{refresh();if($('guide').hidden&&mode==='manager')
 function refresh(){
   $('money').textContent=money(S.cash);$('sales').textContent=String(S.today.sales);$('day').textContent=String(S.day);$('goal').textContent=String(dayGoal(S));$('tips').textContent=money(S.tipJar);
   const fb=F()?.basket??[],waiting=S.queue.length;
-  $('basket').textContent=fb.length?'Basket: '+fb.length+' item(s)':'Basket: empty';
+  $('basket').textContent=fb.length?'Basket: '+fb.length+(fb.length===1?' item':' items'):'Basket: empty';
   $('queue-count').textContent=waiting?waiting+' in line':'';
-  barLabel('staff-btn','👥','Staff ('+S.staff.filter(w=>w.status!=='leaving').length+')');
-  {const n=openOrders(S).length;barLabel('order-btn','📦',n?'Order · 🚚'+n:'Order');$('order-btn').setAttribute('aria-label',n?'Order stock, '+n+' on the way':'Order stock');}
+  const staff=S.staff.filter(w=>w.status!=='leaving').length,orders=openOrders(S).length;
+  dockCount('staff-btn',staff,'Staff ('+staff+')');
+  dockCount('order-btn',orders,orders?'Order stock, '+orders+' on the way':'Order stock');
   $('undo').disabled=!canUndo()||!!S.checkout?.open;
   refreshStamp(S,$('stamp-btn'));
   updateAutoButton();refreshRating();refreshGuide();updateOrder();updateMood();syncShelves();if(selected)renderSelection();monitor('IN LINE: '+waiting,validOrder()?'READY TO PAY':S.shoppers.length?'SHOPPING…':'NEXT CUSTOMER');
@@ -716,6 +731,8 @@ function showCheckout(c){
   overlayOrigins.set($('panel'),document.activeElement);
   {$('panel').querySelector('.panel-guide')?.remove();if(currentObjective(S)?.id==='serve'){const g=pellySays(c.card?'Add up the prices. Tap the numbers, like 3 . 5 0, then Confirm.':'Take the price away from the money they give you. Tap the numbers, then Confirm.');if(g)$('question').before(g);}}
   $('panel').hidden=false;clearInput();$('undo').disabled=true;
+  $('panel').querySelector('.menu-close').disabled=false;
+  for(const area of $('panel').querySelectorAll('article,.ticket,.checkout-body'))area.scrollTop=0;
   if(!matchMedia('(pointer: coarse)').matches)$('answer').focus({preventScroll:true});
 }
 function close(){
@@ -818,7 +835,7 @@ function onEvent(e){
       }
       clearHeld();clearBelt();
       $('feedback').textContent='Correct! Sale complete. Your store earned '+money(e.total)+'.'+(e.tip?' Tip: '+money(e.tip)+' 🪙':'');$('feedback').classList.add('good');
-      $('submit').disabled=true;$('close').disabled=true;
+      $('submit').disabled=true;$('close').disabled=true;$('panel').querySelector('.menu-close').disabled=true;
       monitor('SALE COMPLETE',money(e.total));chime([523,659,784,1047]);confetti();floatText('+'+money(e.total),'money');if(e.tip)setTimeout(()=>floatText('+'+money(e.tip)+' tip','tips'),350);
       {const m=meshOf(e.shopper);if(m){m.wave=1.2;say(m,(e.streak>=3?'🔥 ':'')+'Thanks! 💛');}}
       successTimer=setTimeout(()=>{successTimer=null;close();
@@ -829,12 +846,12 @@ function onEvent(e){
     case 'upgradeBought':applyUpgrades();chime([784,988,1175]);break;
     case 'autoServe':{persist();const c=registerWorker(S);toast(e.on?(c?'Auto serve is on: '+c.name+' will serve the line (smaller tips).':'Auto serve is on, but nobody is on the register. Hire a cashier or put one there.'):'Auto serve is off: you serve the line.',2600);break;}
     case 'autoServeStarted':say(meshOf(e.shopper),'💳 '+e.worker.name+' is helping me');if(!e.lane)monitor(e.worker.name.toUpperCase()+' SERVING',e.shopper.name.toUpperCase());break;
-    case 'laneCalled':say(meshOf(e.shopper),'🛒 Over to checkout '+(checkoutsOf(S.layout).findIndex(f=>f.id===e.lane)+2)+'!');break;
+    case 'laneCalled':say(meshOf(e.shopper),'🛒 Over to checkout '+laneNo(e.lane)+'!');break;
     // Interview answers are saved straight away, so the same people say the same things after a reload.
     case 'interviewAnswer':persist();break;
     case 'staffHired':chime([784,988,1319]);toast(e.worker.name+' is walking in to start work!',2200);persist();break;
-    case 'staffArrived':toast(e.worker.name+(e.worker.station==='register'?' is at the register.':' is ready to help.'));break;
-    case 'staffAssigned':case 'workerDropped':toast(e.worker.name+(e.station==='register'?' is on the register now.':' is free now.'));persist();break;
+    case 'staffArrived':toast(e.worker.name+(e.worker.station==='register'?' is at the register.':e.worker.station?' is at checkout '+laneNo(e.worker.station)+'.':' is ready to help.'));break;
+    case 'staffAssigned':case 'workerDropped':toast(e.worker.name+(e.station==='register'?' is on the register now.':e.station?' is on checkout '+laneNo(e.station)+' now.':' is free now.'));persist();break;
     case 'staffLeaving':toast(e.afterTask?e.worker.name+' will finish this customer, then wave goodbye.':e.worker.name+' waves goodbye. 👋',2200);{const m=people.get(e.worker.walker);if(m)m.wave=2;}persist();break;
     case 'staffRenamed':persist();break;
     // Breaks and days off (issue #31).
@@ -857,11 +874,11 @@ function onEvent(e){
 // Values made later or that change (the manager camera, the view mode) are passed as getters.
 const dayEnd=createDayEnd({$,canvas,cam,EYE,say,disposeCustomer,touchMode,S,simClock,people,owned,persist,run,chime,refresh,toast,confetti,clearInput});
 const {endDay}=dayEnd;
-const staffRoom=createStaffRoom({$,S,simClock,people,run,tone,pellySays,refresh,toast,clearInput,clampTarget,updateCutaway,select,get mgr(){return mgr;}});
+const staffRoom=createStaffRoom({$,S,laneNo,simClock,people,run,tone,pellySays,refresh,toast,clearInput,clampTarget,updateCutaway,select,get mgr(){return mgr;}});
 const {closeStaff}=staffRoom;
 const orders=createOrders({$,node,products,S,simClock,persist,run,tone,cardboardBox,pellySays,refresh,toast,clearInput});
 const {isUnlocked,orderLabel,renderOrders,openOrders_,closeOrders,showDelivery}=orders;
-const buildMode=createBuildMode({$,canvas,scene,material,mesh,box,cylinder,node,texMaterial,products,fixtureModel,S,simClock,persist,run,tone,refresh,toast,isUnlocked,modalOpen,clearInput,select,cardButton,floorPoint,get mode(){return mode;},get mgr(){return mgr;}});
+const buildMode=createBuildMode({$,canvas,scene,material,mesh,box,cylinder,node,texMaterial,products,fixtureModel,fixtureLabel,S,simClock,persist,run,tone,refresh,toast,isUnlocked,modalOpen,clearInput,select,cardButton,floorPoint,get mode(){return mode;},get mgr(){return mgr;}});
 const {snapTool,showGhost,renderBuild,turnTool,setBuildStatus,placeTool,buildTapAt,buildHover,exitBuild}=buildMode;
 const overlayIds=['save-notice','order-panel','staff-panel','day-panel','panel'];
 function activeOverlay(){return overlayIds.map($).find(el=>!el.hidden);}
@@ -870,8 +887,15 @@ function modalOpen(){return !!activeOverlay()||!!document.querySelector('dialog[
 // If the saved shop could not be read, ask before replacing it.
 if(!saveAllowed){
   $('save-notice').hidden=false;
-  $('save-new').onclick=()=>{resetProgress(storage);saveAllowed=true;$('save-notice').hidden=true;};
-  $('save-keep').onclick=()=>{$('save-notice').hidden=true;};
+  $('save-new').onclick=()=>{
+    if(!$('save-new').dataset.confirm){
+      $('save-new').dataset.confirm='yes';
+      $('save-new').textContent='Replace the damaged save';
+      $('save-keep').focus();return;
+    }
+    resetProgress(storage);saveAllowed=true;$('save-notice').hidden=true;
+  };
+  $('save-keep').onclick=()=>{$('save-notice').hidden=true;toast('Playing without saving. Your old save is safe.',4500);};
 }
 // Opt-in navigation overlay: add ?debug=nav to the game URL. Grey = blocked, dots = people, lines = routes.
 const navDebug=params.get('debug')==='nav'?(()=>{const c=document.createElement('canvas');c.id='nav-debug';c.width=COLS*8;c.height=ROWS*8;c.setAttribute('aria-hidden','true');document.body.append(c);return c;})():null;
@@ -962,8 +986,8 @@ window.addEventListener('keydown',e=>{
     }
     return;
   }
-  if(e.target.closest?.('input,textarea,select,[contenteditable]'))return;
-  if(k==='escape'&&selected&&!buildMode.building&&mode==='manager'){select(null);$('manager-list').focus();return;}
+  if(k==='escape'&&selected&&!buildMode.building&&mode==='manager'){closeSelection();return;}
+  if(k!=='escape'&&e.target.closest?.('input,textarea,select,[contenteditable]'))return;
   if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','shift'].includes(k))e.preventDefault();
   if(buildMode.building&&buildMode.tool&&['arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
     // The player is positioning the fixture now. Enter should place it, even after browsing groceries.
@@ -999,7 +1023,7 @@ $('action').addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preve
 $('action').onclick=e=>{if(e.pointerType!=='touch'&&(e.detail===0||performance.now()-lastTouchAction>500))interact();};
 // ---- Manager view (issue #4): an angled overhead camera over the same shop ----
 let plotConfirm=null;
-let mode='manager',userPaused=false,selected=null,renaming=null,renameDraft=null,byeConfirm=null;
+let mode='manager',userPaused=false,selected=null,renaming=null,byeConfirm=null;
 const mgr=new B.ArcRotateCamera('manager',-Math.PI/2,.95,17,new V(.4,0,-.6),scene);
 mgr.inputs.clear();mgr.minZ=.1;mgr.maxZ=120;mgr.fov=.9;
 mgr.lowerBetaLimit=.55;mgr.upperBetaLimit=1.15;mgr.lowerRadiusLimit=8;mgr.upperRadiusLimit=32;
@@ -1058,7 +1082,17 @@ function selectedPosition(sel){
   const f=sel.fixture?S.layout.fixtures.find(x=>x.id===sel.fixture):S.layout.fixtures.find(x=>x.product===sel.product);
   if(!f)return null;const {w,d}=sizeOf(f);return {x:f.x,z:f.z,w:w+.5,d:d+.5};
 }
-function select(sel){if(sel?.kind==='shelf')setTimeout(()=>guideSignal('shelf'),0);plotConfirm=null;selected=sel;renaming=null;renameDraft=null;byeConfirm=null;renderSelection();if(sel)tone();}
+function select(sel){
+  if(sel?.kind==='shelf')setTimeout(()=>guideSignal('shelf'),0);
+  plotConfirm=null;selected=sel;renaming=null;byeConfirm=null;renderSelection();
+  if(sel){$('select-card').querySelector('.menu-body').scrollTop=0;tone();}
+}
+function closeSelection(){
+  const origin=selected?.kind==='stamps'?$('stamp-btn'):selected?.kind==='rating'?$('rating-btn'):null;
+  select(null);
+  (origin?.getClientRects().length?origin:$('manager-list')).focus({preventScroll:true});
+}
+$('sel-close').onclick=closeSelection;
 function freeSlotFor(product,fixture=null){const used=takenSlots(S),empty=new Set(S.stock.empty),ok=i=>i.slot.product===product&&!used.has(i.slot.id)&&!empty.has(i.slot.id);return (fixture&&items.find(i=>ok(i)&&i.slot.fixture===fixture)||items.find(ok))?.slot;}
 function clerkDoing(worker){
   const t=S.tasks.find(x=>x.id===worker.task),f=t&&fixtureById(S,t.target),name=f&&products[f.product].name;
@@ -1088,11 +1122,43 @@ let cardHeld=false,cardPending=false,cardRelease=0;
   for(const ev of ['pointerup','pointercancel','pointerleave'])card.addEventListener(ev,lift);
   // Once the click lands the button has done its job: let the card update right away.
   card.addEventListener('click',()=>{clearTimeout(cardRelease);cardHeld=false;if(cardPending){cardPending=false;setTimeout(renderSelection,0);}},true);}
+// Keep the same input while the simulation refreshes, including its cursor and
+// the on-screen keyboard. Cancel goes back to the team's original card.
+function editWorkerName(worker){
+  const form=el('form','rename'),input=el('input'),error=el('span');
+  const done=()=>{
+    renaming=null;renderSelection();
+    $('sel-actions').querySelector('.rename-button')?.focus({preventScroll:true});
+  };
+  renaming=worker.id;byeConfirm=null;
+  $('sel-title').textContent='Rename '+worker.name;
+  $('sel-text').textContent='Choose a name up to 14 characters long.';
+  $('sel-note').hidden=true;
+  input.value=worker.name;input.maxLength=14;input.autocomplete='off';
+  input.setAttribute('aria-label','New name for '+worker.name);
+  error.setAttribute('role','alert');
+  const save=el('button','primary','Save');save.type='submit';
+  form.append(input,error,cardButton('Cancel',done),save);
+  form.onsubmit=event=>{
+    event.preventDefault();
+    const result=run('renameWorker',worker.id,input.value);
+    if(!result.ok){error.textContent=result.reason;input.focus();return;}
+    done();
+  };
+  $('sel-actions').replaceChildren(form);
+  $('select-card').querySelector('.menu-body').scrollTop=0;
+  input.focus();input.select();
+}
 function renderSelection(){
   if(cardHeld&&selected){cardPending=true;return;}
   const card=$('select-card'),pos=selectedPosition(selected);
   if(!selected||!pos||mode!=='manager'||buildMode.building){card.hidden=true;selRing.setEnabled(false);return;}
   selRing.setEnabled(true);selRing.position.set(pos.x,.04,pos.z);selRing.scaling.set(pos.w,1,pos.d);
+  if(renaming){
+    const worker=workerById(S,renaming);
+    if(!worker||worker.status==='leaving')select(null);
+    return;
+  }
   const actions=$('sel-actions'),focused=actions.contains(document.activeElement)?document.activeElement:null;
   const focusName=focused?.getAttribute('aria-label')||focused?.textContent;
   actions.replaceChildren();let title='',text='',note='';
@@ -1102,7 +1168,7 @@ function renderSelection(){
     const p=products[f.product];
     const who=S.shoppers.find(x=>isHelpable(x)&&x.todo.includes(f.product));
     const need=who?countOf(who.todo,f.product):0;
-    title=p.emoji+' '+p.name;text=money(priceOf(S,f.product))+' each · '+st.onShelf+' of '+st.capacity+' on the shelf'+(S.day>1?' · '+st.storeroom+' in the storeroom':'')+(st.incoming?' · 📦 '+st.incoming+' on the way':'')+(who?' · '+who.name+' needs '+need+' more':'');
+    title=p.emoji+' '+fixtureLabel(f);text=money(priceOf(S,f.product))+' each · '+st.onShelf+' of '+st.capacity+' on the shelf'+(S.day>1?' · '+st.storeroom+' in the storeroom':'')+(st.incoming?' · 📦 '+st.incoming+' on the way':'')+(who?' · '+who.name+' needs '+need+' more':'');
     // A row of little squares: one per slot, filled when there is something in it.
     const bar=document.createElement('div');bar.className='stock-bar';bar.setAttribute('role','img');bar.setAttribute('aria-label',st.onShelf+' of '+st.capacity+' on the shelf');
     for(let i=0;i<st.capacity;i++){const c=document.createElement('i');c.className=i<st.onShelf?'full':i<st.onShelf+st.incoming?'coming':'';bar.append(c);}
@@ -1150,9 +1216,28 @@ function renderSelection(){
     const b=cardButton(why?why:plotConfirm===selected.plot?'Tap again to buy for '+money(plot.cost):'Buy for '+money(plot.cost),()=>{if(plotConfirm!==selected.plot){plotConfirm=selected.plot;renderSelection();return;}plotConfirm=null;const r2=run('buyPlot',selected.plot);if(!r2.ok){toast(r2.reason);tone(false);}else select(null);},!why,!why);
     if(plotConfirm===selected.plot)b.classList.add('confirm');actions.append(b);
     note=why?'':'The wall opens up and the new floor is empty, ready to build on.';
+  }else if(selected.kind==='checkout'){
+    const id=selected.fixture,cashier=laneCashier(S,id),lane=S.lanes?.[id];
+    title='🧾 Checkout '+laneNo(id);
+    if(cashier){
+      const guest=shopperById(S,lane?.serving?.shopper??lane?.calling);
+      text=guest?cashier.name+(lane.serving?' is serving ':' called ')+guest.name+'.':cashier.name+' is assigned here.';
+      note='When a line forms, this cashier serves the next shopper automatically.';
+      actions.append(cardButton('Find '+cashier.name,()=>select({kind:'staff',id:cashier.id}),true,true));
+    }else{
+      text='This checkout needs a cashier.';
+      for(const w of S.staff){
+        if(w.role!=='cashier'||w.station||w.status==='leaving'||onBreak(w))continue;
+        actions.append(cardButton('Assign '+w.name,()=>{
+          const r=run('assignStation',w.id,id);if(!r.ok){toast(r.reason);tone(false);}
+        },true,true));
+      }
+      actions.append(cardButton('Open Staff',()=>{select(null);staffRoom.openStaff();},true,!actions.childElementCount));
+      note='Choose a cashier from your team or hire one in Staff.';
+    }
   }else if(selected.kind==='decor'){
     const f=S.layout.fixtures.find(x=>x.id===selected.fixture);if(!f){select(null);return;}
-    const k=FIXTURE_KINDS[f.kind];title=k.emoji+' '+k.name;text='Decorations make shoppers a little more patient.';note='Open 🔨 Build to move it or sell it.';
+    const k=FIXTURE_KINDS[f.kind];title=k.emoji+' '+fixtureLabel(f);text='Decorations make shoppers a little more patient.';note='Open 🔨 Build to move it or sell it.';
   }else if(selected.kind==='storeroom'){
     title='🚪 Storeroom';
     text=fixtures(S).map(f=>products[f.product].emoji+' '+(S.stock.storeroom[products[f.product].id]??0)).join(' · ');
@@ -1181,7 +1266,7 @@ function renderSelection(){
     if(!worker||worker.status==='leaving'){select(null);return;}
     const role=ROLES[worker.role],trait=TRAITS[worker.trait],sv=S.register.serving;
     title=role.emoji+' '+worker.name;
-    const laneNo=id=>checkoutsOf(S.layout).findIndex(f=>f.id===id)+2,lane=worker.station&&worker.station!=='register'?S.lanes?.[worker.station]:null;
+    const lane=worker.station&&worker.station!=='register'?S.lanes?.[worker.station]:null;
     const doing=onBreak(worker)?'☕ On a break, back in '+Math.ceil(worker.breakLeft)+' seconds':sv?.worker===worker.id?'Serving '+(shopperById(S,sv.shopper)?.name??'a customer'):lane?.serving?'Serving '+(shopperById(S,lane.serving.shopper)?.name??'a customer')+' at checkout '+laneNo(worker.station):worker.status==='arriving'?'Walking in':worker.station==='register'?'At the register':worker.station?'At checkout '+laneNo(worker.station):worker.role==='clerk'?clerkDoing(worker):'Free to help';
     text=role.name+' · '+trait.name+': '+trait.desc+' · '+doing+' · '+moodOf(worker).face+' '+moodOf(worker).word+' · '+energyOf(worker).icon+' '+energyOf(worker).word;
     actions.append(cardButton('🎮 Take control',()=>takeControl(worker.id),worker.status!=='leaving'&&!S.checkout?.open&&!onBreak(worker),true));
@@ -1194,23 +1279,22 @@ function renderSelection(){
       if(worker.station!=='register'&&!registerWorker(S))put('register','Put on register');
       for(const f of checkoutsOf(S.layout))if(worker.station!==f.id&&!laneCashier(S,f.id))put(f.id,'Put on checkout '+laneNo(f.id));
     }
-    actions.append(cardButton('Rename',()=>{renaming=renaming===worker.id?null:worker.id;renameDraft=null;renderSelection();}));
+    const rename=cardButton('Rename',()=>editWorkerName(worker));rename.className='rename-button';actions.append(rename);
     const bye=cardButton(byeConfirm===worker.id?'Tap again to say goodbye':'Say goodbye',()=>{if(byeConfirm!==worker.id){byeConfirm=worker.id;renderSelection();return;}byeConfirm=null;run('dismiss',worker.id);select(null);});bye.classList.add('bye');actions.append(bye);
-    if(renaming===worker.id){const f=document.createElement('form');f.className='rename';const i=document.createElement('input');i.value=renameDraft??worker.name;i.oninput=()=>{renameDraft=i.value;};i.maxLength=14;i.setAttribute('aria-label','New name for '+worker.name);const b=document.createElement('button');b.type='submit';b.textContent='Save';f.append(i,b);f.onsubmit=ev=>{ev.preventDefault();const r=run('renameWorker',worker.id,i.value);if(!r.ok)toast(r.reason);renaming=null;renameDraft=null;renderSelection();};actions.prepend(f);const fresh=renameDraft==null;if(fresh)renameDraft=worker.name;if(fresh||document.activeElement?.closest?.('#sel-actions')||document.activeElement===document.body)setTimeout(()=>{i.focus();if(!fresh)i.setSelectionRange(i.value.length,i.value.length);},0);}
     const payday=worker.pay?'paid '+PAY[worker.pay].name.toLowerCase()+' · payday on Day '+nextPayday(worker,S.day):'payday at closing time';
     note=worker.starter?worker.name+' is your free starter helper.':wageRate(worker)+'¢ a minute in the shop · earned today '+money(wageOf(worker))+' · '+payday+'.';
   }else if(selected.kind==='customer'){
     const sh=S.shoppers.find(x=>x.walker===selected.walker);
     if(!sh||sh.state==='leaving'){select(null);return;}
     const f=sh.patience/sh.maxPatience,place=S.queue.indexOf(sh.id);title=moodFace(f)+' '+sh.name;
-    const doing={'waiting-help':'Needs help finding '+missingItems(sh),entering:'Just walked in',shopping:sh.target?'Looking for '+products[sh.target.product].emoji:'Deciding what to get next',queued:place===0?(sh.atCounter?'At the counter, ready to pay':'Walking to the counter'):'In line, number '+(place+1),paying:'Paying at the register'}[sh.state]||'';
+    const counter=sh.lane?'checkout '+laneNo(sh.lane):'the register';
+    const doing={'waiting-help':'Needs help finding '+missingItems(sh),entering:'Just walked in',shopping:sh.target?'Looking for '+products[sh.target.product].emoji:'Deciding what to get next',queued:sh.lane?'Walking to '+counter:place===0?(sh.atCounter?'At the counter, ready to pay':'Walking to the counter'):'In line, number '+(place+1),paying:'Paying at '+counter}[sh.state]||'';
     text=doing+' · basket '+sh.basket.length+' of '+sh.items.length+(sh.skipped.length?' · could not find '+sh.skipped.map(i=>products[i].emoji).join(' '):'');
     if(sh.state==='waiting-help'){
       showNeededShelf(actions,sh);
       if(sh.basket.length)note=sh.name+' will find the rest in a moment.';
     }
   }
-  actions.append(cardButton('Close',()=>select(null)));
   const gl=cardGuide();if(gl)actions.prepend(gl);
   card.hidden=false;
   if(focused?.tagName==='BUTTON'){
@@ -1283,7 +1367,13 @@ $('auto-serve').onclick=()=>run('setAutoServe',!S.register.auto);
 function autoServeShown(){return S.day>1||!S.guide||S.guide.skipped||S.guide.done.includes('auto')||currentObjective(S)?.id==='auto'||S.register.auto;}
 function updateAutoButton(){const b=$('auto-serve');b.hidden=!S.staff?.some(w=>w.role==='cashier')||!autoServeShown();b.textContent='🧾 Auto serve: '+(S.register.auto?'On':'Off');b.setAttribute('aria-pressed',String(S.register.auto));b.classList.toggle('on',S.register.auto);}
 $('speed').onclick=()=>{simClock.speed=simClock.speed===1?2:1;const speed=simClock.speed+'×';$('speed').textContent=speed;$('speed').setAttribute('aria-label','Speed: '+speed);};
-$('pause').onclick=()=>{userPaused=!userPaused;barLabel('pause',userPaused?'▶':'⏸',userPaused?'Play':'Pause');$('pause').setAttribute('aria-pressed',String(userPaused));$('paused-chip').hidden=!userPaused;if(userPaused)clearInput();};
+$('pause').onclick=()=>{
+  userPaused=!userPaused;
+  $('pause').querySelector('span').textContent=userPaused?'Play':'Pause';
+  $('pause').setAttribute('aria-pressed',String(userPaused));$('paused-chip').hidden=!userPaused;
+  if(userPaused)clearInput();
+};
+$('paused-chip').onclick=()=>{if(userPaused)$('pause').click();};
 // Touch and mouse gestures for the manager camera. A small movement threshold separates taps from drags.
 const touches=new Map();let gesture=null;
 // Fingers wiggle more than a mouse: a touch can move 16 px and still count as a tap.
@@ -1537,6 +1627,12 @@ function closeOverlay(overlay){
   if(overlay.id==='panel'&&!$('close').disabled)close();
   else if(overlay.id==='order-panel')closeOrders();
   else if(overlay.id==='staff-panel')closeStaff();
+  else if(overlay.id==='day-panel')dayEnd.toggleReport();
+  else if(overlay.id==='save-notice')$('save-keep').click();
+}
+for(const id of overlayIds){
+  const overlay=$(id);
+  overlay.querySelector('.menu-close').onclick=()=>closeOverlay(overlay);
 }
 let focusedOverlay=null;
 const overlayOrigins=new Map();
@@ -1547,13 +1643,13 @@ function syncOverlay(){
   focusedOverlay=overlay;
   if(overlay&&!overlayOrigins.has(overlay))overlayOrigins.set(overlay,document.activeElement);
   for(const el of document.body.children)el.inert=!!overlay&&el!==overlay;
-  if(overlay){
-    clearInput();
+  const origin=last?.hidden&&overlayOrigins.get(last);
+  if(overlay)clearInput();
+  if(origin?.isConnected&&origin.getClientRects().length&&(!overlay||overlay.contains(origin))){
+    origin.focus({preventScroll:true});
+  }else if(overlay){
     const focusTarget=overlay.id==='panel'&&!touchMode.matches?$('answer'):overlay.querySelector('h2');
     if(focusTarget){focusTarget.tabIndex=focusTarget.tagName==='INPUT'?0:-1;focusTarget.focus({preventScroll:true});}
-  }else if(last){
-    const origin=overlayOrigins.get(last);
-    if(origin?.isConnected&&origin.getClientRects().length)origin.focus({preventScroll:true});
   }
   if(last?.hidden)overlayOrigins.delete(last);
 }
@@ -1563,31 +1659,60 @@ syncOverlay();
 
 $('build-fixture').onchange=event=>{buildMode.buildSel=event.target.value||null;buildMode.sellConfirm=null;renderBuild();};
 const shopDialog=$('shop-dialog');
+$('home-link').onclick=event=>{
+  // Opening another tab leaves the shop running. Warn only when this visit would end.
+  if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||S.closed)return;
+  if(saveAllowed&&!S.today.sales&&!canUndo()&&!S.hands)return;
+  event.preventDefault();
+  clearInput();
+  if(!saveAllowed)$('leave-note').textContent='You are playing without saving. Going home will end this visit.';
+  $('leave-dialog').showModal();
+};
 $('manager-list').onclick=()=>{
   clearInput();
   const list=$('shop-list-items');
   list.replaceChildren();
-  const add=(label,selection)=>list.append(cardButton(label,()=>{
-    shopDialog.close();
-    select(selection);
-    $('sel-actions').querySelector('button:not(:disabled)')?.focus();
-  }));
+  const add=(label,selection,icon)=>{
+    const button=cardButton(label,()=>{
+      shopDialog.close();
+      select(selection);
+      const action=$('sel-actions').querySelector('button:not(:disabled)');
+      (action||$('sel-close')).focus({preventScroll:true});
+    });
+    if(icon){
+      const image=el('span',null,icon);
+      image.setAttribute('aria-hidden','true');
+      button.prepend(image);
+    }
+    button.dataset.kind=selection.kind;
+    list.append(button);
+  };
   add('Register',{kind:'register'});
+  add('Storeroom',{kind:'storeroom'});
+  for(const f of checkoutsOf(S.layout))add(fixtureLabel(f),{kind:'checkout',fixture:f.id});
   add('Shop rating: '+shellsFor(S.reputation)+' of 5 shells',{kind:'rating'});
   if(!$('stamp-btn').hidden)add('Seaside stamp book',{kind:'stamps'});
-  add('Storeroom',{kind:'storeroom'});
-  for(const f of S.layout.fixtures)if(f.product!=null)add(products[f.product].name,{kind:'shelf',fixture:f.id});
-  for(const w of S.staff)if(w.status!=='leaving')add(w.name+' · '+ROLES[w.role].name+(w.station==='register'?' · At register':''),{kind:'staff',id:w.id});
-  for(const shopper of S.shoppers)if(shopper.state!=='leaving')add(shopper.name,{kind:'customer',walker:shopper.walker});
-  for(const plot of PLOT_IDS)if(!S.layout.plots.includes(plot))add(PLOTS[plot].name,{kind:'plot',plot});
+  const shelves=S.layout.fixtures.filter(f=>f.product!=null);
+  if(shelves.length)list.append(el('h3',null,'Shelves'));
+  for(const f of shelves)add(fixtureLabel(f),{kind:'shelf',fixture:f.id},products[f.product].emoji);
+  const team=S.staff.filter(w=>w.status!=='leaving');
+  if(team.length)list.append(el('h3',null,'Your team'));
+  for(const w of team)add(w.name+' · '+ROLES[w.role].name+(w.station==='register'?' · At register':w.station?' · Checkout '+laneNo(w.station):''),{kind:'staff',id:w.id});
+  const shoppers=S.shoppers.filter(s=>s.state!=='leaving');
+  if(shoppers.length)list.append(el('h3',null,'Shopping now'));
+  for(const shopper of shoppers)add(shopper.name,{kind:'customer',walker:shopper.walker});
+  const plots=PLOT_IDS.filter(p=>!S.layout.plots.includes(p));
+  if(plots.length)list.append(el('h3',null,'Grow your shop'));
+  for(const plot of plots)add(PLOTS[plot].name,{kind:'plot',plot});
   list.append(cardButton('Your guide · '+S.guide.name,()=>{shopDialog.close();editGuide();}));
   shopDialog.showModal();
+  shopDialog.scrollTop=0;
 };
 const settings=setupSettings(prefs=>{
   soundOn=!prefs.mute;
   reduceMotion=prefs.motion||motionPreference.matches;
   $('sound').setAttribute('aria-pressed',String(soundOn));
-  $('sound').textContent=soundOn?'♪':'×';
+  $('sound').title=soundOn?'Mute sounds':'Turn sounds on';
   if(!soundOn)audio?.suspend().catch(()=>{});
   if(document.querySelector('dialog[open]'))clearInput();
   // The drawn look (issue #53), unless the player chose the classic look (or ?look=classic).

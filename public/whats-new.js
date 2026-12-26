@@ -24,7 +24,14 @@ export function showWhatsNew(doc = document) {
   const d = doc.createElement('dialog');
   d.className = 'shop-dialog whats-new';
   d.setAttribute('aria-labelledby', 'whats-new-title');
-  d.innerHTML = `<form method="dialog"><h2 id="whats-new-title">🎉 ${WHATS_NEW.title}</h2><ul>${WHATS_NEW.items.map(([e, t]) => `<li><span aria-hidden="true">${e}</span> ${t}</li>`).join('')}</ul><button value="ok" autofocus>Let's go!</button></form>`;
+  d.innerHTML = `<form method="dialog">
+    <header class="menu-head">
+      <h2 id="whats-new-title" tabindex="-1" autofocus>🎉 ${WHATS_NEW.title}</h2>
+      <button class="menu-close" aria-label="Close what's new">×</button>
+    </header>
+    <ul>${WHATS_NEW.items.map(([e, t]) => `<li><span aria-hidden="true">${e}</span> ${t}</li>`).join('')}</ul>
+    <button value="ok">Let's go!</button>
+  </form>`;
   doc.body.append(d);
   d.addEventListener('close', () => d.remove());
   d.showModal();
