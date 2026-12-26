@@ -1,5 +1,5 @@
 import { objectiveText, checkoutsOf, laneSpots, laneCashier, WALK_SPEED, BUILD_GRID, PRODUCTS, money, SHELVES, FREEZER, DOOR, gridFor, cellCenter, COLS, ROWS, shelfSlots, freezerSlots, createState, pickStarter, dayGoal, orderComplete, basketProducts, focusShopper, shopperById, takenSlots, isHelpable, ROLES, TRAITS, STAFF_LIMIT, workerById, registerWorker, countOf, slotById, progressOf, commands as Cmd, createClock, advanceClock, loadProgress, saveProgress, resetProgress, walkSpeedOf, POSSESS_BOOST, priceOf, priceRange, reactionTo, REACTION, PRICE_STEP, WAGE_PER_MINUTE, itemPrice, currentObjective, toolShown, GUIDE_COLORS, GUIDE_HATS, shellsFor, modifiers, REP_WEIGHTS, decorCount, STAFF_DOOR, STORE_SPOT, STORE_REACH, ALERT_AT, fixtures, fixtureById, fixtureForProduct, stockOf, shelfPorts, slotsOfFixture, fixtureRect, sizeOf, FIXTURE_KINDS, FLOOR, PLOTS, PLOT_IDS, WORLD, onFloor, DECOR, decorShown, wallSegments, SUPPLIER, DELIVERY_TIME, openOrders, moodOf, energyOf, onBreak, WARNINGS, BREAK_TIME } from './sim/index.js';
-import { setupSettings } from './settings.js';
+import { setupSettings, readSettings } from './settings.js';
 import { createAssets } from './render/assets.js';
 import { setupLook } from './render/look.js';
 import { createKit } from './render/kit.js';
@@ -9,6 +9,8 @@ import { buildOutside } from './render/outside.js';
 import { createDecor } from './render/decor.js';
 import { createPeople } from './render/people.js';
 import { createSky } from './render/sky.js';
+import { createQuality } from './render/quality.js';
+import { cheaperShaders, createGroundLight } from './render/fast.js';
 import { shouldShow, showWhatsNew } from './whats-new.js';
 import { createBuildMode } from './ui/build-mode.js';
 import { createOrders } from './ui/orders.js';
@@ -23,8 +25,11 @@ function fail(message) { $('loading').hidden = true; $('error').hidden = false; 
 if (!window.BABYLON) { fail('The 3D engine could not load. Check your internet connection and refresh.'); return; }
 const B = BABYLON, V = B.Vector3, C = B.Color3;
 let engine;
-try { engine = new B.Engine(canvas, true, { preserveDrawingBuffer:false, stencil:true, adaptToDeviceRatio:false }); }
+// The anime look draws its own lines, so smooth edges on the canvas itself would only cost time.
+const wantsClassic=()=>new URLSearchParams(location.search).get('look')==='classic'||readSettings({getItem:key=>{try{return localStorage.getItem(key);}catch{return null;}}}).classic;
+try { engine = new B.Engine(canvas, wantsClassic(), { preserveDrawingBuffer:false, stencil:true, adaptToDeviceRatio:false }); }
 catch (e) { fail('This browser could not start 3D graphics. Try a newer browser or another device.'); return; }
+const shaders = cheaperShaders(B);
 const scene = new B.Scene(engine);
 scene.clearColor = new B.Color4(.66,.87,.95,1);
 scene.ambientColor = new C(.55,.58,.60);
@@ -47,6 +52,7 @@ ip.toneMappingEnabled=true;ip.toneMappingType=B.ImageProcessingConfiguration.TON
 ip.exposure=1.18;ip.contrast=1.12;ip.vignetteEnabled=true;ip.vignetteWeight=1.6;ip.vignetteColor=new B.Color4(.06,.18,.22,0);
 const EYE=1.62;
 const kit=createKit(B,scene);
+kit.groundLight=createGroundLight(B,scene,{sun,sky,drawn:drawnLook.isOn});
 const {material,materials,M,mesh,box,wallBox,sphere,cylinder,node,obstacle,shadow,texMaterial,artMaterial,fitText,panel,sign,plant}=kit;
 const {rnd,drawTiles,floor,wallpaper,PAPERS,seaPaper,creamPaper,view}=buildShell({B,...kit});
 const backCornerPlant=plant(-7,6.5);plant(7,6.5);plant(-7,-6.6);
@@ -184,7 +190,7 @@ function monitor(line1,line2){const c=screen.texture.getContext();c.fillStyle='#
 // Seaside touches: life rings, animated waves in every window and a whale mobile.
 const lifeRing=material('life ring','#FFF6EC');
 for(const z of [-1.6,2.9]){
-  const ring=mesh('life ring','CreateTorus',{diameter:.62,thickness:.15,tessellation:24},-7.86,2.35,z,lifeRing);ring.rotation.z=Math.PI/2;
+  const ring=mesh('life ring','CreateTorus',{diameter:.62,thickness:.15,tessellation:18},-7.86,2.35,z,lifeRing);ring.rotation.z=Math.PI/2;
   for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4;box('life ring band',-7.84,2.35+Math.sin(a)*.31,z+Math.cos(a)*.31,.17,.13,.13,M.red).rotation.x=-a;}
 }
 // The storeroom (issue #10): a Staff only door on the left wall. Boxes come from behind it.
@@ -254,10 +260,10 @@ function syncPlots(){
     const plot=PLOTS[id],r=plot.rect,w=r.maxX-r.minX,d=r.maxZ-r.minZ,cx=(r.minX+r.maxX)/2,cz=(r.minZ+r.maxZ)/2;
     if(owned.includes(id)){
       const tm=texMaterial('floor '+id,512,512,drawTiles);tm.texture.uScale=w/4;tm.texture.vScale=d/4;tm.texture.uOffset=(((r.minX%1)+1)%1)/4;tm.texture.vOffset=(((r.minZ%1)+1)%1)/4;tm.texture.wrapU=tm.texture.wrapV=B.Texture.WRAP_ADDRESSMODE;
-      const g=mesh('plot floor','CreateGround',{width:w,height:d},cx,0,cz,tm.material);g.isPickable=false;plotParts.push(g);
+      const g=mesh('plot floor','CreateGround',{width:w,height:d},cx,0,cz,kit.groundLight.add(tm.material));g.isPickable=false;plotParts.push(g);
       const c=box('plot ceiling',cx,3.75,cz,w,.16,d,materials['ceiling']);c.layerMask=WALK_ONLY;c.metadata={shared:true};plotParts.push(c);
     }else{
-      const tm=plotSign(plot,id),g=mesh('plot for sale','CreateGround',{width:w-.4,height:d-.4},cx,.02,cz,tm.material);g.isPickable=false;plotParts.push(g);
+      const tm=plotSign(plot,id),g=mesh('plot for sale','CreateGround',{width:w-.4,height:d-.4},cx,.02,cz,kit.groundLight.add(tm.material));g.isPickable=false;plotParts.push(g);
       const proxy=pickProxy('plot pick',cx,.3,cz,w,.6,d,{kind:'plot',plot:id});plotParts.push(proxy);
     }
   }
@@ -853,6 +859,7 @@ if(navigator.webdriver||params.has('fixture')){
     unpossess:()=>returnToManager(),
     busy:()=>!!tween,
     leaks:()=>({characterGroups:scene.animationGroups.filter(g=>g.name.startsWith('person ')).length,characterSkeletons:scene.skeletons.length,observers:scene.onBeforeRenderObservable.observers.length,staffBodies:[...people.values()].filter(m=>m.staffId).length,hidden:[...people.values()].filter(m=>m.staffId&&!m.root.isEnabled()).length}),
+    drawing:()=>({...shaders,outlines:drawnLook.hasOutlines(),scale:quality?.scale??1,width:engine.getRenderWidth()}),
     camera:()=>({x:cam.position.x,z:cam.position.z,yaw:cam.rotation.y}),
     managerCamera:()=>({x:mgr.target.x,z:mgr.target.z,radius:mgr.radius,alpha:mgr.alpha,beta:mgr.beta}),
     // Screen position (CSS px) of a shelf, the register or the customer, for real taps in tests.
@@ -1440,7 +1447,9 @@ function tick(){
     }
   }
 }
-function resize(){const dpr=touchMode.matches?1:Math.max(1,Math.min(1.4,window.devicePixelRatio||1));engine.setHardwareScalingLevel(1/dpr);engine.resize();cam.fov=canvas.clientWidth<canvas.clientHeight?(touchMode.matches?1.48:1.24):1.12;const portrait=canvas.clientWidth<canvas.clientHeight;mgr.fovMode=portrait?B.Camera.FOVMODE_HORIZONTAL_FIXED:B.Camera.FOVMODE_VERTICAL_FIXED;mgr.fov=portrait?1.25:.9;}
+// Automated tests keep the full picture, so a slow frame cannot hide (?quality tries it there).
+const quality=navigator.webdriver&&!params.has('quality')?null:createQuality();
+function resize(){const dpr=(quality?.scale??1)*(touchMode.matches?1:Math.max(1,Math.min(1.4,window.devicePixelRatio||1)));engine.setHardwareScalingLevel(1/dpr);engine.resize();cam.fov=canvas.clientWidth<canvas.clientHeight?(touchMode.matches?1.48:1.24):1.12;const portrait=canvas.clientWidth<canvas.clientHeight;mgr.fovMode=portrait?B.Camera.FOVMODE_HORIZONTAL_FIXED:B.Camera.FOVMODE_VERTICAL_FIXED;mgr.fov=portrait?1.25:.9;}
 window.addEventListener('resize',()=>{clearInput();resize();});resize();
 // Automated tests run without the guide unless they ask for it (?guide=replay).
 if(params.get('guide')==='skip'||(navigator.webdriver&&!params.has('guide')&&!loaded.progress?.guide))Cmd.skipGuide(S);if(params.get('guide')==='replay')Cmd.replayGuide(S);
@@ -1534,6 +1543,7 @@ scene.executeWhenReady(()=>{$('loading').hidden=true;
   // Once after an update, a returning player sees what's new (automated tests only when they ask with ?news).
   try{if((!navigator.webdriver||params.has('news'))&&$('save-notice').hidden&&shouldShow(storage,{hasSave:!!loaded.progress}))showWhatsNew();}catch(_){}
 });
-engine.runRenderLoop(()=>scene.render());
+let lastFrame=0;
+engine.runRenderLoop(()=>{scene.render();const now=performance.now();if(lastFrame&&quality?.frame(now-lastFrame))resize();lastFrame=now;});
 canvas.addEventListener('webglcontextlost',()=>fail('Graphics paused. Reload the page to reopen the shop.'));
 })();

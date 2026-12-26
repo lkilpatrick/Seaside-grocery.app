@@ -2,7 +2,7 @@
 // sea view and the main sign.
 import { paintSeaView } from './scenery.js';
 export function buildShell(ctx) {
-const { B, material, M, mesh, box, wallBox, texMaterial, panel, sign } = ctx;
+const { B, material, M, mesh, box, wallBox, texMaterial, panel, sign, groundLight } = ctx;
 // Coastal market interior: a tiled floor, wainscoting, warm wood and a high, light ceiling.
 const drawTiles=(ctx,W,H)=>{
   // New rooms: the same warm tiles with a little colour variation in each (art pass).
@@ -46,7 +46,7 @@ const drawShopFloor=(ctx,W,H)=>{
   edge(W,0,W-.5*px,0);ctx.fillRect(W-.5*px,0,.5*px,H);
 };
 const floorTex=texMaterial('floor tiles',1024,960,drawShopFloor);
-const floor=mesh('tiled floor','CreateGround',{width:16,height:15,subdivisions:1},0,0,0,floorTex.material);
+const floor=mesh('tiled floor','CreateGround',{width:16,height:15,subdivisions:1},0,0,0,groundLight.add(floorTex.material));
 box('ceiling',0,3.71,0,16,.16,15,material('ceiling','#FFFDF6',{emissive:'#9DB2AE'}));
 // Walls: painted planks below the wooden rail, wallpaper above (art pass: the walls were one flat colour).
 // The back and front walls have sea-green wallpaper with white stripes and little shells; the side walls

@@ -1595,6 +1595,8 @@ test('drawn look is on by default and Classic 3D look turns it off', async ({pag
   await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
   expect(await page.evaluate(() => (window as any).seaside.look())).toEqual({drawn: true, outlines: true});
   await page.locator('#settings-open').click();
+  // The quicker shaders really took (a new Babylon could word its own another way), and tests see every dot.
+  expect(await page.evaluate(() => (window as any).seaside.drawing())).toMatchObject({shine: true, finish: true, scale: 1});
   await page.getByLabel(/Classic 3D look/).check();
   await expect.poll(() => page.evaluate(() => (window as any).seaside.look())).toEqual({drawn: false, outlines: false});
   await page.getByLabel(/Classic 3D look/).uncheck();

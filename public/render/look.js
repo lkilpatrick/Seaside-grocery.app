@@ -25,11 +25,11 @@ export function toonBand(facing) {
 // Rim light: how edge-on a round surface must be, and how much light it adds.
 export const RIM = { from: 0.66, to: 0.72, light: 0.22 };
 
-const FLAT = /bubble|tag|sign|label|screen|monitor|text|sky|shadow|contact|ghost|footprint|grid|pick|proxy|selection|outside|boardwalk|door opening/i;
+export const FLAT = /bubble|tag|sign|label|screen|monitor|text|sky|shadow|contact|ghost|footprint|grid|pick|proxy|selection|outside|boardwalk|door opening/i;
 export const isFlat = m => !m || m.disableLighting || FLAT.test(m.name ?? '');
 
 export function setupLook(B, scene, camerasOf) {
-  let on = false;
+  let on = false, ready = false;
   const g = BANDS;
   const sunDir = new B.Vector3(0.45, 0.8, -0.35), sunTint = new B.Color3(1, 1, 1);
   // The plugin reads the shop's sun once a frame, so shade moves with the time of day.
@@ -82,70 +82,82 @@ export function setupLook(B, scene, camerasOf) {
   }
   B.RegisterMaterialPlugin('SeasideToon', m => (m instanceof B.StandardMaterial ? new ToonPlugin(m) : null));
 
-  // Lines from depth and surface direction.
-  B.Effect.ShadersStore.seasideInkFragmentShader = `
+  // Lines from depth and surface direction. Babylon keeps them in two large pictures; here the
+  // depth travels in the spare fourth number of the direction, so there is one small picture to
+  // fill and one to read.
+  const store = B.Effect.ShadersStore, direction = 'gl_FragData[NORMAL_INDEX]=vec4(normalOutput,1.0);';
+  store.geometryPixelShader = store.geometryPixelShader?.replace(direction, 'gl_FragData[NORMAL_INDEX]=vec4(normalOutput,vViewPos.z/vViewPos.w);');
+  store.seasideInkFragmentShader = `
     precision highp float;
     varying vec2 vUV;
     uniform sampler2D textureSampler;
-    uniform sampler2D depthSampler;
-    uniform sampler2D normalSampler;
+    uniform sampler2D shapeSampler;
     uniform vec2 texel;
     uniform vec3 inkColor;
-    uniform float unsignedNormals;
     uniform float lineWidth;
-    float depthAt(vec2 uv) { float d = texture2D(depthSampler, uv).r; return d <= 0.0 ? 1000.0 : d; }
-    vec3 normalAt(vec2 uv) { vec3 n = texture2D(normalSampler, uv).rgb; return unsignedNormals > 0.5 ? n * 2.0 - 1.0 : n; }
+    float depthEdge = 0.0, turnEdge = 0.0, nearest;
+    vec2 nearUV;
+    vec4 shapeAt(vec2 uv) { vec4 s = texture2D(shapeSampler, uv); if (s.w <= 0.0) s.w = 1000.0; return s; }
+    void look(vec4 here, vec2 uv) {
+      vec4 s = shapeAt(uv);
+      depthEdge = max(depthEdge, abs(s.w - here.w) / min(here.w, s.w));
+      turnEdge = max(turnEdge, 1.0 - dot(here.xyz, s.xyz));
+      if (s.w < nearest) { nearest = s.w; nearUV = uv; }
+    }
     void main(void) {
-      vec4 color = texture2D(textureSampler, vUV);
-      float d = depthAt(vUV);
-      vec3 n = normalAt(vUV);
-      float depthEdge = 0.0, turnEdge = 0.0, nearest = d;
-      vec2 nearUV = vUV;
-      vec2 w = texel * lineWidth;
-      vec2 o[8];
-      o[0] = vec2(w.x, 0.0); o[1] = vec2(-w.x, 0.0); o[2] = vec2(0.0, w.y); o[3] = vec2(0.0, -w.y);
-      o[4] = w * 0.7071; o[5] = -w * 0.7071; o[6] = vec2(w.x, -w.y) * 0.7071; o[7] = vec2(-w.x, w.y) * 0.7071;
-      for (int i = 0; i < 8; i++) {
-        float dd = depthAt(vUV + o[i]);
-        depthEdge = max(depthEdge, abs(dd - d) / min(d, dd));
-        if (dd < nearest) { nearest = dd; nearUV = vUV + o[i]; }
-        turnEdge = max(turnEdge, 1.0 - dot(n, normalAt(vUV + o[i])));
-      }
-      // Lines get lighter far away, so the shop does not turn dark from above.
-      float fade = 1.0 - 0.6 * smoothstep(24.0, 60.0, d);
-      // A clear line around the outside of things; only faint lines where a surface folds,
-      // so boxy models read as shapes, not as stacks of blocks.
-      float silhouette = smoothstep(0.04, 0.09, depthEdge) * 0.92;
-      float crease = smoothstep(0.55, 0.9, turnEdge) * 0.4;
-      float edge = max(silhouette, crease) * fade;
-      // The line is a dark version of the thing in front, mixed with plum.
-      vec3 line = mix(texture2D(textureSampler, nearUV).rgb * 0.42, inkColor, 0.45);
       // Bright, clear anime colour: a little more saturated.
-      vec3 c = color.rgb;
-      float grey = dot(c, vec3(0.299, 0.587, 0.114));
-      c = clamp(mix(vec3(grey), c, 1.16), 0.0, 1.0);
-      gl_FragColor = vec4(mix(c, line, edge), color.a);
+      vec4 color = texture2D(textureSampler, vUV);
+      vec3 c = clamp(mix(vec3(dot(color.rgb, vec3(0.299, 0.587, 0.114))), color.rgb, 1.16), 0.0, 1.0);
+      vec4 here = shapeAt(vUV);
+      nearest = here.w; nearUV = vUV;
+      vec2 w = texel * lineWidth, k = w * 0.7071;
+      look(here, vUV + vec2(w.x, 0.0)); look(here, vUV - vec2(w.x, 0.0));
+      look(here, vUV + vec2(0.0, w.y)); look(here, vUV - vec2(0.0, w.y));
+      // Most of the picture is the middle of something: no line, and nothing more to look up.
+      if (depthEdge > 0.015 || turnEdge > 0.2) {
+        look(here, vUV + k); look(here, vUV - k);
+        look(here, vUV + vec2(k.x, -k.y)); look(here, vUV + vec2(-k.x, k.y));
+        // Lines get lighter far away, so the shop does not turn dark from above.
+        float fade = 1.0 - 0.6 * smoothstep(24.0, 60.0, here.w);
+        // A clear line around the outside of things; only faint lines where a surface folds,
+        // so boxy models read as shapes, not as stacks of blocks.
+        float silhouette = smoothstep(0.04, 0.09, depthEdge) * 0.92;
+        float crease = smoothstep(0.55, 0.9, turnEdge) * 0.4;
+        // The line is a dark version of the thing in front, mixed with plum.
+        vec3 line = mix(texture2D(textureSampler, nearUV).rgb * 0.42, inkColor, 0.45);
+        c = mix(c, line, max(silhouette, crease) * fade);
+      }
+      gl_FragColor = vec4(c, color.a);
     }`;
   let gbuffer = null;
   const passes = [];
   function addOutlines() {
-    gbuffer = scene.enableGeometryBufferRenderer(1.0);
+    const caps = scene.getEngine().getCaps(), K = B.Constants;
+    if (!caps.textureHalfFloatRender || !caps.textureHalfFloatLinearFiltering || !store.geometryPixelShader?.includes('vec4(normalOutput,vViewPos.z')) return false;
+    const small = { textureType: K.TEXTURETYPE_HALF_FLOAT, textureFormat: K.TEXTUREFORMAT_RGBA };
+    gbuffer = scene.enableGeometryBufferRenderer(1.0, undefined, { [B.GeometryBufferRenderer.NORMAL_TEXTURE_TYPE]: small });
     if (!gbuffer) return false;
+    gbuffer.enableDepth = false;
     for (const cam of camerasOf()) {
-      const pp = new B.PostProcess('ink outlines', 'seasideInk', ['texel', 'inkColor', 'unsignedNormals', 'lineWidth'], ['depthSampler', 'normalSampler'], 1.0, cam);
+      const pp = new B.PostProcess('ink outlines', 'seasideInk', ['texel', 'inkColor', 'lineWidth'], ['shapeSampler'], 1.0, cam);
       pp.onApply = effect => {
-        const t = gbuffer.getGBuffer().textures;
-        effect.setTexture('depthSampler', t[0]);
-        effect.setTexture('normalSampler', t[1]);
+        effect.setTexture('shapeSampler', gbuffer.getGBuffer().textures[0]);
         effect.setFloat2('texel', 1 / pp.width, 1 / pp.height);
         effect.setFloat3('inkColor', ...INK);
-        effect.setFloat('unsignedNormals', gbuffer.normalsAreUnsigned ? 1 : 0);
         // Thicker lines on big screens so they read like a pen, not a hairline.
         effect.setFloat('lineWidth', LINE_WIDTH(pp.height));
       };
       passes.push(pp);
     }
     return true;
+  }
+  // The classic look needs smooth edges. The canvas has them when the shop opened in that look; after
+  // a switch in Settings, draw through a smoothed picture instead.
+  let smooth = [];
+  function smoothEdges(needed) {
+    for (const pp of smooth.splice(0)) pp.dispose();
+    if (!needed || scene.getEngine()._gl?.getContextAttributes?.()?.antialias) return;
+    for (const cam of camerasOf()) { const pp = new B.PassPostProcess('smooth edges', 1.0, cam); pp.samples = 4; smooth.push(pp); }
   }
   function removeOutlines() {
     for (const pp of passes.splice(0)) pp.dispose();
@@ -155,13 +167,15 @@ export function setupLook(B, scene, camerasOf) {
 
   // Film-style grading suits a photographic look; a drawn look wants flat, honest colour.
   const ip = scene.imageProcessingConfiguration;
-  const film = { toneMappingEnabled: ip.toneMappingEnabled, exposure: ip.exposure, contrast: ip.contrast, vignetteWeight: ip.vignetteWeight };
+  let film = {}; // the shop's own grading, kept while the drawn look is on
   function set(enabled) {
     enabled = !!enabled;
-    if (enabled === on) return on;
-    on = enabled;
+    if (enabled === on && ready) return on;
+    ready = true; on = enabled;
+    smoothEdges(!on);
     for (const m of scene.materials) if (m instanceof B.StandardMaterial) m.markAsDirty(B.Material.AllDirtyFlag);
     if (on) {
+      film = { toneMappingEnabled: ip.toneMappingEnabled, exposure: ip.exposure, contrast: ip.contrast, vignetteWeight: ip.vignetteWeight };
       ip.toneMappingEnabled = false; ip.exposure = 1.04; ip.contrast = 1.05; ip.vignetteWeight = 0.35;
       try { if (!addOutlines()) console.warn('Drawn look: outlines are not available on this device.'); }
       catch (e) { console.warn('Drawn look: no outlines (' + (e?.message || e) + ')'); removeOutlines(); }

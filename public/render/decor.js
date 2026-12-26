@@ -173,7 +173,7 @@ function roomFloor(id,build){
   decorFloor.set(id,g);ctx.plotParts.push(g);
 }
 function lifeRingOn(root,side,along,y,at){
-  const q=wallSpot(side,along,y,.08,at),ring=mesh('life ring','CreateTorus',{diameter:.62,thickness:.15,tessellation:24},q.x,q.y,q.z,lifeRing,root);
+  const q=wallSpot(side,along,y,.08,at),ring=mesh('life ring','CreateTorus',{diameter:.62,thickness:.15,tessellation:18},q.x,q.y,q.z,lifeRing,root);
   const across=side==='left'||side==='right';if(across)ring.rotation.z=Math.PI/2;else ring.rotation.x=Math.PI/2;
   for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4,b=box('life ring band',q.x+(across?0:Math.cos(a)*.31),q.y+Math.sin(a)*.31,q.z+(across?Math.cos(a)*.31:0),.13,.13,.13,M.red,root);if(across)b.rotation.x=-a;else b.rotation.z=a;}
 }

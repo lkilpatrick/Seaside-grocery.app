@@ -37,6 +37,17 @@ People: about 1.7 m tall and 4.5 heads, feet at the origin, facing +Z in the gam
 ## Budgets
 Product or decor 100 KB, fixture 500 KB, character 1 MB, everything 5 MB (unchanged, in `manifest.json`). A person stays under 7,000 triangles, a fixture under 2,500, and a product or decor piece under 1,800 (most products are under 700). Models are single-sided, so the game never draws their hidden insides; only the palm's thin leaves need both sides. `test/assets.test.mjs` checks all of this, because CI and older tablets draw without a fast graphics chip. The look adds no extra full-screen pass, so phones do no more work than before.
 
+## Speed
+The goal is a frame that takes at least 15% less time than the game before the anime look, on a computer with no graphics chip. What makes the difference, biggest first:
+- **Lines** (`render/look.js`): depth and direction share one small picture, and a dot in the middle of a surface needs four looks around it, not eight. The canvas has no smooth edges of its own in the anime look, because the lines already cover them; Classic keeps them.
+- **Colour sums** (`render/fast.js`): the shaders' powers are replaced by multiplications and square roots that give the same colour within one step in 255.
+- **Ground** (`render/fast.js`, `outside.js`): floors and sand face straight up, so their light is worked out once a frame. No sand is drawn under the shop.
+- **Textures** are read once per dot, not up to four times. Floor tiles far away in first person are a little softer because of it.
+- **Small round things** (leaves, life rings) have fewer facets, and a plant's leaves are one mesh.
+- **Slow devices only** (`render/quality.js`): if frames stay slower than 45 ms, the 3D picture is drawn at 85%, then 70% of its size. Text and buttons stay sharp. It never goes back and forth, and it is off in automated tests unless the address has `?quality`.
+
+To measure, open the old and new games side by side, stop both render loops and draw frames in turn, with the same number of people in each.
+
 ## Order of work
 1. Shading, lines, sky and sea (`render/look.js`, `sky.js`, `outside.js`, `shell.js`).
 2. One shopper from start to finish in the running game, then the other seven people.

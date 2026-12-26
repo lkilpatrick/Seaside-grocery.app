@@ -31,7 +31,8 @@ function mesh(name,shape,options,x,y,z,m,parent=null){
 function box(n,x,y,z,w,h,d,m,p=null){return mesh(n,'CreateBox',{width:w,height:h,depth:d},x,y,z,m,p);}
 // A wall: the painted wallpaper stands upright on every side (plain boxes turn it on the end faces).
 function wallBox(n,x,y,z,w,h,d,m){return mesh(n,'CreateBox',{width:w,height:h,depth:d,wrap:true},x,y,z,m);}
-function sphere(n,x,y,z,sx,sy,sz,m,p=null){const o=mesh(n,'CreateSphere',{diameter:1,segments:10},x,y,z,m,p);o.scaling.set(sx,sy,sz);return o;}
+// Small round things need fewer facets to look round.
+function sphere(n,x,y,z,sx,sy,sz,m,p=null){const big=Math.max(sx,sy,sz),o=mesh(n,'CreateSphere',{diameter:1,segments:big<.3?5:big<.8?7:10},x,y,z,m,p);o.scaling.set(sx,sy,sz);return o;}
 function cylinder(n,x,y,z,top,bottom,h,m,p=null,tess=14){return mesh(n,'CreateCylinder',{diameterTop:top,diameterBottom:bottom,height:h,tessellation:tess},x,y,z,m,p);}
 function node(n,x=0,y=0,z=0,parent=null){const o=new B.TransformNode(n,scene);if(parent)o.parent=parent;o.position.set(x,y,z);return o;}
 // Blocking footprints come from the shared layout (public/sim/layout.js), so the player,
@@ -73,6 +74,8 @@ function sign(n,label,sub,x,y,z,w,h,rotation=0,theme='#216361',parent=null){
   },true);
   return panel(n,x,y,z,w,h,tm.material,rotation,parent);
 }
-function plant(x,z){const p=node('potted plant',x,0,z);cylinder('pot',0,.24,0,.48,.33,.48,M.coral,p);cylinder('soil',0,.49,0,.40,.40,.025,M.edge,p);for(let i=0;i<6;i++){const a=i*Math.PI/3;const o=sphere('leaf',Math.cos(a)*.19,.75+(i%2)*.14,Math.sin(a)*.19,.19,.64,.12,M.plant,p);o.rotation.z=Math.cos(a)*.5;o.rotation.x=Math.sin(a)*.5;}shadow(x,z,.65,.65);obstacle(x,z,.45,.45);return p;}
+// A plant's leaves are one mesh, so they are drawn in one go.
+function plant(x,z){const leaves=[];const p=node('potted plant',x,0,z);cylinder('pot',0,.24,0,.48,.33,.48,M.coral,p);cylinder('soil',0,.49,0,.40,.40,.025,M.edge,p);for(let i=0;i<6;i++){const a=i*Math.PI/3;const o=sphere('leaf',Math.cos(a)*.19,.75+(i%2)*.14,Math.sin(a)*.19,.19,.64,.12,M.plant,p);o.rotation.z=Math.cos(a)*.5;o.rotation.x=Math.sin(a)*.5;leaves.push(o);}
+  for(const o of leaves)o.computeWorldMatrix(true);const all=B.Mesh.MergeMeshes(leaves,true,true);all.name='leaf';all.isPickable=false;all.setParent(p);shadow(x,z,.65,.65);obstacle(x,z,.45,.45);return p;}
 return { material, materials, M, mesh, box, wallBox, sphere, cylinder, node, obstacle, shadow, texMaterial, artMaterial, fitText, panel, sign, plant };
 }
